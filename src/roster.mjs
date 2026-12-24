@@ -147,7 +147,7 @@ export function readRosterSources(calendar,reference,media){
 }
 export async function fetchSources({timeout=14000,market=null,prior=null,saved={}}={}){
  const get=async url=>{
-  const r=await fetch(url,{signal:AbortSignal.timeout(timeout),headers:{Accept:'text/html','User-Agent':'FightLab/1.0 (UFC roster tracker; https://octagon-fightlab-ra.rustysugar33.chatgpt.site)'}})
+  const r=await fetch(url,{signal:AbortSignal.timeout(timeout),headers:{Accept:'text/html','User-Agent':'FightLab/1.0 (UFC roster tracker; https://github.com/masterroshyy/ufc-fightlab)'}})
   if(!r.ok)throw Error('HTTP '+r.status)
   return await r.text()
  }

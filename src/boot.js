@@ -29,7 +29,7 @@ function trimBoard(data){
 async function refresh(force=false){
  if(busy)return
  busy=true
- document.querySelectorAll('.sync button').forEach(x=>{x.disabled=true;x.innerHTML=icon('sync')+'Checking…'})
+ document.querySelectorAll('.sync > button').forEach(x=>{x.disabled=true;x.innerHTML=icon('sync')+'Checking…'})
  try{
   await api('refresh/markets',{})
   const data=trimBoard(await api('markets'))
@@ -79,7 +79,7 @@ async function init(){
   try{lineups=JSON.parse(localStorage.getItem('fight-pairs')||'[]');importedRows=JSON.parse(localStorage.getItem('fight-imports')||'{}')}catch{}
   board=trimBoard(data);historyDB=db;matrix=mx;cloud=!!j
   try{journal=j||JSON.parse(localStorage.getItem('fl-journal'))||journal}catch{}
-  mapData();eventId=board.cards[0]?.id;const hash=window.location?.hash?.slice(1);active=readRoute(hash)||'card';render()
+  mapData();eventId=board.cards[0]?.id;const hash=window.location?.hash?.slice(1);if(!Sports.current()&&!Sports.route(hash||'')){active=readRoute(hash)||'card';render()}
   const check=()=>{
    if(document.hidden)return
    if(Date.now()-Date.parse(board.updated)>899000)refresh()
@@ -89,8 +89,12 @@ async function init(){
   }
   setInterval(check,900000);document.addEventListener('visibilitychange',check);check()
   api('status').then(s=>{if(Date.now()-Date.parse(s.roster?.checked||directory.updated)>86400000)refreshRoster();if(Date.now()-Date.parse(s.history?.checked||'2026-12-24T01:00Z')>86400000)updateRecords(true)}).catch(()=>{})
- }catch(e){console.error(e);main.innerHTML=panel('Unable to load the snapshot',sub('Check the connection, then try again.')+btn('Retry','init()','primary'))}
+ }catch(e){console.error(e);if(Sports.current())return;main.innerHTML=panel('Unable to load the snapshot',sub('Check the connection, then try again.')+btn('Retry','init()','primary'))}
 }
-if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',()=>{const key=readRoute(window.location.hash.slice(1));if(roster&&key){active=key;modal.close();render();window.scrollTo(0,0)}})
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',()=>{const hash=window.location.hash.slice(1);if(Sports.route(hash))return;const key=readRoute(hash)||'card';if(roster&&key){active=key;modal.close();render();window.scrollTo(0,0)}})
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}})
+if(typeof window!=='undefined'&&window.location&&window.addEventListener){
+ Sports.leagueBar()
+ Sports.route(window.location.hash?.slice(1)||'')
+}
 init()

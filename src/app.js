@@ -82,7 +82,7 @@ function forecast(f){
 function priceForecast(f){return Model.forecast(...sides(f),rounds(f),f.division,f.date,weights)}
 function photo(z,c='avatar'){
  const initials=(z.name.split(' ').map(x=>x[0]).slice(0,2).join(''))
- return `<span class="${c}"><span>${esc(initials)}</span>${z.espn?`<img loading="${c==='avatar'?'lazy':'eager'}" src="/portraits/${+z.espn}.webp" alt="" onload="this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">`:''}</span>`
+ return `<span class="${c}"><span>${esc(initials)}</span>${z.espn?`<img loading="${c==='avatar'?'lazy':'eager'}" src="/portraits/${+z.espn}.webp" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">`:''}</span>`
 }
 function person(z,division=null){return `<button class="person" onclick="profile(${z.i})">${photo(z)}${esc(z.name)}${division===null?'':rankChip(z,division)}</button>`}
 const pickCard=(id,bId)=>{eventId=id;fightId=bId;view='Overview';period=0;go('card')}
@@ -98,7 +98,10 @@ function setNav(){
 }
 const pageTitle=(t,p,act='')=>`<div class="pageTitle"><div><h1>${esc(t)}</h1><p>${p}</p></div>${act}</div>`
 function render(){
+ if(active==='sport')return Sports.renderPage()
+ if(typeof window!=='undefined'&&window.location)Sports.leagueBar()
  setNav();main.setAttribute?.('data-page',active);main.innerHTML=({card:cardView,sim:simView,roster:rosterView,markets:marketsView,journal:journalView,news:newsView,audit:auditView}[active])()
+ if(typeof Studio!=='undefined')Studio.restore(main,active==='card'&&board.cards.length?'ufc:'+current().id:'')
  if(active==='roster')drawRoster()
  if(active==='sim'){
   const ids=simPair.map(i=>roster[i]?.id)
@@ -129,7 +132,7 @@ function fightList(c,f){
  let seg=''
  return `<div class="listtop"><h3>Fight card <span class="counter">${c.fights.length}</span></h3><span class="mini" title="DraftKings moneylines. A dash means no verified pair.">${icon('crown',16)} DK odds</span></div><div class="boutlist">${c.fights.map((b,i)=>{
  const title=b.seg||'Announced',label=seg!==title?`<div class="band">${esc(title)}</div>`:'';seg=title
- return label+`<button onclick="chooseFight('${b.id}')" class="bout ${b.id===f.id?'picked':''}"><div class="classrow">${i===0?'Main event &nbsp;·&nbsp; ':''}${esc(b.division||'Division TBA')}</div>${sides(b).map((z,j)=>`<div class="fighterline">${photo(z)}<span class="boutName">${esc(j?b.b:b.a)} ${rankChip(z,b.division)}</span><b class="price">${am(b.odds?.[j])}</b></div>`).join('')}</button>`
+ return label+`<div class="fh-fight"><button onclick="chooseFight('${b.id}')" class="bout ${b.id===f.id?'picked':''}"><div class="classrow">${i===0?'Main event &nbsp;·&nbsp; ':''}${esc(b.division||'Division TBA')}</div>${sides(b).map((z,j)=>`<div class="fighterline">${photo(z)}<span class="boutName">${esc(j?b.b:b.a)} ${rankChip(z,b.division)}</span><b class="price">${am(b.odds?.[j])}</b></div>`).join('')}</button></div>`
  }).join('')}</div>`
 }
 function cardView(){
@@ -140,20 +143,21 @@ function cardView(){
  ${hero(f)}<div class="tabs cardTabs">${['Overview','Fight stats','Style matchups','History','Model factors'].map(x=>`<button class="${x===view?'active':''}" onclick="switchView('${x}')">${x}</button>`).join('')}</div><div id="pane">${pane(f)}</div>
  </div></div>`
 }
-function switchView(v){view=v;$('.tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===v));el('pane').innerHTML=pane(current());keepTabsVisible()}
+function switchView(v){view=v;$('.tabs').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.textContent===v));el('pane').innerHTML=pane(current());if(typeof Studio!=='undefined')Studio.restore(main,'ufc:'+current().id);keepTabsVisible()}
 function pane(f){
  return {'Overview':overview,'Fight stats':comparisons,'Style matchups':styleMatch,'History':historyView,'Model factors':factors}[view](f)
 }
 function hero(f,sim=false){
  let [a,b]=sides(f),m=forecast(f),p=m?.p, sample=Math.min(a.s.n,b.s.n)
  const card=board.cards.find(c=>c.id===f.event),idx=card?.fights.findIndex(q=>q.id===f.id)
+ const toggle=!sim&&m&&f.book==='DraftKings'&&typeof Studio!=='undefined'&&Studio.moneyline(p,f.odds,f.asof)
  return `<section class="panel hero"><div class="arena">
  <div class="wire"></div><span class="ringlights"></span><i class="cageGlow"></i>
  ${[a,b].map((z,j)=>`<button class="heroPerson ${j?'right':'left'}" onclick="profile(${z.i})" aria-label="${esc(z.name)} profile${rankAria(z,f.division)}">${photo(z,'portrait')}<div class="name"><div class="heroRank">${rankStrip(z,f.division)}</div><span>${esc(nameParts(z.name)[0])}</span><strong style="--len:${Math.max(9,last(z).length)}">${esc(last(z))}</strong><small>${esc(recordOf(z))}</small><div class="form">${form(z.bouts)}</div></div></button>`).join('')}
  <div class="fightlabel">${sim?'':idx===0?'Main event &nbsp; • &nbsp; ':''}${esc(f.division||'Division TBA')} &nbsp; • &nbsp; ${sim?'Matchup':rounds(f)+' rounds'}</div>
- <div class="vs"><span>VS</span></div></div>
- <div class="probs"><div class="row btw"><div class="chance green">${pct(p)}</div><div class="probLabel">${sim?"UFC baseline":"Round model"}</div><div class="chance purple">${pct(m?1-p:null)}</div></div>
- <div class="splitbar ${m?'':'empty'}"><i style="width:${m?p*100:0}%"></i></div>
+ <div class="vs"><svg viewBox="0 0 96 96" fill="none" stroke-width="1.3" aria-hidden="true"><path stroke="currentColor" opacity=".25" d="M30 4H66L92 30V66L66 92H30L4 66V30Z"/><path stroke="var(--g)" d="M43 9H32L9 32V48"/><path stroke="var(--p)" d="M53 87H64L87 64V48"/><path stroke="currentColor" stroke-dasharray="1 5" opacity=".5" d="M32 9H64L87 32V64L64 87H32L9 64V32Z"/></svg><span>VS</span></div></div>
+ <div class="probs">${toggle||`<div class="row btw"><div class="chance green">${pct(p)}</div><div class="probLabel">${sim?"UFC baseline":"Round model"}</div><div class="chance purple">${pct(m?1-p:null)}</div></div>
+ <div class="splitbar ${m?'':'empty'}"><i style="width:${m?p*100:0}%"></i></div>`}
  <div class="row btw under"><span>${icon('data',16)} ${m?`${a.s.n} vs ${b.s.n} tracked bouts ${sample<3?'· Thin sample':''}`:'Round data unavailable'}</span>
  ${sim?'':btn('Run simulation','openSim(current())','primary','sim')}</div></div></section>`
 }

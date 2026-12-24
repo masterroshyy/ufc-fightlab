@@ -204,6 +204,7 @@ export default {async fetch(req,env,ctx){
  }
  let key=path.split('/').pop()
  if(/^\/api\/(markets|history|matrix|roster|moves|news)$/.test(path))return json(await snapshot(b,key))
+ if(path.startsWith('/api/sports/'))return await LeagueService.route(url,b,req)
  if(path==='/api/books'&&req.method==='GET'||path==='/api/refresh/books'&&req.method==='POST')return await sportsbookBoard(b,env.ODDS_API_KEY)
  if(path==='/api/dk-props'&&req.method==='GET')return await propsBoard(b)
  if(path==='/api/arbitrage'&&req.method==='GET')return await dkAlert(b,env.ODDS_API_KEY)

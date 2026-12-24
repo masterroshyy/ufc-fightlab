@@ -1,0 +1,68 @@
+/* Chart readouts share the selection state across touch, pointer and keyboard. */
+.sp-plot{font-variant-numeric:tabular-nums;container-type:inline-size}
+.sp-plot .sp-tip{display:block;padding:8px 10px;margin-top:11px;line-height:1.45;font-size:.81rem;font-weight:550;background:#080f19a8;border:1px solid #91b8e21c;border-radius:9px;color:#e5edf8;overflow-wrap:anywhere}
+.sp-plot .sp-caption{display:block;font-size:.8rem;color:var(--sp-pale);margin-top:8px}
+.sp-plot [data-tip]{touch-action:manipulation;cursor:crosshair;-webkit-tap-highlight-color:transparent}
+.sp-plot [data-tip]:focus-visible{outline:2px solid var(--fg);outline-offset:1px;z-index:1}
+.sp-plot .sp-picked{opacity:1}
+.sp-plot .sp-trend .sp-picked{box-shadow:0 0 0 2px #f8fcff;filter:brightness(1.09)}
+.sp-margins .sp-ends small{font-weight:650;overflow-wrap:anywhere}
+.sp-margins .sp-ends small:first-child{color:var(--sky)}
+.sp-margins .sp-ends small:last-child{color:var(--g);text-align:right}
+.sp-margins .sp-axis{display:grid;grid-template-columns:1fr 1fr 1fr}
+.sp-margins .sp-axis small:nth-child(2){text-align:center}
+.sp-margins .sp-axis small:last-child{text-align:right}
+.sp-margins .sp-bins{height:136px;gap:0;align-items:stretch;background:linear-gradient(to right,transparent calc(50% - .5px),#ffffff27 50%,transparent calc(50% + .5px)),repeating-linear-gradient(to top,transparent,transparent 33px,#a7cdec18 33px 34px)}
+.sp-bins button{display:flex;align-items:end;flex:1;min-width:0;border:0;padding:0;justify-content:center;border-radius:3px;position:relative}
+.sp-bins button i{display:block;height:var(--level);width:clamp(1px,calc(100% - 2px),46px);background:var(--bar);background:linear-gradient(180deg,var(--bar),color-mix(in srgb,var(--bar) 63%,#19324d));border-radius:4px 4px 1px 1px;opacity:.9;pointer-events:none}
+.sp-bins button.sp-picked,.sp-bins button:hover{background:#eff8ff0d}
+.sp-bins button.sp-picked i{box-shadow:inset 0 2px 0 #fff;filter:brightness(1.12);opacity:1}
+.sp-bins button.sp-picked:after{position:absolute;content:'';bottom:var(--level);height:5px;width:5px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #111925;transform:translateY(50%)}
+.sp .sp-matrix{grid-template-columns:46px repeat(var(--n),minmax(0,1fr));gap:4px}
+.sp .sp-matrix button{min-width:0;min-height:29px;position:relative;display:grid;place-items:center;padding:0;color:#f3f9ff;font-weight:650}
+.sp-matrix button span{font-size:clamp(.58rem,2.72cqw,.76rem);line-height:1;white-space:nowrap;pointer-events:none}
+.sp .sp-matrix button[data-bright]{color:#0a2731}
+.sp .sp-matrix button.sp-picked{outline:2px solid #fff;outline-offset:1px;z-index:1;box-shadow:0 0 12px #d0eaff29}
+.sp .sp-matrix small{font-size:clamp(.595rem,2.8cqw,.825rem)}
+.sp-plot .sp-scale i{background:linear-gradient(90deg,#182739,#29496a,#3073a4,#73baa4,var(--g))}
+.sp .sp-matrix button{background:color-mix(in oklab,var(--g) var(--level),#152337);background:color-mix(in oklab,color-mix(in oklab,var(--g) clamp(0%,calc(var(--level) * 1.75 - 75%),100%),#4288ba) var(--level),#182739)}
+.sp .sp-linechart .sp-key span{font-size:.9rem;font-weight:500}
+.sp-linechart .sp-key b{font-weight:700;color:var(--fg)}
+.sp-linechart .sp-key i,.sp-cal-key i{border-radius:50%;width:9px;height:9px}
+.sp-linechart svg g[data-index] line{stroke:transparent;pointer-events:none}
+.sp-linechart svg g.sp-picked line{stroke:#f0fbff77;stroke-width:1;stroke-dasharray:3 4}
+.sp-linechart svg g[data-index]:focus-visible{outline:none}
+.sp-linechart svg g[data-index]:focus-visible line{stroke:var(--fg);stroke-width:2}
+.sp-linechart svg circle.is-marked{r:5.25px;stroke:white;stroke-width:1.5}
+.sp .sp-linechart svg text{font-size:13px}
+.sp .sp-cal-key{margin:18px 0 12px;border-bottom:1px solid var(--sp-rule);padding-bottom:12px}
+.sp .sp-cal-key span{font-weight:600;color:var(--fg)}
+.sp .sp-cal{position:relative;grid-template-columns:104px minmax(0,1fr) 68px;gap:16px;margin-top:12px}
+.sp .sp-cal>small{font-size:.85rem;font-weight:600;color:var(--fg)}
+.sp .sp-cal>small b{font-size:.75rem;font-weight:450;color:var(--sp-pale)}
+.sp .sp-cal>div{display:grid;gap:9px;background:linear-gradient(to bottom,#ffffff0a 9px,transparent 9px 18px,#ffffff0a 18px),repeating-linear-gradient(90deg,#ffffff1e 0 1px,transparent 1px 25%);border-radius:2px}
+.sp .sp-cal>div i{position:relative;height:9px;margin:0;border-radius:3px}
+.sp .sp-cal>div i:first-child{background:linear-gradient(90deg,color-mix(in srgb,var(--g) 60%,#2f4316),var(--g))}
+.sp .sp-cal>div i:last-child{background:linear-gradient(90deg,color-mix(in srgb,var(--sky) 60%,#1c375d),var(--sky))}
+.sp .sp-cal>b{display:grid;line-height:18px;font-size:.82rem;text-align:right}
+.sp .sp-cal>b span:first-child{color:var(--g)}
+.sp .sp-cal>b span:last-child{color:var(--sky)}
+@container (max-width:500px){
+ .sp .sp-linechart svg text{font-size:18px}
+ .sp-linechart .sp-key{gap:6px 12px}
+ .sp-plot .sp-tip{font-size:.775rem;padding-inline:6px}
+}
+@container (max-width:350px){
+ .sp .sp-matrix{grid-template-columns:37px repeat(var(--n),minmax(0,1fr));gap:3px}
+ .sp .sp-matrix small:last-child,.sp .sp-matrix small:has(+button){padding-right:0}
+ .sp .sp-matrix button span{font-size:.56rem}
+ .sp-plot .sp-scale i{width:38px}
+}
+@container (max-width:286px){
+ .sp .sp-matrix button span{display:none}
+ .sp .sp-matrix small{font-size:.56rem}
+}
+@media(max-width:540px){
+ .sp .sp-cal{grid-template-columns:76px minmax(0,1fr) 54px;gap:8px}
+ .sp .sp-cal>small,.sp .sp-cal>b{font-size:.75rem}
+}

@@ -1,0 +1,132 @@
+/* Keep control text and chart hit areas independent of inline help. */
+#fh-guide{display:grid;place-items:center;color:var(--sky);background:transparent;height:40px;width:35px;flex-shrink:0;border-radius:11px}
+#fh-guide:hover,#fh-guide:focus-visible{background:var(--card);color:var(--g)}
+@media(max-width:1320px) and (min-width:901px){.head{gap:10px}.head .tools{gap:0}.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:32px}}
+@media(max-width:465px){.head .tools .mobileRoster{display:none}.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:36px}.head .ds-gear,.head .tools{gap:1px}}
+@media(max-width:365px){.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:31px}.head .logo{font-size:1.3rem;gap:4px}}
+body button.fh-info,body .sp button.fh-info,body dialog button.fh-info{
+ --fh-size:15px;box-sizing:border-box;display:inline-grid;place-items:center;
+ position:relative;vertical-align:middle;flex:0 0 auto;float:none;margin:-3px -2px -2px 2px;padding:0;
+ font:600 12px/1 var(--body);letter-spacing:0;text-indent:0;text-transform:none;
+ background:transparent;color:var(--sky);border:0;border-radius:50%;box-shadow:none;
+ width:22px;height:22px;min-width:22px;min-height:22px;max-width:none;max-height:none;
+ cursor:help;pointer-events:auto;touch-action:manipulation;white-space:nowrap;opacity:.88;
+ transform:none;filter:none;transition:color .15s,opacity .15s
+}
+body button.fh-info:before{
+ content:'i';display:grid;place-items:center;box-sizing:border-box;position:static;inset:auto;transform:none;
+ font:700 11px/1 var(--body);text-transform:none;letter-spacing:0;opacity:1;text-shadow:none;
+ border:1.3px solid currentColor;background:color-mix(in srgb,currentColor 7%,transparent);
+ color:inherit;border-radius:50%;width:var(--fh-size);height:var(--fh-size);pointer-events:none
+}
+body button.fh-info:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--g);opacity:1;background:var(--ds-wash)}
+body button.fh-info:focus-visible,#fh-guide:focus-visible,.fh-dictionary :focus-visible,.fh-dismiss:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+html.fh-hidden body button.fh-info{display:none!important}
+.fh-fight,.fh-game{position:relative;min-width:0}
+body :is(.fh-game,.fh-fight)>button.fh-info,body .sp .fh-game>button.fh-info,body dialog .fh-fight>button.fh-info{position:absolute;right:11px;top:10px;margin:0;z-index:2;--fh-size:14px}
+body .fh-game .sp-game>.sp-info,body .fh-fight .bout>.classrow{padding-right:22px}
+body .fh-fight .bout{width:100%}
+html.fh-hidden body .fh-game .sp-info,html.fh-hidden body .fh-fight .classrow{padding-right:0}
+body .sp .sp-switch button.fh-info{margin:0 1px 0 0;align-self:center}
+body .sp .sp-aside .sp-switch button:not(.fh-info){padding-inline:6px}
+body .sp .sp-hero-date{gap:6px}
+body .hero .fightlabel{pointer-events:auto}
+body .sp-sync small button.fh-info,body .sync>span button.fh-info{vertical-align:middle}
+body .sp-sync small b,body .sync>span b{display:inline-block;margin-left:5px}
+body .sp .fh-wx{display:flex;align-items:center}
+body .sp .fh-wx .wx-toggle{flex:1;min-width:0;width:auto}
+body .sp .fh-wx button.fh-info{margin-inline:0 10px}
+body .tabs button.fh-info{align-self:center;margin:0 5px 0 -6px}
+body .sp .sp-markets th{white-space:normal;overflow:visible}
+body .listtop h3{white-space:nowrap;gap:5px}
+body .listtop .mini{gap:3px}
+@media(min-width:901px) and (max-width:1120px){
+ body .listtop{padding-inline:12px;gap:5px}
+ body .listtop .mini{font-size: .77rem;white-space:nowrap}
+ body .listtop .mini svg{display:none}
+}
+@media(max-width:1120px){
+ body .sp .sp-markets th button.fh-info{display:grid;margin:2px auto 0}
+ body .sp .sp-markets th:first-child button.fh-info{margin-left:-4px}
+}
+body th:has(.fh-info){padding-right:7px}
+body th button.fh-info,body .sp th button.fh-info{margin-left:0;--fh-size:14px}
+body .sp .wx-compare small button.fh-info,body .sp .wx-metrics small button.fh-info,body .sp .wx-hours small button.fh-info{margin-inline:0 -3px;--fh-size:14px}
+body .sp .wx-compare>div:first-child{align-items:end}
+body .sp .wx-compare>div:first-child small,body .sp .wx-hours small{overflow-wrap:normal}
+body .sp .wx-compare>div{grid-template-columns:1.45fr 1fr 1fr 1fr}
+body .sp .wx-compare.wx-book>div{grid-template-columns:1.45fr 1fr 1.1fr 1fr .8fr}
+body .sp .wx-metrics svg{float:none;display:block;margin-bottom:6px}
+body .sp .wx-metrics>div small:first-of-type{color:var(--fg)}
+body .sp .wx-metrics small:first-of-type,body .sp .wx-hours small{white-space:nowrap}
+body .sp .wx-hours>div{grid-template-columns:1.1fr .95fr 1.15fr .85fr}
+body .sp .wx-fields .fh-label{display:block}
+body .sp button.fh-info:after,body button.fh-info:after{display:none}
+@media(pointer:coarse){body button.fh-info,body .sp button.fh-info,body dialog button.fh-info{width:24px;height:24px;min-width:24px;min-height:24px;margin-top:-4px;margin-bottom:-3px;cursor:pointer}}
+@media(max-width:930px){
+ .sp .fh-game{display:flex;flex:0 0 min(70vw,265px);scroll-snap-align:start}
+ .sp .fh-game>.sp-game{flex:1 1 100%;min-width:0;scroll-snap-align:none}
+ body .sp .fh-game>button.fh-info{top:5px;right:6px}
+ body .sp .sp-sub .sp-switch{gap:1px}
+ body .sp .sp-sub .sp-switch button:not(.fh-info){padding-inline:8px}
+}
+@media(max-width:540px){
+ body .sp .fh-game{flex-basis:min(70vw,250px)}
+ body .sp .sp-sub .sp-switch button:not(.fh-info){padding-inline:6px}
+ body .sp .sp-aside .sp-switch{gap:1px}
+ body .sp .sp-aside .sp-switch button:not(.fh-info){padding-inline:5px}
+ body .sp .sp-title h1 button.fh-info,body .sp-title h1 button.fh-info{margin-left:1px}
+ body .sp .sp-hero-date{flex-direction:row;gap:5px}
+ .sp-title>div{min-width:0;gap:7px}
+}
+@container wx (max-width:530px){
+ body .sp .wx-compare.wx-book>div{grid-template-columns:1fr 1.1fr 1fr .8fr}
+ body .sp .wx-compare.wx-book>div:first-child>small:first-child{display:none}
+ body .sp .wx-compare.wx-book>div>b{grid-column:1/-1}
+ body .sp .wx-compare>div:first-child>small,body .sp .wx-hours small,body .sp .wx-metrics small:first-of-type{display:flex;flex-direction:column;gap:5px;align-items:flex-end;white-space:normal;letter-spacing:0}
+ body .sp .wx-hours small:first-child,body .sp .wx-metrics small:first-of-type{align-items:flex-start}
+ body .sp .wx-metrics small:first-of-type{gap:4px}
+ body .sp .wx-metrics svg{display:none}
+ body .sp .wx-metrics small:first-of-type button.fh-info{margin-left:-4px}
+ body .sp .wx-hours small button.fh-info,body .sp .wx-compare small button.fh-info{margin:0 -3px 0 0}
+ body .sp .wx-hours small:first-child button.fh-info{margin-left:-4px}
+ body .sp .wx-compare:not(.wx-book)>div{grid-template-columns:1.25fr 1fr 1fr 1fr}
+}
+.fh-tip[hidden],.fh-tip p[hidden]{display:none!important}
+body .fh-tip{
+ position:fixed;inset:auto;z-index:2147483646;box-sizing:border-box;padding:16px 17px 17px;
+ border:1px solid color-mix(in srgb,var(--sky) 44%,var(--line));border-radius:16px;margin:0;
+ color:var(--fg);background:linear-gradient(135deg,color-mix(in srgb,var(--sky) 6%,var(--ds-light)),var(--panel) 72%);
+ box-shadow:0 14px 45px #0009,0 3px 10px #0006;overflow:auto;overscroll-behavior:contain;
+ text-align:left;font:400 1rem/1.45 var(--body);white-space:normal;overflow-wrap:anywhere;max-width:calc(100vw - 20px)
+}
+body .fh-tip:before{content:'';position:absolute;top:0;left:calc(var(--fh-x) - 16px);background:var(--sky);width:32px;height:2px;border-radius:6px}
+body .fh-tip.fh-above:before{top:auto;bottom:0}
+.fh-tiphead,.fh-flex{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.fh-tiptitle{color:var(--sky);letter-spacing:-.015em;line-height:1.32;font-weight:700;font-size:1.03rem}
+body .fh-dismiss{flex-shrink:0;display:grid;place-items:center;background:var(--ds-glass);color:var(--soft);width:32px;height:32px;border:1px solid var(--line);border-radius:50%;font:400 1.35rem/1 var(--body);margin:-4px -4px -4px 0;cursor:pointer}
+body .fh-dismiss:hover{color:var(--fg);background:var(--line)}
+body .fh-tip p,.fh-dictionary .fh-term p,.fh-top>p,.fh-empty{font:400 .94rem/1.5 var(--body);color:var(--fg);margin:10px 0 0}
+body .fh-tip p.fh-example,.fh-dictionary .fh-term p.fh-example{padding:10px 12px;margin-top:12px;color:var(--soft);background:var(--ds-glass);border-left:2px solid var(--g);border-radius:0 8px 8px 0;font-size:.9rem}
+dialog.fh-dictionary{background:var(--panel);color:var(--fg);width:min(540px,94vw);max-width:94vw;max-height:84dvh;border:1px solid var(--line);border-radius:19px;padding:0;overflow:auto;overscroll-behavior:contain}
+dialog.fh-dictionary::backdrop{background:#020611b3;backdrop-filter:blur(4px)}
+.fh-top{background:var(--panel);position:sticky;top:0;z-index:1;padding:21px 22px 14px;border-bottom:1px solid var(--line)}
+.fh-top h2{font:700 1.27rem/1.3 var(--body);letter-spacing:-.025em;text-transform:none;margin:0}
+.fh-top>p{color:var(--soft);margin:8px 0 14px}
+.fh-top .fh-flex label,.fh-search{display:flex;align-items:center;gap:9px}
+.fh-top .fh-flex label{color:var(--fg);cursor:pointer;font-size:.86rem;margin:0}
+.fh-top .fh-flex input{width:17px;height:17px;min-height:0;accent-color:var(--g);margin:0}
+.fh-search{border-radius:11px;background:var(--ds-glass);border:1px solid var(--line);padding:0 12px;color:var(--sky);margin-bottom:12px}
+.fh-search:focus-within{border-color:var(--sky)}
+.fh-search input{border:0;outline:0;background:transparent;width:100%;padding:10px 0;font-size:1rem;min-width:0}
+.fh-search input:focus-visible{outline:0!important}
+.fh-count{color:var(--sky);font-size:.825rem;font-weight:600}
+.fh-list{padding:0 22px 20px}
+.fh-dictionary .fh-term{margin:0;padding:0;border:0;border-bottom:1px solid var(--line);background:none;border-radius:0}
+.fh-dictionary .fh-term[open]{padding-bottom:16px}
+.fh-term summary{font-size:1rem;padding:14px 0;color:var(--fg);cursor:pointer;line-height:1.35}
+.fh-term[open] summary{color:var(--g)}
+.fh-dictionary .fh-term p{margin:0}
+@media(max-width:440px){.fh-top{padding:16px 15px 12px}.fh-list{padding:0 15px 15px}.fh-top>p{font-size:.88rem}.fh-top .fh-flex label{font-size:.8rem}.fh-count{font-size:.775rem}}
+@media(max-height:520px){.fh-top{position:static}}
+
