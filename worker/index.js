@@ -1,0 +1,256 @@
+function bytes(x){const s=atob(x),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b}
+async function base(k){return new Response(new Response(bytes(files[k])).body.pipeThrough(new DecompressionStream('gzip'))).json()}
+function response(data,type='application/json',status=200,cache='no-store'){
+ return new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}})
+}
+const json=(d,s=200)=>response(d,'application/json',s)
+const read=async (b,k)=>b?(await b.get(k+'.json'))?.json():null
+const put=(b,k,v)=>b.put(k+'.json',JSON.stringify(v))
+async function snapshot(b,k){
+ let x=await read(b,k)
+ if(k==='roster'){
+   const doc=x||await base(k),watch=await read(b,'watch')||await base('watch'),moves=await snapshot(b,'moves')
+   const combined=mergeRoster(doc,watch,lookup,moves),stamp=await read(b,'checked-roster')
+   if(stamp?.sources){combined.sources=stamp.sources;combined.updated=stamp.checked}
+   return combined
+ }
+ if(x&&k==='markets')return restoreMarkets(x)
+ if(x&&k==='matrix'){
+  const originals=new Map((await base('matrix')).map(f=>[f.url,f]))
+  const currentById=new Map([...originals.values()].filter(v=>v.uid).map(v=>[v.uid,v]))
+  x=x.filter(r=>!currentById.has(r.uid)||currentById.get(r.uid).url===r.url||r.date>currentById.get(r.uid).date)
+  let seen=new Set(x.map(r=>r.url))
+  for(let row of originals.values())if(!seen.has(row.url))x.push(row.date===x[0].date?row:{...row,rank:null,points:null})
+  for(let r of x)if(r.rank==null&&originals.get(r.url)?.date===r.date&&originals.get(r.url)?.rank){Object.assign(r,originals.get(r.url))}
+ }
+ if(x)return x
+ if(k==='markets')return merge(null,seed)
+ return base(k)
+}
+const marketKey=f=>f.id+'-'+f.aid+'-'+f.bid
+const validPrice=q=>Array.isArray(q)&&q.length===2&&q.every(n=>Number.isFinite(n)&&Math.abs(n)>=100)
+const etDay=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'})
+function withOpen(x,prev){
+ const first=new Map()
+ for(const feed of [seed,prev])for(const c of feed?.cards||[])for(const f of c.fights){
+  if((!f.book||f.book==='DraftKings')&&validPrice(f.open))first.set(marketKey(f),f.open)
+ }
+ for(const c of x.cards)for(const f of c.fights){
+  const key=marketKey(f)
+  const open=prev?.tracked?.[key]?.open||x.tracked?.[key]?.open||first.get(key)
+  if(open&&!f.open&&(!f.book||f.book==='DraftKings'))f.open=open
+ }
+ return x
+}
+// Preserve the final observed quote on each Eastern calendar date independently
+// of the rolling change log. No timestamp is inferred from a booking or an opener.
+function dailyWriter(base){
+ const daily={...base},touched=new Map()
+ function add(key,stamp,q){
+  if(typeof stamp!=='string'||!stamp.includes('T')||!validPrice(q))return
+  const ms=Date.parse(stamp)
+  if(!Number.isFinite(ms))return
+  if(!touched.has(key))touched.set(key,new Map((daily[key]||[]).map(r=>[etDay.format(Date.parse(r[0])),r])))
+  const days=touched.get(key),day=etDay.format(ms),prior=days.get(day)
+  if(!prior||ms>=Date.parse(prior[0]))days.set(day,[stamp,...q])
+ }
+ function finish(){
+  for(const [key,days] of touched)daily[key]=[...days.values()].sort((a,b)=>Date.parse(a[0])-Date.parse(b[0]))
+  return daily
+ }
+ return {add,finish}
+}
+function recordCards(feed,tracked,writer){
+ for(const c of feed?.cards||[])for(const f of c.fights||[]){
+  if(f.book&&f.book!=='DraftKings')continue
+  const key=marketKey(f)
+  const quote=f.book==='DraftKings'&&validPrice(f.odds)&&Number.isFinite(Date.parse(f.asof))
+  if(quote)writer.add(key,f.asof,f.odds)
+  if(quote||f.open||feed.history?.[key]?.length||tracked[key]){
+   tracked[key]={id:f.id,a:f.a,b:f.b,division:f.division,open:f.open||tracked[key]?.open||null,date:c.date,eventName:c.name,source:f.source||tracked[key]?.source||null}
+  }
+ }
+}
+function restoreMarkets(x){
+ if(x.daily)return withOpen(x)
+ // The former history array was populated only with verified DraftKings price
+ // changes. The card snapshot can have a later unchanged quote on another day.
+ const tracked={...x.tracked},writer=dailyWriter()
+ recordCards(seed,tracked,writer)
+ for(const [key,rows] of Object.entries(x.history||{})){
+  for(const [t,a,b] of rows)writer.add(key,t,[a,b])
+ }
+ recordCards(x,tracked,writer)
+ return withOpen({...x,tracked,daily:writer.finish()})
+}
+function merge(old,source){
+ const prev=old?restoreMarkets(old):null
+ const history={...prev?.history},tracked={...prev?.tracked},writer=dailyWriter(prev?.daily)
+ withOpen(source,prev)
+ recordCards(source,tracked,writer)
+ for(const f of source.cards.flatMap(c=>c.fights)){
+  const id=marketKey(f),rows=history[id]||[]
+  const fresh=f.book==='DraftKings'&&validPrice(f.odds)&&Number.isFinite(Date.parse(f.asof))
+  if(fresh&&(!rows.length||Date.parse(f.asof)>=Date.parse(rows.at(-1)[0])&&(f.odds[0]!==rows.at(-1)[1]||f.odds[1]!==rows.at(-1)[2]))){
+   history[id]=[...rows,[f.asof,...f.odds]].slice(-300)
+  }else if(!history[id])history[id]=[]
+ }
+ return {...source,history,tracked,daily:writer.finish()}
+}
+async function refresh(b,k){
+ if(!b)return json({error:'Cloud storage unavailable'},503)
+ const meta=await read(b,'checked-'+k),t=Date.now(),age=t-Date.parse(meta?.checked)
+ if(age<(k==='markets'?120000:k==='news'?900000:3600000)&&(k!=='roster'||meta.sources))return json({...meta,cached:true})
+ let result
+ try{
+  if(k==='markets'){
+   let old=await snapshot(b,k),snap=await fetchMarkets()
+   if(!snap.checked&&snap.failed&&!snap.cards.some(c=>c.fights.some(f=>f.odds)))throw Error('Odds provider unavailable')
+   let x=merge(old,snap)
+   await put(b,k,x)
+   result={cards:x.cards.length,fights:x.cards.flatMap(c=>c.fights).length,prices:x.cards.flatMap(c=>c.fights).filter(f=>f.odds).length,failed:x.failed}
+  }else if(k==='news'){
+   const before=await snapshot(b,'news')
+   const data=await fetchNews(before)
+   const count=data.sources.filter(s=>s.live).length
+   if(!count||!data.articles.length)throw Error('No usable feeds')
+   await put(b,k,data)
+   result={active:count,feeds:data.sources.length,stories:data.articles.length,events:data.events.length,newest:data.articles[0].date}
+  }else if(k==='roster'){
+   const prior=await snapshot(b,'roster'),market=await snapshot(b,'markets')
+   const saved=await read(b,'rosterParts')||await base('rosterSources')
+   const [ro,wa]=await Promise.allSettled([fetchSources({market,prior,saved}),fetch('https://www.roster.watch/',{signal:AbortSignal.timeout(11500)}).then(r=>r.text()).then(getRoster)])
+   const valid=wa.value?.length>500&&wa.value.length>=(prior.watchCount||0)*.90&&new Set(wa.value.map(w=>w.profile||w.name)).size>=wa.value.length*.99
+   const input=ro.value?.document,info=ro.value?.state||Object.fromEntries(['calendar','media','reference'].map(k=>[k,{live:false,checked:saved[k]?.checked}]))
+   info.watch={live:valid,checked:valid?new Date().toISOString():meta?.sources?.watch?.checked||prior.updated}
+   if(!input&&!valid)throw Error('Roster unavailable')
+   if(valid)await put(b,'watch',wa.value)
+   if(input){
+    await put(b,'rosterParts',{...saved,...ro.value.changes})
+    await put(b,'roster',input)
+   }
+   const list=await snapshot(b,'roster')
+   result={primary:!!input,sources:info,watch:!!valid,checkedRoster:input?.updated||prior.updated,total:list.fighters.length,listed:list.fighters.filter(z=>!z.conflict&&z.status!=='Suspended').length}
+  }else if(k==='moves'){
+   const moves=await updateMoves(await snapshot(b,k))
+   await put(b,k,moves);result={changes:moves.length,through:moves[0]?.date}
+  }else if(k==='matrix'){
+   let old=await snapshot(b,k),rows=await updateMatrix()
+   if(rows.length<450)throw Error('Incomplete update')
+   let byURL=new Map(old.map(f=>[f.url,f])),now=new Set(rows.map(f=>f.url))
+   for(let row of rows)row.uid=byURL.get(row.url)?.uid
+   const output=[...rows,...old.filter(x=>!now.has(x.url)).map(x=>x.date===rows[0].date?x:({...x,rank:null,points:null}))]
+   await put(b,k,output);result={ranked:rows.length,date:rows[0].date}
+  }else{
+   let prev=await snapshot(b,k),out=await updateHistory(prev)
+   if(out.fights.length>prev.fights.length){
+    const {rounds,...data}=out
+    const extras=await read(b,'extra')||{}
+    await put(b,'extra',{...extras,...rounds});await put(b,k,data)
+   }
+   result={fights:out.fights.length,last:out.events.at(-1).date}
+  }
+  const stamp={checked:new Date().toISOString(),...result}
+  await put(b,'checked-'+k,stamp);return json(stamp)
+ }catch(e){return json({error:'Update unavailable. Last successful snapshot retained.',source:k},502)}
+}
+// Multi-book observations are intentionally isolated from the historical DK
+// prices. Invalidate even a fresh cache after a replacement or schedule change.
+async function sportsbookBoard(b,apiKey){
+ const board=await snapshot(b,'markets'),now=Date.now()
+ const identity=board.cards.filter(c=>Date.parse(c.date)>now).map(c=>[c.date,c.fights.map(marketKey)])
+ const signature=JSON.stringify([2,!!apiKey,identity])
+ const cache=await read(b,'books-v1'),age=now-Date.parse(cache?.payload?.checked)
+ if(cache?.signature===signature&&age>=0&&age<120000)return json(cache.payload)
+ const payload=await fetchBooks(board,{apiKey,now})
+ payload.history=BookHistory.merge(cache?.payload?.history,board,payload,now)
+ if(b)try{await put(b,'books-v1',{signature,payload})}catch{}
+ return json(payload)
+}
+async function propsBoard(b){
+ const board=await snapshot(b,'markets'),now=Date.now()
+ const signature=JSON.stringify(board.cards.filter(c=>Date.parse(c.date)>now).map(c=>[c.date,c.fights.map(marketKey)]))
+ const cached=await read(b,'dk-props-v1'),age=now-Date.parse(cached?.payload?.checked)
+ if(cached?.signature===signature&&age>=0&&age<120000)return json(cached.payload)
+ const payload=await fetchDKProps(board,{now})
+ if(b)try{await put(b,'dk-props-v1',{signature,payload})}catch{}
+ return json(payload)
+}
+// Read through the same upstream caches as the dashboard. No caller-supplied
+// prices, identity, budget, state or webhook can alter the results of this scan.
+async function dkAlert(b,apiKey){
+ const updated=await refresh(b,'markets')
+ if(!updated.ok)return json({error:'Schedule unavailable',opportunities:[]},503)
+ const board=await snapshot(b,'markets')
+ const feed=await (await sportsbookBoard(b,apiKey)).json()
+ const initial=AlertScan.scan(board,feed)
+ if(!initial.opportunities.length)return json({...initial,rechecked:false})
+ // Re-fetch the schedule and card feed separately if a split survived the
+ // first quote. Reject changes in price, time, booking or sportsbook.
+ try{
+  const again=await fetchMarkets({maxRequests:9})
+  return json(AlertScan.confirm(initial,AlertScan.scan(again,null)))
+ }catch{return json({error:'Recheck unavailable',opportunities:[]},503)}
+}
+export default {async fetch(req,env,ctx){
+ try{
+ const url=new URL(req.url),path=url.pathname,b=env.BUCKET
+ if(req.method==='POST'&&(req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json')))return json({error:'Invalid request'},403)
+ if(Object.hasOwn(web,path))return response(web[path],path==='/'?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css')
+ if(Object.hasOwn(files,path))return response(bytes(files[path]),path.endsWith('webp')?'image/webp':path.endsWith('ttf')?'font/ttf':'text/plain',200,'private,max-age=604800')
+ if(/^\/portraits\/\d{1,10}\.webp$/.test(path)){
+  let r=await fetch('https://a.espncdn.com/i/headshots/mma/players/full/'+path.split('/')[2].split('.')[0]+'.png')
+  if(r.ok&&r.headers.get('content-type')?.includes('image/'))return response(r.body,'image/png',200,'private,max-age=86400')
+ }
+ let key=path.split('/').pop()
+ if(/^\/api\/(markets|history|matrix|roster|moves|news)$/.test(path))return json(await snapshot(b,key))
+ if(path==='/api/books'&&req.method==='GET'||path==='/api/refresh/books'&&req.method==='POST')return await sportsbookBoard(b,env.ODDS_API_KEY)
+ if(path==='/api/dk-props'&&req.method==='GET')return await propsBoard(b)
+ if(path==='/api/arbitrage'&&req.method==='GET')return await dkAlert(b,env.ODDS_API_KEY)
+ if(path==='/api/rounds')return json({...await base('rounds'),...await read(b,'extra')})
+ if(path==='/api/results'&&req.method==='GET'){
+  const prior=await read(b,'scoreboard-v1')
+  if(prior&&Date.now()-Date.parse(prior.checked)<60000)return json(prior)
+  const data=await recentResults()
+  if(b)await put(b,'scoreboard-v1',data)
+  return json(data)
+ }
+ if(path==='/api/status')return json(Object.fromEntries(await Promise.all(['markets','history','matrix','roster','moves','news'].map(async k=>[k,await read(b,'checked-'+k)||null]))))
+ if(/^\/api\/refresh\/(markets|history|matrix|roster|moves|news)$/.test(path)&&req.method==='POST')return await refresh(b,key)
+ if(/^\/api\/sherdog\/[a-f0-9]{16}$/.test(path)){
+  const url=sdUrls[key]; if(!url)return json({rows:[]})
+  const cached=await read(b,'sd-'+key)
+  if(cached&&Date.now()-cached.time<5*86400000)return json(cached)
+  let seedSD=(await base('sherdog'))[key]
+  if(!cached&&seedSD&&Date.now()<Date.parse('2026-12-29T00:00Z'))return json({...seedSD,seed:true})
+  try{
+   const value={...await sherdogHistory(url),time:Date.now()};if(b)await put(b,'sd-'+key,value);return json(value)
+  }catch{return json({...cached||seedSD||{},stale:true})}
+ }
+ if(/^\/api\/pro\/\d{1,10}$/.test(path)){
+  let fighter=(await snapshot(b,'matrix')).find(r=>r.url.endsWith('/'+key+'/'));if(!fighter)return json([],404)
+  let cached=await read(b,'fighter-'+key),initial=(await base('pro'))[fighter.url]
+  if(cached&&Date.now()-cached.time<5*86400000)return json(cached)
+  if(!cached&&initial&&Date.now()<Date.parse('2026-12-31T00:00Z')&&(!fighter.last||initial[0]?.date>=fighter.last))return json({rows:initial,seed:true})
+  try{
+   const result={time:Date.now(),rows:await matrixHistory(fighter.url)}
+   if(b)await put(b,'fighter-'+key,result);return json(result)
+  }catch{return json(cached||{rows:initial||[],stale:true})}
+ }
+ if(path==='/api/journal'){
+  const user=req.headers.get('oai-authenticated-user-id')
+  if(!b||!user)return json({error:'Sign in required'},403)
+  const key='journal/'+encodeURIComponent(user)
+  let journal=await read(b,key)||{budget:250,tickets:[],version:0}
+  if(req.method==='POST'){
+   const incoming=await req.text(); if(incoming.length>1100000)return json({error:'Full'},413)
+   let x=JSON.parse(incoming)
+   if(x.version!==journal.version)return json({error:'Newer journal on file. Reload to sync.'},409)
+   if(!Array.isArray(x.tickets)||!Number.isFinite(x.budget)||x.budget<0||x.tickets.some(t=>!Array.isArray(t.legs)||!(t.stake>0)||!['Draft','Open','Won','Lost','Void'].includes(t.status)))return json({error:'Invalid ticket'},400)
+   journal={...x,version:x.version+1};await put(b,key,journal)
+  }
+  return json(journal)
+ }
+ return json({error:'Unavailable'},404)
+ }catch(e){return json({error:'Data temporarily unavailable'},503)}
+}}

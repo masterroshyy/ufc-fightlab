@@ -1,0 +1,34 @@
+#simclock .sectiontitle, .pacewrap .sectiontitle{flex-wrap:wrap;gap:12px}
+#simclock .sectiontitle{margin-bottom:6px}
+.cbuttons{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.cbuttons button{font-size:.875rem;padding:6px 10px;color:var(--soft);border-radius:6px}
+.cbuttons button[aria-pressed=true]{color:var(--fg);background:#33373e}
+.pathsbar,.clockBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin:20px 0}
+.pathsbar{grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:6px}
+.pathsbar button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;overflow:hidden;padding:7px 0 0;color:var(--soft);border-radius:6px 6px 0 0;font-size:.875rem;background:#101216}
+.pathsbar button:hover,.pathsbar button[aria-pressed=true]{color:var(--g);background:#20291c;box-shadow:inset 0 0 0 1px #baf95178}
+.pathsbar button strong{color:var(--fg);font:700 clamp(.93rem,2vw,1.3rem) var(--title)}
+.pathsbar i{display:flex;align-items:flex-end;height:64px;width:100%;margin-top:4px}
+.pathsbar em,.pathline em{display:block;width:100%;background:#677284;border-radius:2px}
+.pathsbar [aria-pressed=true] em{background:var(--g)}
+.clockBody h3{font:700 1.7rem var(--title);margin:4px 0 20px}
+.clockBody .splitbar{margin:10px 0}
+.clockBody small{display:block;color:var(--soft);font-size:.82rem;white-space:nowrap}
+.clockBody .purple{text-align:right}
+.clockBody .chance{font-size:2rem}
+.pathline{margin-top:12px}
+.pathline b{font-size:.87rem;font-weight:550}
+.pathline i,.pathline em{height:6px;border-radius:2px}
+.pathline i{display:block;margin-top:4px;background:var(--line)}
+.paceplot{max-width:760px;margin:0 auto}
+.pacewrap .chart svg{width:100%;height:auto}
+.pacewrap .chart text{fill:var(--soft);font:13px var(--body)}
+.pacewrap .text .mark{display:inline-flex;margin:3px 4px 3px 0}
+@media(max-width:750px){.clockBody{grid-template-columns:1fr;gap:16px}.pathsbar{gap:3px}.pathsbar button{font-size:.78rem}.pathsbar i{height:46px}.pathline b{font-size:.83rem}.clockBody small{font-size:.8rem}.pacewrap .chart text{font-size:16px}}
+.theories>div,.theories .resultBox{min-width:0}
+.theories .row.btw>div.purple{text-align:right}
+.theories .under span{white-space:normal}
+.theories .choose{overflow-wrap:anywhere}
+nav{overflow-x:auto;scrollbar-width:none}
+nav button{flex-shrink:0}
+@media(max-width:480px){.theories .probLabel{font-size:.8rem}.theories .probs{padding-inline:12px}.theories .probs .chance{font-size:1.65rem}.theories .legend button{overflow-wrap:anywhere}}

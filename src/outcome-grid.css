@@ -1,0 +1,77 @@
+/* Scenario explorer shares FightLab's card and data colors. */
+.og-matrix {container-type:inline-size;min-width:0;font-variant-numeric:tabular-nums}
+.og-matrix .og-title,.og-title>div,.og-pager,.og-head,.og-ticket {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.og-matrix .og-title {flex-wrap:wrap}
+.og-title>div {gap:5px}
+.og-title h3 {margin:0;font:700 1.43rem/1.12 var(--title)}
+.og-matrix button {border-radius:9px;padding:9px 12px;min-height:42px;font-size:.87rem;line-height:1.25;color:var(--fg);background:#202b3a;border:1px solid #33445a}
+.og-matrix button:not(:disabled):hover,.og-matrix button:focus-visible {border-color:#7ca4d4;color:#c5e3ff}
+.og-matrix button:disabled {opacity:.46}
+.og-matrix .og-tip,.og-note,.og-matrix small,.og-pager span {color:var(--soft);font-size:.83rem;line-height:1.5}
+.og-matrix .og-tip {margin:4px 0 9px}
+.og-matrix details {margin:0;border-top:1px solid var(--line)}
+.og-matrix summary {min-height:44px;overflow-wrap:anywhere}
+.og-pick summary,.og-stress summary {color:var(--p);font-weight:600}
+.og-pick>div {display:grid;gap:11px;grid-template-columns:repeat(auto-fit,minmax(min(212px,100%),1fr));align-items:end;padding:4px 0 14px}
+.og-pick label {min-width:0;overflow-wrap:anywhere;margin:0;line-height:1.45}
+.og-pick select {width:100%;min-width:0;font-size:1rem}
+.og-matrix .og-pick button {background:#30314a;color:#e6dfff;border-color:#504774}
+.og-head {padding:8px 32px 8px 9px;font-size:.8rem;color:var(--soft);background:#0b121c;border-radius:8px}
+.og-positive {--og-tone:var(--g)}
+.og-negative {--og-tone:var(--red)}
+.og-flat {--og-tone:#c3cdda}
+.og-matrix .og-case {border-top:0;border-bottom:1px solid #ffffff15}
+.og-case[open] {background:#0b131fbf;border-radius:9px}
+.og-case>summary {display:grid;grid-template-columns:minmax(0,1fr) minmax(62px,23%) minmax(79px,18%) 16px;gap:9px;align-items:center;line-height:1.34;list-style:none;padding:10px 8px;min-height:48px;scroll-margin-block:68px calc(var(--dock,0px) + 14px)}
+.og-case>summary::-webkit-details-marker {display:none}
+.og-case>summary:hover {background:#ffffff06}
+.og-case>summary svg {color:var(--soft)}
+.og-case[open] summary svg {transform:rotate(180deg)}
+.og-outcomes {display:flex;align-items:baseline;flex-wrap:wrap;column-gap:7px;row-gap:3px;color:var(--fg);font-size:.91rem;line-height:1.4}
+.og-outcomes>span {min-width:0;overflow-wrap:anywhere}
+.og-outcomes>span+span:before {content:"·";padding-right:7px;color:var(--m)}
+.og-case .og-net,.og-ticket>b,.og-stress p b {color:var(--og-tone);font-size:.97rem;line-height:1.3;text-align:right;overflow-wrap:anywhere;min-width:0}
+.og-bar {display:block;position:relative;width:100%;height:6px;background:#263343;border-radius:5px}
+.og-bar:after {content:"";position:absolute;inset:-3px auto -3px 50%;width:1px;background:#aec1d6}
+.og-bar i {display:block;position:absolute;height:100%;border-radius:4px;background:var(--og-tone)}
+.og-breakdown {padding:0 11px 13px}
+.og-matrix .og-ticket {font-size:.88rem;line-height:1.4;color:var(--soft);padding:10px 0;border-top:1px solid #ffffff15}
+.og-ticket>span {overflow-wrap:anywhere;min-width:0}
+.og-ticket>span b {color:var(--fg);font-weight:620}
+.og-ticket em {font-style:normal;color:#ffda8a}
+.og-ticket>b {flex-shrink:0;max-width:43%}
+.og-ticket small,.og-stress small {display:block;margin-top:3px}
+.og-matrix .og-pager {padding:12px 0;text-align:center;flex-wrap:wrap}
+.og-matrix .og-stress {margin-top:8px;border:0}
+.og-stress p {margin:0 0 4px;font-size:.9rem;line-height:1.55;overflow-wrap:anywhere}
+.og-stress>.og-breakdown {padding:0;margin-top:8px}
+.og-note {margin-top:6px}
+@container(max-width:550px){
+ .og-matrix .og-title h3 {font-size:1.32rem}
+ .og-matrix .og-title button {font-size:.82rem;padding-inline:8px}
+ .og-case>summary {grid-template-columns:minmax(0,1fr) minmax(75px,32%) 16px;gap:6px;padding-inline:4px}
+ .og-case .og-net {font-size:.91rem}
+ .og-head {padding-right:25px}
+ .og-outcomes {display:grid;gap:3px;font-size:.88rem}
+ .og-outcomes>span+span:before {display:none}
+ .og-bar {display:none}
+ .og-matrix .og-ticket {font-size:.84rem}
+ .og-matrix .og-pager {gap:4px}
+ .og-matrix .og-pager button {padding-inline:8px}
+ .og-stress summary {font-size:.88rem}
+}
+@container(max-width:355px){
+ .og-matrix .og-title>div {flex:1 1 100%}
+ .og-matrix .og-title button {flex:1}
+ .og-matrix .og-pager span {order:-1;flex:1 1 100%}
+ .og-case .og-net {font-size:.86rem}
+}
+
+.og-matrix .og-exec {background:#101924;border:1px solid #33455a;border-radius:10px;margin-top:10px;padding:0 10px}
+.og-matrix .og-exec summary {display:flex;align-items:center;gap:6px;font-size:.88rem;color:var(--p)}
+.og-exec summary:before {content:'+'}
+.og-exec[open] summary:before {content:'−'}
+.og-exec label {display:flex;align-items:center;gap:10px;margin:0;min-height:44px;overflow-wrap:anywhere;font-size:.9rem}
+.og-exec input[type=checkbox] {flex:0 0 19px;width:19px;height:19px;min-height:0;margin:0;accent-color:var(--g)}
+.og-exec [role=status] {border-top:1px solid #33455a;font-weight:650;padding:10px 0;color:var(--fg);font-size:.9rem;overflow-wrap:anywhere}
+.og-case[open] .og-exec:not([open]) summary svg {transform:none}

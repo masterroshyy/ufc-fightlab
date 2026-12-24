@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090d14">
+<title>Unlock FightLab</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark;background:#0a0d12}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#f6f9fc;padding:20px;background:radial-gradient(ellipse at 48% 8%,#2539297a,transparent 53%),radial-gradient(ellipse at 80% 87%,#25335b44,transparent 56%)}main{width:min(410px,100%);text-align:center}header{display:flex;gap:9px;align-items:center;justify-content:center;margin:0 auto 30px;font-size:1.7rem;font-weight:950;font-style:italic;letter-spacing:-1.7px}svg,header span{color:#baf951}form{border:1px solid #354052;border-radius:24px;padding:34px clamp(18px,6vw,34px) 20px;background:linear-gradient(148deg,#1a2533,#121922 74%);box-shadow:0 30px 90px #0005}h1{font-size:1.6rem;margin:10px 0 6px;letter-spacing:-.04em}label{color:#c4cedd;display:block;margin-bottom:24px}input,button{display:block;width:100%;border:1px solid #495a70;background:#0c121c;border-radius:12px;text-align:center;font:inherit;color:inherit;height:56px}input{font-size:1.7rem;letter-spacing:.5em;text-indent:.5em;font-weight:700}input::placeholder{color:#67748b}button{margin:15px 0 0;cursor:pointer;color:#11190b;background:#baf951;font-weight:770;border:0}button:focus-visible,input:focus{outline:2px solid #baf951;outline-offset:3px}button:disabled{opacity:.65}p{color:#b9c5d6;margin:16px auto 0;font-size:.88rem;min-height:1.5em}#error{color:#ffacac;margin-top:10px}
+</style></head><body><main>
+<header><svg viewBox="0 0 45 40" width="38" fill="currentColor" aria-hidden="true"><path d="M16 2H45L41 10H22L10 37H0ZM23 15H38L34 23H19Z"/></svg><div>FIGHT<span>LAB</span></div></header>
+<form id="login" method="post" autocomplete="off">
+<svg width="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="9" y="20" rx="6" width="30" height="23"/><path d="M15 20v-7a9 9 0 0118 0v7M24 29v6" stroke-linecap="round"/></svg>
+<h1>Unlock dashboard</h1><label for="code">Enter your six-digit passcode.</label>
+<input id="code" type="password" placeholder="••••••" required inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" aria-describedby="error" autofocus>
+<button type="submit">Unlock FightLab</button><p role="alert" id="error"></p></form><p>Access expires after 12 hours.</p>
+</main><script>
+const form=document.querySelector('form'),pin=document.querySelector('input'),err=document.querySelector('#error'),btn=document.querySelector('button')
+pin.oninput=()=>{pin.value=pin.value.replace(/\D/g,'');err.textContent=''}
+form.onsubmit=async e=>{
+ e.preventDefault();if(btn.disabled)return
+ btn.disabled=true;btn.textContent='Checking…';err.textContent=''
+ try{
+  const res=await fetch('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin.value})})
+  pin.value=''
+  if(res.ok){
+   const check=await fetch('/api/session',{cache:'no-store'})
+   if(check.ok){location.reload();return}
+   err.textContent='Allow cookies and open the link in your browser.'
+  }else err.textContent=(await res.json()).error
+ }catch{err.textContent='Could not connect. Please try again.'}
+ btn.disabled=false;btn.textContent='Unlock FightLab';pin.focus()
+}
+</script></body></html>

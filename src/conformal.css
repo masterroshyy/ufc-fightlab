@@ -1,0 +1,26 @@
+#conformal{margin-bottom:18px;border-color:#374557;background:linear-gradient(125deg,#17222f,#141a23 65%);container:conformal / inline-size}
+#conformal .cf-line{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#conformal .cf-line span{font-size:.875rem;color:#c3ccdb}
+#conformal .cf-line h4{margin:0;font-size:1.08rem}
+#conformal .cf-line h3{font:800 1.8rem/1.12 var(--title);text-transform:uppercase;letter-spacing:.01em;margin-top:3px}
+#conformal .cf-level{display:inline-flex;background:#0c1119;border:1px solid #384357;padding:3px;border-radius:12px}
+#conformal .cf-level button{padding:7px 14px;min-height:38px;font-size:.95rem;border-radius:8px}
+#conformal .cf-level button[aria-pressed=true]{color:#132010;background:var(--g)}
+#conformal .cf-split{display:grid;grid-template-columns:minmax(190px,1fr) minmax(350px,1.9fr);align-items:center;gap:20px 36px;margin:18px 0 20px;border-block:1px solid #39465a;padding:18px 0}
+#conformal .cf-title{color:var(--g);font:800 2.55rem/1 var(--title);margin-bottom:6px}
+#conformal p{font-size:.9rem;color:#bfccde;line-height:1.5;margin:9px 0 0}
+#conformal .cf-bar{display:grid;grid-template-columns:116px 1fr 56px 82px;gap:10px;align-items:center;font-size:.91rem;margin:9px 0}
+#conformal .cf-bar>div{height:10px;background:#344052;border-radius:3px;overflow:hidden}
+#conformal .cf-bar i{display:block;height:100%;background:#a2c4ee}
+#conformal .cf-call i{background:var(--g)}
+#conformal .cf-cover i{background:#b9a2ff}
+#conformal .cf-bar b,#conformal small{text-align:right;font-variant-numeric:tabular-nums}
+#conformal small{font-size:.86rem;color:#c2ccdc}
+#conformal .row{flex-wrap:wrap}
+#conformal .row select{font-size:.9rem;min-height:44px}
+#conformal .tablewrap{margin:10px 0}
+#conformal .cf-prices tbody tr:nth-child(even){background:#baf95108}
+#conformal .cf-prices tbody tr:nth-child(even) td:first-child{color:var(--g)}
+#conformal details{margin-top:16px}
+@container conformal (max-width:720px){#conformal .cf-split{grid-template-columns:1fr;gap:10px}#conformal .row{display:flex;gap:7px;width:100%}#conformal .row select{flex:1 1 auto;min-width:0}}
+@container conformal (max-width:440px){#conformal .cf-bar{grid-template-columns:1fr auto auto;gap:5px 10px}#conformal .cf-bar>div{grid-column:1/-1;grid-row:2}#conformal .cf-bar small{min-width:78px}#conformal .cf-line h3{font-size:1.55rem}#conformal .cf-level button{padding-inline:9px}}
