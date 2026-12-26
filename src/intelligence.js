@@ -271,12 +271,13 @@ const Intelligence=(()=>{
  }
  function card(f){
   const r=report(f),fit=intelligenceDB
-  if(!r)return note('Model comparison needs recorded UFC experience for both fighters and a complete round archive.')
+  const launch=typeof MatchFocus!=='undefined'?btn('Matchup focus','MatchFocus.card()','subtle mf-launch'):''
+  if(!r)return launch+note('Model comparison needs recorded UFC experience for both fighters and a complete round archive.')
   const pair=sides(f),who=esc(last(pair[0]))
   const ordered=r.rows.slice().sort((a,b)=>b.p-a.p),first=ordered[0],final=ordered.at(-1)
   const overview=first.p>.5&&final.p<.5?'Models disagree on the winner':'Models lean the same way'
   const models=r.rows.map((row,i)=>'<div class="mi-row"><span>'+row.name+'</span><i><u style="width:'+N(row.p*100,2)+'%"></u></i><b>'+pct(row.p)+'</b><small>'+pct(row.weight)+'</small></div>').join('')
-  return panel('Model comparison',`<div class="mi-wrap">
+  return panel('Model comparison',`<div class="mi-wrap">${launch}
    <div class="mi-strip"><div><small>Shadow blend · ${who}</small><strong>${pct(r.p)}</strong></div>
    <div><small>Model spread</small><strong>${N(r.spread*100,1)} pp</strong></div><div><small>Evidence quality</small><strong>${r.grade}</strong></div></div>
    <p><b>${overview}.</b> ${first.name} gives ${who} ${pct(first.p)} and ${final.name} gives ${pct(final.p)}.</p>
@@ -538,51 +539,109 @@ const Intelligence=(()=>{
   })
   return {...m,hazards,decision:Model.sig(Math.log(m.decision/(1-m.decision))+(j?1:-1)*amount)}
  }
- function applyRound(m,j,kind){
-  const done=kind==='fade'?2:1,other=1-j
-  let score=null,stats=null,changed=m
-  if(kind==='lost'||kind==='combo')score=j?1:-1
-  if(kind==='td'||kind==='combo'||kind==='kd'){
-   stats=[{td:0,kd:0},{td:0,kd:0}]
-   if(kind==='kd')stats[other].kd=1
-   else stats[other].td=2
+ // A scenario always compares two forecasts conditional on survival to the
+ // same bell. A later fatigue change never changes simulated R1/R2 hazards.
+ const blendLimits={score:2,score2:2,td0:8,td1:8,kd0:3,kd1:3,fade0:55,fade1:55}
+ function cleanMix(raw={}){
+  const v={at:raw.at===2?2:1}
+  for(const [k,b] of Object.entries(blendLimits)){
+   const x=Number(raw[k])
+   v[k]=Number.isInteger(x)&&x<=(b)&&x>=(k.startsWith('score')?-b:0)?x:0
   }
-  if(kind==='fade')changed=fade(m,j,.35)
-  const base=OctagonMath.conditional(m,done),after=OctagonMath.update(changed,done,stats,score)
-  return {p:j?1-after.p:after.p,prior:j?1-base.p:base.p,finish:after.finish,done}
+  if(v.score2||v.fade0||v.fade1)v.at=2
+  return v
+ }
+ function preset(j,kind){
+  const x={}
+  if(kind==='lost'||kind==='combo')x.score=j?1:-1
+  if(kind==='td'||kind==='combo')x['td'+(1-j)]=2
+  if(kind==='kd')x['kd'+(1-j)]=1
+  if(kind==='fade')x['fade'+j]=35
+  return cleanMix(x)
+ }
+ function combine(m,settings){
+  const x=cleanMix(settings),done=x.at
+  const base=OctagonMath.conditional(m,done)
+  const scores=x.score||x.score2?x.score+x.score2:null
+  const stats=x.td0||x.td1||x.kd0||x.kd1?[0,1].map(j=>({td:x['td'+j],kd:x['kd'+j]})):null
+  const loss=(x.fade0-x.fade1)/100
+  const changed=loss?fade(m,loss>0?0:1,Math.abs(loss)):m
+  const after=OctagonMath.update(changed,done,stats,scores)
+  return {p:after.p,prior:base.p,finish:after.finish,done}
+ }
+ function applyRound(m,j,kind){
+  const a=combine(m,preset(j,kind))
+  return j?{...a,p:1-a.p,prior:1-a.prior}:a
  }
  const situations=[['lost','Loses R1 by 10–9'],['td','Concedes two takedowns in R1'],['kd','Gets knocked down in R1'],['combo','Loses R1 and concedes two takedowns'],['fade','Fades after R2']]
- let choice=0,point='lost',runData
- function jump(j,k){
-  choice=j;point=k
+ let choice=0,point='lost',runData,mix=preset(0,'lost'),pairKey=''
+ function redrawMix(id){
   const node=el('mi-states')
-  if(node&&runData)node.innerHTML=branch(...runData)
+  if(node&&runData){
+   node.innerHTML=branch(...runData)
+   if(id)el('mi-'+id)?.focus?.({preventScroll:true})
+  }
+ }
+ function jump(j,k){
+  if(![0,1].includes(j)||!situations.some(t=>t[0]===k))return
+  choice=j;point=k;mix=preset(j,k)
+  redrawMix('preset')
+ }
+ function alter(k,value){
+  if(k==='reset')mix=cleanMix()
+  else{
+   if(k!=='at'&&!Object.hasOwn(blendLimits,k))return
+   const next={...mix,[k]:Number(value)}
+   if(k==='at'&&next.at===1)Object.assign(next,{score2:0,fade0:0,fade1:0})
+   mix=cleanMix(next)
+  }
+  point='custom';redrawMix(k)
+ }
+ function focus(){
+  if(runData&&typeof MatchFocus!=='undefined')MatchFocus.sim(...runData,{...mix})
  }
  function branch(f,outcomes){
-  const pair=sides(f),who=esc(last(pair[choice])),left=outcomes.map(r=>applyRound(r.m,choice,point))
-  return '<div class="mi-actions mi-toggle">'+pair.map((z,i)=>'<button aria-pressed="'+(choice===i)+'" onclick="Intelligence.jump('+i+',\''+point+'\')">'+esc(z.name)+'</button>').join('')+'</div>'+
-   '<label>What if '+who+'…<select onchange="Intelligence.jump('+choice+',this.value)">'+opts(situations,point)+'</select></label>'+
-   '<div class="mi-state">'+outcomes.map((r,i)=>{
-    const a=left[i]
-    return '<div><small>'+r.len+' rounds · '+who+' at R'+(a.done+1)+'</small><strong>'+pct(a.p)+'</strong><span class="'+color(a.p-a.prior)+'">'+pp(a.p-a.prior)+'</span>'+
-     kv('Reaches R'+(a.done+1)+' only',pct(a.prior))+kv('Either side finishes',pct(a.finish))+kv('Goes to decision',pct(1-a.finish))+'</div>'
+  const pair=sides(f),names=pair.map(z=>last(z)),v=mix
+  const menu=(key,desc,values)=>'<label>'+esc(desc)+'<select id="mi-'+key+'" onchange="Intelligence.alter(this.id.slice(3),this.value)">'+opts(values,v[key])+'</select></label>'
+  const counts=n=>Array.from({length:n+1},(_,i)=>i)
+  const pts=[[0,'No edge entered'],[1,names[0]+' 10–9'],[-1,names[1]+' 10–9'],[2,names[0]+' 10–8'],[-2,names[1]+' 10–8']]
+  const keys=Object.keys(blendLimits).filter(k=>v[k])
+  const desc=k=>k.startsWith('score')?'R'+(k==='score'?1:2)+' score · '+names[+(v[k]<0)]:names[k.at(-1)]+' · '+(k.startsWith('fade')?'cardio loss':v[k]+(k.startsWith('td')?' takedowns':' knockdowns'))
+  const selects=pair.map((z,i)=>'<div><b>'+esc(z.name)+'</b>'+menu('td'+i,'Takedowns landed',counts(8))+menu('kd'+i,'Knockdowns scored',counts(3))+menu('fade'+i,'Cardio loss after R2',[[0,'None'],[15,'Mild'],[35,'Moderate'],[55,'Heavy']])+'</div>').join('')
+  const impacts=keys.length?'<details class="mi-detail"><summary>Effect of each assumption</summary>'+
+   sub('Change in '+esc(names[0])+'’s win chance when each factor is added last at the same bell. Effects interact, so they may not add up to the total.')+
+   grid(['Factor',...outcomes.map(r=>r.len+' rounds')],keys.map(k=>[esc(desc(k)),...outcomes.map(r=>pp(combine(r.m,v).p-combine(r.m,{...v,[k]:0}).p))]))+'</details>':''
+  return '<div class="mi-actions"><h4>Build a round scenario</h4><button id="mi-reset" class="btn text" onclick="Intelligence.alter(&quot;reset&quot;)">Clear round changes</button></div>'+
+   '<label>Quick start<select id="mi-preset" onchange="if(this.value!==&quot;custom&quot;)Intelligence.jump(+this.value[0],this.value.slice(1))">'+opts([['custom','Custom combination'],...pair.flatMap((z,j)=>situations.map(([k,t])=>[j+k,names[j]+' · '+t]))],point==='custom'?point:choice+point)+'</select></label>'+
+   menu('at','Assume both reach',[[1,'Round 2'],[2,'Round 3']])+
+   '<div class="mi-scores">'+menu('score','Round 1 score',pts)+(v.at===2?menu('score2','Round 2 score',pts):'')+'</div>'+
+   '<div class="mi-mix">'+selects+'</div>'+
+   sub('Use totals through R'+v.at+'. Cardio loss advances to R3. Returning to R2 clears later changes. A missing score adds no lead. With both scores blank the model uses no scorecard.')+
+   '<div class="mi-state" aria-live="polite">'+outcomes.map(r=>{
+    const a=combine(r.m,v)
+    return '<div><small>'+r.len+' rounds · start of R'+(a.done+1)+'</small><div class="mi-chances">'+names.map((name,j)=>'<div><b>'+esc(name)+'</b><strong>'+pct(j?1-a.p:a.p)+'</strong><small>'+pp((j?-1:1)*(a.p-a.prior))+'</small></div>').join('')+'</div>'+
+      '<div class="mi-balance"><i style="width:'+(100*a.p)+'%"></i></div>'+kv(esc(names[0])+' at this bell, unchanged',pct(a.prior))+kv('Either side finishes',pct(a.finish))+kv('Goes to decision',pct(1-a.finish))+'</div>'
    }).join('')+'</div>'+
-   sub('Each change compares the same fight at the next bell with and without the selected event. Both outcomes assume the fight survived to that point. The original forecast above stays intact.')+
+   '<div class="mi-actions">'+btn('View in focus','Intelligence.focus()','subtle')+'<small>Hypothetical · pre-fight record unchanged</small></div>'+
+   sub('The comparison holds eras, weight, camp, altitude and other settings fixed. Both estimates assume survival to the same bell. Equal cardio losses cancel in this relative model.')+impacts+
    '<details class="mi-detail"><summary>Compare every round scenario</summary>'+
    grid(['Scenario',...outcomes.map(r=>r.len+' rounds')],situations.map(([k,name])=>[name,...outcomes.map(r=>{
     const a=applyRound(r.m,choice,k)
     return pct(a.p)+' ('+pp(a.p-a.prior)+')'
    })]))+
-   note('Takedowns and knockdowns use the separate live-round model with unentered stat differences neutral. The 10–9 assumption uses independent remaining rounds for decisions. A fade applies a ±0.35 log-weight adjustment to each side’s stoppages from R3 onward and a 0.35 log-odds penalty on the decision. These examples are hypothetical.')+'</details>'
+   note('Takedowns and knockdowns use the separate live-round model with unentered stat differences neutral. The 10–9 assumption uses independent remaining rounds for decisions. Mild, moderate and heavy cardio losses apply relative shifts of 0.15, 0.35 and 0.55 to each side’s stoppage log weights from R3 and to the decision log odds. These examples are hypothetical.')+'</details>'
  }
  function branches(f,outcomes){
   if(typeof OctagonMath==='undefined')return ''
+  const key=sides(f).map(z=>z.i).join('/')
+  if(key!==pairKey)reset()
+  pairKey=key
   runData=[f,outcomes]
   const split=outcomes.map(o=>lookalikes(f,o.len,o.m.weight.div)).join('')
   return panel('What changes after the bell?','<div id="mi-states">'+branch(f,outcomes)+'</div>'+dnaPair(sides(f))+split,'','mi-card')
  }
- function reset(){choice=0;point='lost';runData=null}
- return {view,change,report,card,sim,fighter,inspect,scenario,selectPrime,eraChange,snapshotNotes,branches,jump,reset,
+ function reset(){choice=0;point='lost';runData=null;mix=preset(0,'lost');pairKey=''}
+ return {view,change,report,card,sim,fighter,inspect,scenario,selectPrime,eraChange,snapshotNotes,branches,jump,alter,reset,focus,combine,
   inputs,components,history,score,paired,watch,cohort,comparable,dna,prime,earlier,applyRound,fade,shadow}
 })()
 

@@ -12,8 +12,7 @@ const EvidenceStore=(()=>{
   const implied=prices.map(p=>1/decimal(p)),sum=implied.reduce((s,p)=>s+p,0)
   return sum>=.99999&&sum<=1.5?implied[j]/sum:null
  }
- const fresh=(at,now)=>date(at)<=now&&now-date(at)<180000
- const allowed=f=>!f.manual&&!f.suspended&&!f.isSuspended&&!f.cancelled&&!f.closed&&!f.saved&&f.active!==false&&f.available!==false&&(!f.state||f.state==='pre')
+ const {fresh,available:allowed}=BoutTiming
  const pair=f=>f.book==='DraftKings'&&f.odds?.length===2&&f.odds.every(valid)
  // Keep a distinct schedule only when the provider supplies one. Card dates
  // are never converted into fabricated individual start times.
@@ -25,16 +24,12 @@ const EvidenceStore=(()=>{
    if(!f.id||!f.aid||!f.bid||f.aid===f.bid||!Number.isFinite(date(c.date)))continue
    const id=code(f),current=out[id],prior=current?.card===c.date&&current.event===c.id?current:null
    if(prior&&date(prior.checked)>date(board.updated))continue
-   const boutStart=date(f.boutStart)>date(c.date)&&date(f.boutStart)<=date(c.date)+12*3600000?f.boutStart:null
-   const until=date(boutStart||c.date)
-   const active=allowed(f)&&until>now&&fresh(board.updated,now)&&
-    (date(c.date)>now||(progress.includes(c)&&fresh(board.calendarAsOf,now)&&date(board.calendarAsOf)>=date(c.date)))
-   const q=active&&pair(f)&&fresh(f.asof,now)&&date(f.asof)<until&&
-    (date(c.date)>now||date(f.asof)>=date(c.date))?{at:f.asof,odds:f.odds.slice(),source:f.source}:null
+   const clock=BoutTiming.inspect(board,c,f,now),{boutStart,active}=clock,until=date(clock.cutoff)
+   const q=clock.eligible(f.asof)&&pair(f)?{at:f.asof,odds:f.odds.slice(),source:f.source}:null
    const last=prior?.last&&date(prior.last.at)<until?prior.last:null
    out[id]={event:c.id,card:c.date,boutStart,checked:board.updated,names:[f.a,f.b],
     current:!!q,last:q&&(!last||date(last.at)<=date(q.at))?q:last,
-    state:!allowed(f)?'Closed':!active?'Unconfirmed':q?'Observed':'No live quote'}
+    state:!clock.enabled?'Closed':!active?'Unconfirmed':q?'Observed':'No live quote'}
   }
   return out
  }
@@ -57,12 +52,14 @@ const EvidenceStore=(()=>{
   return {price:values[j],p:fair(values,j),at,source,open}
  }
  const lead=xs=>xs.slice().sort((a,b)=>b.p-a.p||a.key.localeCompare(b.key))[0]
- function inputRows(ev,c,now){
+ function inputRows(ev,c,now,board={cards:[c]}){
   const output=[],priced=new Set()
   if(ev.start!==c.date||!(date(ev.start)>now))return output
   for(const b of ev.bouts){
    const f=c.fights.find(f=>String(f.id)===b.id&&code(f)===[b.id,...b.ids].join('-'))
-   if(!f||!allowed(f)||!pair(f)||!fresh(f.asof,now)||![3,5].includes(f.rounds))continue
+   if(!f||!pair(f)||![3,5].includes(f.rounds))continue
+   const {boutStart,eligible}=BoutTiming.inspect(board,c,f,now)
+   if(!eligible(f.asof))continue
    priced.add(b.id)
    const rows=ev.rows.filter(r=>r.fight===b.id)
    function emit(kind,r){
@@ -76,7 +73,7 @@ const EvidenceStore=(()=>{
      if(Object.keys(shadow).length)x.shadow=shadow
     }
     const q=quote(f,x,now)
-    output.push({...x,open:q?.open||null,entry:q,last:q,boutStart:f.boutStart||null})
+    output.push({...x,open:q?.open||null,entry:q,last:null,boutStart})
    }
    emit('Moneyline',lead(rows.filter(r=>r.market==='Moneyline')))
    emit('Method',lead(rows.filter(r=>r.market==='Winner by method')))
@@ -121,7 +118,7 @@ const EvidenceStore=(()=>{
   for(const ev of forecasts){
    const c=current.get(ev.id)
    if(!c||!date(c.date)||date(c.date)<=now)continue
-   for(const x of inputRows(ev,c,now)){
+   for(const x of inputRows(ev,c,now,board)){
     const key=[ev.id,ev.start,x.kind,x.booking||x.fight].join('/')
     if(records[key])continue
     records[key]={...x,event:ev.id,card:c.name,start:c.date,at:iso(now),version,status:'pending'}
@@ -137,10 +134,12 @@ const EvidenceStore=(()=>{
     }
     const f=c.fights.find(x=>code(x)===r.booking)
     if(f){
-     const q=quote(f,r,now),cut=date(f.boutStart||c.date)
-     if(f.boutStart&&r.boutStart!==f.boutStart){r.boutStart=f.boutStart;changed=true}
-     if(q&&date(q.at)<cut&&cut>now&&(!r.last||date(q.at)>date(r.last.at))&&
-       (date(c.date)>now||board.remaining?.includes(c)&&fresh(board.calendarAsOf,now)&&date(q.at)>=date(c.date))){
+     const q=quote(f,r,now),clock=BoutTiming.inspect(board,c,f,now)
+     if(clock.boutStart!==r.boutStart){r.boutStart=clock.boutStart;changed=true}
+     // Never seed a later observation with the entry itself. A newer read
+     // counts even at an unchanged price, but replaying a cached quote does not.
+     const prior=r.last?.at||r.entry?.at||r.at
+     if(q&&clock.eligible(q.at)&&date(q.at)>date(prior)){
       r.last=q;changed=true
      }
     }

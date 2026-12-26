@@ -125,6 +125,7 @@ function person(z,division=null){return `<button class="person" onclick="profile
 const pickCard=(id,bId)=>{eventId=id;fightId=bId;view='Overview';period=0;go('card')}
 function subLocation(key){if(typeof window!=='undefined'&&window.history)window.history.replaceState(null,'','#'+key)}
 function go(name,nav=false){
+ if(typeof Viewing!=='undefined'&&Viewing.blocked())return
  if(typeof Arena!=='undefined'&&active==='arena')Arena.leave()
  modal.close()
  if(nav&&name==='journal'){betPage='Top plays';if(active==='card')DKCards.route(eventNow()?.id)}
@@ -147,6 +148,7 @@ function setNav(){
 }
 const pageTitle=(t,p,act='')=>`<div class="pageTitle"><div><h1>${esc(t)}</h1><p>${p}</p></div>${act}</div>`
 function render(){
+ if(active!=='arena'&&typeof Viewing!=='undefined'&&Viewing.on()&&roster)return Arena.open(Viewing.target())
  if(active==='arena')return Arena.render()
  if(active==='sport')return Sports.renderPage()
  const section=active==='card'?[eventId,fightId]:active==='journal'?betPage:active==='markets'?marketPage:active==='roster'?currentTab:''

@@ -286,7 +286,11 @@ export function teamCompact(board){
   return index.get(s.id)
  }
  const history=unique(board.history).filter(isResult).map(g=>[g.id,Date.parse(g.start)/60000,code(g.a),code(g.b),g.a.score,g.b.score,+g.neutral,
-   g.a.winner===true?1:g.b.winner===true?2:0,...(g.a.scoreText?.includes('/')||g.b.scoreText?.includes('/')?[g.a.scoreText,g.b.scoreText]:[])])
+   g.a.winner===true?1:g.b.winner===true?2:0,
+   // Preserve period qualifiers in future snapshots. Historical 8- and
+   // 10-column seeds predate this field and retain their original fallback.
+   ...(g.status&&g.status!=='Final'?[g.a.scoreText,g.b.scoreText,g.status]:
+    g.a.scoreText?.includes('/')||g.b.scoreText?.includes('/')?[g.a.scoreText,g.b.scoreText]:[])])
  return {...board,teams,history}
 }
 export function teamSeed(data){
@@ -297,9 +301,9 @@ export function teamSeed(data){
   const [id,name,abbr,logo,color]=teams[code]
   return {id,name,abbr,logo,color,score,scoreText:scoreText||String(score),winner,record:''}
  }
- return {...rest,history:history.map(([id,time,h,v,x,y,neutral,winner,xt,yt])=>{
+ return {...rest,history:history.map(([id,time,h,v,x,y,neutral,winner,xt,yt,status])=>{
   const a=decode(h,x,winner===1,xt),b=decode(v,y,winner===2,yt)
-  return {id,start:iso(time*60000),name:b.name+' at '+a.name,state:'post',status:'Final',neutral:!!neutral,venue:'',a,b,odds:null,link:''}
+  return {id,start:iso(time*60000),name:b.name+' at '+a.name,state:'post',status:status||'Final',neutral:!!neutral,venue:'',a,b,odds:null,link:''}
  })}
 }
 function playerInfo(athlete,team){

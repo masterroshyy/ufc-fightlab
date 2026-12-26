@@ -11,19 +11,40 @@ const Pulse=(()=>{
  const on=x=>x&&Date.now()>=Date.parse(x)&&Date.now()-Date.parse(x)<180000
  const stamp=t=>Date.parse(t)?when(t,'stamp')+' ET':'Not checked'
  const idOf=(l,g)=>({league:l,id:String(g.id),start:g.start,home:g.a.name,away:g.b.name})
- let prefs={},watches=[],pending=null,pinned='',draft,seq=0,ready=false,seen=new Set(),last=0,cycle=0
+ let prefs={},watches=[],pending=null,pinned='',draft,seq=0,ready=false,last=0,cycle=0
+ const shielded=()=>typeof Viewing!=='undefined'&&(Viewing.blind()||Viewing.safe())||typeof Ringside!=='undefined'&&Ringside.masked()
+ // The hourly worker preserves threshold crossings between background checks.
+ // More frequent dashboard reads need their own per-profile latch between jobs.
+ let latches={}
+ try{latches=JSON.parse(accountStorage.getItem('price-crossings')||'{}')||{}}catch{}
+ function crossings(rows){
+  const next={},hits=[]
+  for(const w of rows){
+   if(w.target==null||w.state!=='pre'||Date.parse(w.boutStart||w.start)<=Date.now())continue
+   const prior=latches[w.uid]
+   if(!on(w.at)||Date.parse(w.at)<Date.parse(prior?.at)){
+    if(prior)next[w.uid]=prior
+    continue
+   }
+   if(w.hit&&!prior?.hit)hits.push(w)
+   next[w.uid]={hit:w.hit,at:w.at}
+  }
+  latches=next
+  try{accountStorage.setItem('price-crossings',JSON.stringify(next))}catch{}
+  return hits
+ }
  try{pinned=accountStorage.getItem('pinned-score')||''}catch{}
  const readApi=async(part,body)=>api('pulse/'+part,body)
  const nav=tab=>'<div class="px-tabs">'+[['me','Following'],['league','Pick league'],['settings','Preferences'],...(accountId==='triage'?[['health','Feed health']]:[])].map(([k,v])=>button(v,"show('"+k+"')",tab===k?'primary':'subtle')).join('')+'</div>'
- const line=x=>x.state==='post'?'Final · '+x.score:x.state==='in'?(on(x.checked)?'Live · ':'Last score · ')+x.score+' · '+(x.status||''):Date.parse(x.boutStart||x.start)<=Date.now()?'Awaiting result':x.target!=null?(on(x.at)?am(x.price)+' · ':'')+'Target '+am(x.target):stamp(x.start)
+ const line=x=>x.state==='post'?'Final · '+x.score:x.state==='in'?(on(x.checked)?'Live · ':'Last score · ')+x.score+' · '+(x.status||''):Date.parse(x.boutStart||x.start)<=Date.now()?'Awaiting result':x.target!=null?(on(x.at)?am(x.price)+' · ':'')+'Target '+am(x.target):stamp(x.boutStart||x.start)
  function populate(){
   const node=el('px-launch')
   if(!node)return
-  const hits=watches.filter(x=>x.hit&&on(x.at)&&Date.parse(x.boutStart||x.start)>Date.now()).length
+  const hits=shielded()?0:watches.filter(x=>x.hit&&on(x.at)&&Date.parse(x.boutStart||x.start)>Date.now()).length
   node.innerHTML=icon('stats',16)+'<b>My hub</b>'+(hits?'<em>'+hits+'</em>':'')
   const chip=el('px-pin'),x=watches.find(w=>w.uid===pinned)
   if(chip){
-   if(typeof Ringside!=='undefined'&&Ringside.masked()){chip.hidden=true;return}
+   if(shielded()){chip.hidden=true;return}
    chip.hidden=!x
    if(x)chip.innerHTML='<button onclick="Pulse.jump('+watches.indexOf(x)+')"><b>'+esc(league(x.league)?.label)+' · '+esc(x.away?x.away+' @ '+x.home:x.home)+'</b><span>'+esc(line(x))+'</span></button><button aria-label="Unpin" onclick="Pulse.pin(-1)">'+icon('x',18)+'</button>'
   }
@@ -41,10 +62,9 @@ const Pulse=(()=>{
   pending=readApi('me'+(focus?'?refresh='+safe(focus):'')).then(x=>{
    prefs=x.prefs;watches=x.watches;ready=true;last=Date.now()
    if(Array.isArray(prefs.favorites))Sports.syncFavorites(prefs.favorites)
-   for(const w of watches){
-    if(!w.hit||!on(w.at)||Date.parse(w.boutStart||w.start)<=Date.now())continue
-    const key=w.uid+'/'+(w.trigger||w.target)
-    if(!seen.has(key)){seen.add(key);if(typeof Arena!=='undefined')Arena.target(w);else notify(code(w)+' reached '+am(w.price)+' on DraftKings. Verify before use.')}
+   if(!shielded())for(const w of crossings(watches)){
+    if(typeof Arena!=='undefined')Arena.target(w)
+    else notify(code(w)+' reached '+am(w.price)+' on DraftKings. Verify before use.')
    }
    populate()
   }).finally(()=>{pending=null})
@@ -86,12 +106,13 @@ const Pulse=(()=>{
    heading('Shared predictions','Last 28 days')+(rows.length?grid(['Event','Profile','Pick','Result'],rows.map(x=>[esc(matchup(x))+'<br><small>'+esc(stamp(x.start))+'</small>',esc(x.name),esc(side(x,x.key)),x.grade?(x.key===x.grade?'Correct':'Miss'):'Pending'])):sub('No shared predictions yet.'))
  }
  async function show(tab='me'){
+  if(shielded()&&tab!=='settings')return popup('My hub',sub('Scores and targets are hidden in protected viewing.'))
   const job=++seq
   showBody(tab,sub('Checking…'))
   try{
    if(tab==='me'||tab==='settings')await sync()
    const data=tab==='league'||tab==='health'?await readApi(tab):null
-   if(job!==seq||!modal.open||!modal.querySelector('.px-tabs'))return
+   if(job!==seq||shielded()&&tab!=='settings'||!modal.open||!modal.querySelector('.px-tabs'))return
    let body=''
    if(tab==='league')body=party(data.rows)
    else if(tab==='health')body=heading('Feed health','Last saved responses · '+data.rows.length+' competitions')+
@@ -101,7 +122,7 @@ const Pulse=(()=>{
     sub('Your followed teams, event watches and price alerts sync to this profile. The floating score position stays on this device.')+button('Appearance','appearance()')
    else body=heading('Scores & price alerts','Private to '+accountName+' · '+watches.length+' tracked')+
     sub('Follow an event from its matchup or choose Price alert under My bets. Pin one event while browsing. A target applies only to the exact saved line.')+
-    watches.map((x,i)=>'<div class="px-item"><div><small>'+esc(league(x.league)?.label)+' · '+esc(stamp(x.start))+'</small><h4>'+esc(matchup(x))+'</h4><div class="'+(x.hit&&on(x.at)?'px-hit':'')+'">'+esc((x.target?code(x)+' · ':'')+line(x))+'</div>'+(x.trigger?'<small>Target observed '+esc(stamp(x.trigger))+'</small>':'')+'</div><div class="px-tabs">'+button('Open','jump('+i+')','text')+button(pinned===x.uid?'Unpin':'Pin score','pin('+(pinned===x.uid?-1:i)+')')+button('Remove','remove('+i+')','text')+'</div></div>').join('')+
+    watches.map((x,i)=>'<div class="px-item"><div><small>'+esc(league(x.league)?.label)+' · '+(x.league==='ufc'?(x.boutStart?'Bout time · ':'Card fallback · '):'')+esc(stamp(x.boutStart||x.start))+'</small><h4>'+esc(matchup(x))+'</h4><div class="'+(x.hit&&on(x.at)?'px-hit':'')+'">'+esc((x.target?code(x)+' · ':'')+line(x))+'</div>'+(x.trigger?'<small>Target observed '+esc(stamp(x.trigger))+'</small>':'')+'</div><div class="px-tabs">'+button('Open','jump('+i+')','text')+button(pinned===x.uid?'Unpin':'Pin score','pin('+(pinned===x.uid?-1:i)+')')+button('Remove','remove('+i+')','text')+'</div></div>').join('')+
     button('Refresh','show()')+sub('Checks run while open and during scheduled updates. Always confirm prices in DraftKings.')
    showBody(tab,body)
   }catch(err){if(job===seq&&modal.open)showBody(tab,sub(esc(err.message))+button('Retry',"show('"+tab+"')"))}

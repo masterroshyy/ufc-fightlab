@@ -1,5 +1,6 @@
 {
-  "name": "sites-worker-esm-starter",
+  "name": "ufc-fightlab",
+  "version": "40.0.0",
   "private": true,
   "type": "module",
   "scripts": {

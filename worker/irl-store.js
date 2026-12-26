@@ -23,11 +23,38 @@ const IRLStore=(()=>{
   return {id,title,start,capturedAt,settledAt,summary,historyId,n:decisions.length,expected:decisions.reduce((s,r)=>s+r.p,0),hits:decisions.filter(x=>x.status==='hit').length,
    size:ev.rows?.length||0,pending:ev.rows?.filter(r=>r.status==='pending').length||0}
  }
+ // Preserve exactly one immutable winner score per contest beside its
+ // archived event. The mutable rows are always recomputed on correction.
+ const archived=state=>state.past.flatMap(e=>e.scores||[])
+ const pendingArchives=state=>state.past.filter(e=>!e.scores&&e.ref)
+ function review(c,state){
+  state.validation=Validation.paired(Object.values(state.events),archived(state),c.kind)
+  state.learning.rollback=!['golf','racing','mma'].includes(c.kind)&&state.validation.rollback
+ }
+ // Older bundles retain the complete rows. Recover them incrementally on
+ // writes. The observatory can also read them without writing or regrading.
+ async function recover(b,state,limit,kind){
+  const missing=pendingArchives(state)
+  if(!missing.length)return false
+  const keys=[...new Set(missing.map(e=>e.ref))].slice(0,limit)
+  let changed=false
+  for(const ref of keys){
+   const bundle=await read(b,ref).catch(()=>null)
+   if(!Array.isArray(bundle))continue
+   const byId=new Map(bundle.map(ev=>[String(ev.id),ev]))
+   for(const old of missing){
+    if(old.ref!==ref||!byId.has(String(old.id)))continue
+    old.scores=Validation.scoreRows([byId.get(String(old.id))],kind)
+    changed=true
+   }
+  }
+  return changed
+ }
  function recordForecasts(state,events,at){
   let changed=false
   for(const ev of events){
    const k=key(ev.id),old=state.events[k]
-   if(!ev.id||!ev.rows?.length||!(Date.parse(ev.start)>at)||old&&(old.settledAt||Date.parse(old.start)<=at||Date.parse(old.capturedAt)>=at))continue
+   if(!ev.id||!ev.rows?.length||state.past.some(e=>e.id===ev.id)||!(Date.parse(ev.start)>at)||old&&(old.settledAt||Date.parse(old.start)<=at||Date.parse(old.capturedAt)>=at))continue
    // Retain a previously observed line when the new feed omits that market.
    const map=new Map(ev.rows.map(r=>[r.key,r]))
    if(old&&old.title===ev.title&&old.start===ev.start){
@@ -77,10 +104,7 @@ const IRLStore=(()=>{
   if(JSON.stringify(state.recent)!==JSON.stringify(recent)){state.recent=recent;changed=true}
   if(changed){
    state.learning=IRLLearn.train(Object.values(state.events),state.prior)
-   if(typeof Validation!=='undefined'){
-    state.validation=Validation.paired(Object.values(state.events))
-    state.learning.rollback=c.id!=='ufc'&&state.validation.rollback
-   }
+   if(typeof Validation!=='undefined')review(c,state)
   }
   return changed
  }
@@ -92,16 +116,18 @@ const IRLStore=(()=>{
   if(old.length<20)return
   const ref=path(c.id)+'/archive/'+crypto.randomUUID()
   await put(b,ref,old)
-  for(const ev of old){state.past.push({...summary(ev),ref});delete state.events[key(ev.id)]}
+  for(const ev of old){state.past.push({...summary(ev),ref,scores:Validation.scoreRows([ev],c.kind)});delete state.events[key(ev.id)]}
   state.prior=IRLLearn.train(old,state.prior)
  }
  async function persist(b,c,first,opts){
   let current=first
   for(let i=0;i<4;i++){
    const {doc,state}=current
+   const recovered=await recover(b,state,4,c.kind)
    const changed=settle(c,state,opts.results||[],opts.details||{},Date.now())
+   if(recovered&&!changed)review(c,state)
    const saved=recordForecasts(state,opts.forecasts||[],opts.at)
-   if(doc&&!changed&&!saved)return state
+   if(doc&&!changed&&!saved&&!recovered)return state
    if(saved)state.lastCapture=opts.at
    if(changed)await compact(b,c,state)
    const written=await b.put(path(c.id)+'.json',JSON.stringify(state),{onlyIf:doc?{etagMatches:doc.etag}:{etagDoesNotMatch:'*'}})
@@ -276,6 +302,18 @@ const IRLStore=(()=>{
   if(!c||extra!==undefined||!/^[-a-zA-Z0-9_.:]{0,165}$/.test(selected)||dayCode&&!/^20\d{6}$/.test(dayCode))return json({error:'Unknown event'},404)
   if(req.method!=='GET')return json({error:'Read only'},405)
   let state=(await load(b,id)).state
+  if(url.searchParams.get('observatory')==='1'){
+   // This endpoint reads saved snapshots only, even while an event is live.
+   // It must not call a provider, initiate training, write or inspect profiles.
+   await recover(b,state,24,c.kind)
+   const archive=archived(state),events=Object.values(state.events),now=Date.now()
+   const comparison=Validation.paired(events,archive,c.kind)
+   return json({league:id,kind:c.kind,at:iso(now),capture:state.lastCapture?iso(state.lastCapture):null,
+    pendingArchives:pendingArchives(state).length,comparison,restored:!!state.learning.rollback,
+    report:Validation.report(archive.concat(Validation.scoreRows(events,c.kind))),
+    changes:Validation.movements(events,now),
+    upcoming:events.filter(e=>!e.settledAt&&Date.parse(e.start)>now).length})
+  }
   const known=state.events[key(selected)]
   const sync=url.searchParams.get('sync')==='1'
   const ungraded=Object.values(state.events).some(e=>Date.parse(e.start)<=Date.now()&&!e.settledAt)
@@ -307,9 +345,9 @@ const IRLStore=(()=>{
    if(!event||event.capturedAt&&!event.settledAt)return json({error:event?'This forecast is saved. Waiting for a confirmed final.':'Final result not available yet.'},404)
    return json({learning,event:{...event,league:id,label:c.label,source:source(c)}})
   }
-  const completed=[...all.filter(e=>e.settledAt).map(summary),...state.past.map(({ref,...info})=>info),...recent].sort(newer)
+  const completed=[...all.filter(e=>e.settledAt).map(summary),...state.past.map(({ref,scores,...info})=>info),...recent].sort(newer)
   const next=all.filter(e=>!e.settledAt&&Date.parse(e.start)>Date.now()).sort((a,b)=>-newer(a,b))
-  return json({league:id,label:c.label,learning,validation:state.validation,completed,upcoming:next.length,watching:all.filter(e=>!e.settledAt&&Date.parse(e.start)<=Date.now()).length,
+  return json({league:id,label:c.label,learning,validation:Validation.paired(all,archived(state),c.kind),completed,upcoming:next.length,watching:all.filter(e=>!e.settledAt&&Date.parse(e.start)<=Date.now()).length,
    next:next.length?summary(next[0]):null})
  }
  // Job readback uses the persisted record only. No synthetic fallback or

@@ -52,7 +52,7 @@ await writeScore()
 assert.equal((await (await a('me')).json()).watches[0].winner,'b')
 assert.equal((await (await a('me')).json()).watches[0].score,'B · SUB')
 Date.now=realNow; const V=new Function(fs.readFileSync('src/validation.js','utf8')+';return Validation')()
-const ev={start:date,rows:[{market:'Moneyline',key:'ml-a',pick:'A',p:.4,control:.8,challenger:.4,side:0,status:'hit'}],version:V.version,capturedAt:now,settledAt:date}
+const ev={start:date,rows:[{market:'Moneyline',key:'ml-a',pick:'A',p:.4,control:.8,challenger:.4,side:0,status:'hit'},{market:'Moneyline',key:'ml-b',pick:'B',p:.6,control:.2,challenger:.6,side:1,status:'miss'}],version:V.version,capturedAt:now,settledAt:date}
 assert.equal(Object.keys(V.record(ev,null,Date.now())).length,3)
 assert.equal(V.paired(Array(120).fill(ev)).rollback,true)
 assert.equal(V.paired(Array(119).fill(ev)).rollback,false)
@@ -101,3 +101,59 @@ assert.equal(winner.selection,'Driver 2')
 assert.equal((await (await b('me')).json()).watches[0].score,'Driver 2')
 Date.now=realNow
 console.log('Race and tournament entry, leaderboard and score updates passed')
+
+// A missing game, stale quote or exact-line mismatch must neither show a
+// live target nor rearm it. Only a fresh below-target price permits a new hit.
+const initial=Date.parse(now)
+let offset=0
+const monitor=async({skip=false,change={}}={})=>{
+ offset+=1000
+ Date.now=()=>initial+offset
+ const checked=new Date(Date.now()).toISOString()
+ const next={...game,odds:{...game.odds,asof:checked,...change}}
+ await env.BUCKET.put(key,JSON.stringify({stored:Date.now(),data:{games:skip?[]:[next],checked,history:[]}}))
+ return (await job('/api/pulse/monitor/nfl','POST')).json()
+}
+const watch=async target=>(await (await a('me')).json()).watches.find(w=>w.target===target)
+const firstHit=(await watch(100)).trigger
+for(const patch of [{skip:true},{change:{asof:new Date(initial-240000).toISOString()}},{change:{suspended:true}}]){
+ assert.equal((await monitor(patch)).newTargets,0)
+ assert.equal((await watch(100)).hit,false)
+ assert.equal((await watch(100)).price,null)
+ assert.equal((await monitor()).newTargets,0)
+ assert.equal((await watch(100)).trigger,firstHit)
+}
+assert.equal((await monitor({change:{a:-105}})).newTargets,0)
+assert.equal((await monitor()).newTargets,1)
+assert.notEqual((await watch(100)).trigger,firstHit)
+const total=(line,price)=>monitor({change:{total:line,over:price}})
+await total(45,120)
+assert.equal((await a('watch',{...event,key:'over',line:45,target:110})).status,200)
+assert.equal((await total(45,120)).newTargets,1)
+assert.equal((await total(46,-120)).newTargets,0)
+assert.equal((await watch(110)).hit,false)
+assert.equal((await total(45,120)).newTargets,0)
+await total(45,-120)
+assert.equal((await total(45,120)).newTargets,1)
+Date.now=realNow
+console.log('Signed target checks preserve thresholds across stale reads, gaps and different totals.')
+
+// Dashboard polling can observe a fresh price before the next background run.
+// Verify the browser latch across reloads without reading real account state.
+const mem=new Map(),accountStorage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}
+let rows=[],hidden=false,blind=false,alerts=0
+const pulse=()=>Function('accountStorage','sportLeagues','api','el','Arena','Viewing',
+ fs.readFileSync('src/pulse.js','utf8').replace('return {tracked:', 'return {sync,tracked:')+';return Pulse'
+)(accountStorage,[],async()=>({watches:rows,prefs:{}}),()=>null,{target(){alerts++}},{blind:()=>blind,safe:()=>hidden})
+const p=pulse(),item={uid:'fixture',state:'pre',target:110,start:date,at:now,hit:true}
+rows=[item];hidden=true;await p.sync();hidden=false;blind=true;await p.sync()
+assert.equal(alerts,0)
+blind=false;await p.sync()
+assert.equal(alerts,1)
+rows=[{...item,hit:false,at:null}];await p.sync()
+rows=[item];await p.sync();await pulse().sync()
+assert.equal(alerts,1)
+rows=[{...item,hit:false}];await p.sync()
+rows=[item];await p.sync()
+assert.equal(alerts,2)
+console.log('In-app target deduplication survives reloads and hidden viewing.')

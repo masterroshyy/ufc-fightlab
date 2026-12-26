@@ -2,12 +2,13 @@
 // statistical models as the dashboard. No accounts, live feeds or wagers.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {teamSeed} from '../src/team-feeds.mjs'
+import {teamSeed,teamCompact} from '../src/team-feeds.mjs'
 import {sportDirectory,sportTeam,sportPlayer} from '../src/players-feed.mjs'
 
 const readFile=path=>fs.readFileSync(new URL('../'+path,import.meta.url),'utf8')
 const load=key=>JSON.parse(readFile('src/'+key+'.json'))
 const M=Function(readFile('src/sport-model.js')+';return LeagueModel')()
+const IRL=Function('LeagueModel',readFile('src/irl-sports.js')+';return IRLSports')(M)
 const leagues=load('leagues')
 const files={}
 for(const name of ['team','players','solo'])for(const [id,rows] of Object.entries(load(name+'-seed')))files[name+'-seed/'+id]=rows
@@ -74,6 +75,30 @@ function checkField(c,events,people){
  close(sum(result.map(x=>x.top)),Math.min(5,pool.length),c.id+' top 5')
  verifyProbs(M.headToHead(pool.slice(0,2),{window:12,runs:1000,seed:1,adjust:0}).probs,c.id)
  return completed.length
+}
+// UCL knockout legs may list the tie winner instead of the match winner.
+// Require replay and forward grading to agree on the single regulation leg.
+{
+ const c=leagues.find(x=>x.id==='ucl')
+ const g=teamSeed(files['team-seed/ucl']).history.find(x=>x.id==='401862892')
+ assert.deepEqual([g.a.score,g.b.score,g.a.winner],[1,2,true])
+ const ticket={id:g.id,sides:[g.a.id,g.b.id],rows:['a','b','draw'].map((s,side)=>({market:'Moneyline',key:'ml-'+s,side}))}
+ const statuses=x=>IRL.grade(c,ticket,IRL.results(c,{games:[x]})[0]).map(r=>r.status)
+ assert.equal(M.final(g,c),0)
+ assert.deepEqual(statuses(g),['miss','hit','miss'])
+ const tied={...g,b:{...g.b,score:g.a.score}}
+ assert.equal(M.final(tied,c),.5)
+ assert.deepEqual(statuses(tied),['miss','miss','hit'])
+ for(const changed of [{...g,status:'FT after penalties'},{...g,status:'AET'},{...g,a:{...g.a,score:null}}]){
+  assert.equal(M.final(changed,c),null)
+  assert.deepEqual(statuses(changed),['pending','pending','pending'])
+ }
+ // Keep rejecting a conflicting winner flag where aggregate ties do not apply.
+ assert.equal(M.final(g,{kind:'basketball'}),null)
+ const [aet]=teamSeed(teamCompact({history:[{...g,status:'AET'}]})).history
+ assert.equal(aet.status,'AET')
+ assert.equal(M.final(aet,c),null)
+ assert.deepEqual(statuses(aet),['pending','pending','pending'])
 }
 const scoreLimit={football:150,basketball:220,baseball:60,hockey:25,soccer:25,lacrosse:50,cricket:400,rugby:150,tennis:3,boxing:1}
 function checkResults(c,b,players,teams){

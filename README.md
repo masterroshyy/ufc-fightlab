@@ -1,11 +1,17 @@
 # FightLab Sports Dashboard
 
-Version 39 covers UFC and 33 other competitions. Choose Home in the sport picker to open the Command Center. Use Customize to arrange widgets, select competitions and set the starting view for your profile.
+Version 40 covers UFC and 33 other competitions. Choose Home in the sport picker to open the Command Center. Use Customize to arrange widgets, select competitions and set the starting view for your profile.
+
+## Version 40
+
+Use **Home → Models** for the comparison across 34 competitions. The dashboard distinguishes completed, upcoming and ungraded forecasts. Missing results stay ungraded. Select a golf or racing competition to run a historical comparison. **Home → League → Enter blind mode** opens voting without odds or forecasts. **Home → Multiview → Focus** opens a matchup in a full-window view. Browser fullscreen is optional.
+
+See the [v40 implementation and validation checklist](V40.md) for the tests, assumptions and limits. This repository contains source code. A GitHub update does not change a separately hosted dashboard.
 
 ## What's new since version 17
 
 - Follow teams, fighters and price targets in My hub. Multiview shows up to four pinned matchups with optional score delays, TV mode and floating scores.
-- Use Ringside for UFC round estimates, strike targets, personal scoring and replay. Hide results to reveal one matchup at a time. Full sports boards and news can contain spoilers.
+- Use Ringside for UFC round estimates, strike targets, personal scoring and replay. Hide results to reveal one matchup at a time. While protected viewing is on, current pages with results require leaving protection.
 - Compare earlier and current forecasts in each competition’s Model report. Golf and racing use field simulations and historical finish comparisons. Open Results to review forecasts recorded before an event.
 - Compare the UFC round model with alternative forecasts under Models. The existing round model remains primary. Evidence tracks observed DraftKings prices and model results separately from historical simulations.
 - Select a career year in the UFC simulator, compare Fighter DNA and test round scenarios. The Analyst answers supported questions using loaded data.

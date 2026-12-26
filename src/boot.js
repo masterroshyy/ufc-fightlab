@@ -229,6 +229,7 @@ async function init(){
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',()=>{const hash=window.location.hash.slice(1);if(Sports.route(hash))return;if(!roster){active='card';init();return}const key=readRoute(hash)||'card';if(roster&&key){active=key;modal.close();render();window.scrollTo(0,0)}})
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}})
 if(typeof window!=='undefined'&&window.location&&window.addEventListener){
+ if(typeof Viewing!=='undefined'&&document.createElement)Viewing.start()
  Feedback.init()
  // Route before loading the UFC data so the selected scoreboard can render immediately.
  if(!window.location.hash&&homeSport!=='card')subLocation('sport/'+homeSport+'/board')

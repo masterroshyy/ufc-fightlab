@@ -600,7 +600,7 @@
   return `<div class="sp-layout"><aside class="sp-box sp-aside"><h3 class="sp-asidehead">Calendar</h3><div id="sp-list">${state.events.map(row).join('')}</div></aside><div class="sp-stage" id="sp-stage">
    <div class="sp-field-hero">${venueArt(c.kind)}${badge(eventStatus(ev))}<h1>${e(ev.name)}</h1><p>${e([when(ev.start),ev.venue].filter(Boolean).join(' · '))}</p>
     <div class="sp-podium">${leaders.map(p=>`<button onclick="Sports.player('${sid(p.id)}')">${portrait(p,'sp-big')}<strong>${e(p.rank)} · ${e(p.name)}</strong><small>${e(p.score??'')}</small></button>`).join('')}</div>
-    ${link(ev.link,'Event coverage')}</div>${typeof Pulse!=='undefined'?Pulse.fieldTools(ev):''}${liveRecap(ev)}${IRL.finalButton(c,ev)}${future(ev)?weatherWidget(ev,null,wxContext(ev)):''}${fieldProjector(ev)}${fieldExtras(ev)}${listing}</div></div>`
+    ${link(ev.link,'Event coverage')}</div>${typeof MatchFocus!=='undefined'?action('Event focus','focusEvent()','subtle mf-launch'):''}${typeof Pulse!=='undefined'?Pulse.fieldTools(ev):''}${liveRecap(ev)}${IRL.finalButton(c,ev)}${future(ev)?weatherWidget(ev,null,wxContext(ev)):''}${fieldProjector(ev)}${fieldExtras(ev)}${listing}</div></div>`
  }
  function chooseEvent(id){selectedByUser=true;pickedEvent=id;renderPage();ViewPosition.reveal(el('sp-stage'))}
  function duel(a,b){
@@ -835,6 +835,7 @@
     rows.push([e(current.name),e(top.name),pool.length,e(actual.rank||'—')])
    }
    return kpi([bar('Completed events',events.length),bar('Athletes indexed',state.fieldPlayers.length),bar('Historical comparisons',rows.length)])+
+   (typeof Observatory!=='undefined'?panel('Two-engine replay',sub('Replay the same past fields with current and prior engines using earlier results.')+btn('Compare both models',"Observatory.go('"+c.id+"')",'subtle')):'')+
    panel('Past field comparisons',sub('Each row ranks returning participants with finishes available before the event. New entrants are excluded. The table compares the highest-rated entrant to the actual finish.')+table(['Event','Form leader','Returning field','Finish'],rows.reverse()))+
    panel('Method',sub('These comparisons track the finishing-form baseline. '+fieldMethod()))
   }

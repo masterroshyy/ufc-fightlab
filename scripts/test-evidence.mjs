@@ -10,7 +10,7 @@ const bucket={get:async k=>store.get(k),put:async(k,val,{onlyIf}={})=>{
  const x={json:async()=>JSON.parse(val),etag:String(Math.random())}
  store.set(k,x);return x
 }}
-const framework=read('src/irl-mma.js')+';'+read('worker/evidence.js')+';'+read('worker/pulse.js')
+const framework=read('src/scanner.js')+';'+read('src/irl-mma.js')+';'+read('worker/evidence.js')+';'+read('worker/pulse.js')
 const {E,P}=Function('Date','sportLeagues','read','json',framework+';return {E:EvidenceStore,P:PulseStore}')(Clock,[],async(b,k)=>(await b.get(k+'.json'))?.json(),o=>o)
 const x={id:'21',aid:'10',bid:'11',a:'Blue',b:'Red',rounds:3,book:'DraftKings',odds:[-120,103],open:[-115,100],
  asof:stamp(),boutStart:stamp(7200000),source:'ESPN',propsAsOf:stamp(),props:[[325,400],[550,400],[225,500]],
@@ -33,6 +33,7 @@ assert(!E.update(doc,base))
 const data=Object.values(doc.records),by=k=>data.find(r=>r.kind===k)
 assert.equal(data.length,9)
 assert.equal(by('Moneyline').entry.price,-120)
+assert.equal(by('Moneyline').last,null)
 assert.equal(by('Moneyline').shadow.Elo,.47)
 assert.equal(by('Moneyline').p,.6)
 assert.equal(by('Method').entry.price,325)
@@ -102,6 +103,8 @@ const document={getElementById:el,documentElement:{dataset:{owner:'1'.repeat(64)
 const app=['app','bets','bank','evidence'].map(k=>read('src/'+k+'.js')).join('\n;')
 const ui=Function('document','fixture','Date','queueMicrotask',app+`
  const Sports={bankBook:()=>({tickets:[],budget:100})}
+ popup=(title,body)=>({title,body})
+ AccountJournal.load=async k=>k
  AccountJournal.ready=()=>true
  api=async()=>fixture
  return {M:Evidence,B:BankDesk,install:v=>{journal=v},setBoard:v=>{board=v}}`)(document,{rows:data,updated:stamp()},Clock,()=>{})
@@ -163,3 +166,99 @@ assert.equal(B.lastQuote(leg,now).basis,'bout')
 assert.equal(B.lastQuote(leg,now).price,140)
 assert.equal(B.lastQuote({...leg,bid:'33'},now),undefined)
 console.log('Cross-sport portfolio, correlated fighters, partial void repricing, score projections, drawdown replay, intervals, empty and sample UI states passed.')
+
+// The same clock and freshness guards apply to scanner, watches and evidence.
+for(const delta of [{updated:stamp(-180000)},{calendarAsOf:stamp(-180000)},{stale:true},{origin:'saved'}]){
+ const snapshot={...during,...delta}
+ assert(!P.fixtures('ufc',snapshot)[0].q)
+ assert(!E.clocks({},snapshot,now)['21-10-11']?.current)
+}
+for(const patch of [{cancelled:true},{state:'in'},{saved:true},{status:'Postponed'},{boutStart:null},{boutStart:stamp(14*3600000)}]){
+ const snapshot={...during,remaining:[{...during.remaining[0],fights:[{...x,...patch}]}]}
+ assert(!P.fixtures('ufc',snapshot)[0].q)
+ assert(!E.clocks({},snapshot,now)['21-10-11']?.current)
+}
+const inactive={...board,scores:{cards:[{id:c.id,fights:[{id:x.id,state:'in'}]}]}}
+assert(!E.inputRows(ev,c,now,inactive).some(r=>r.fight===x.id))
+const entry={at:stamp(-240000),price:110,p:.46}
+const priced={event:'demo',start:stamp(300000),entry,last:entry,status:'hit',p:.5}
+for(const at of [stamp(-240000),stamp(-360000),stamp(1000),null]){
+ const stats=M.report([{...priced,last:{...entry,at}}])
+ assert.equal(stats.clvN,0)
+ assert.equal(stats.comparison[2].n,0)
+ assert.equal(stats.entryOnly,1)
+}
+const observed={...entry,at:stamp(-60000)}
+const recaptured=M.report([{...priced,last:observed}])
+assert.equal(recaptured.clvN,1)
+assert.equal(recaptured.clv,0)
+assert.equal(recaptured.within15,1)
+assert.equal(recaptured.medianGap,6)
+assert.equal(recaptured.comparison[2].n,1)
+assert.equal(M.report([{...priced,start:stamp(-60000),last:observed}]).clvN,0)
+assert.equal(M.report([{...priced,start:stamp(-120000),boutStart:stamp(300000),last:observed}]).clvN,1)
+console.log('Shared clocks and entry-only, unchanged-price, late and expired proxy observations passed.')
+
+// Party-level aggregation includes opponents separately from direct choices.
+// Duplicate participant appearances on a parlay must not double the stake.
+const cash=(risk,...legs)=>({risk,legs})
+const fighter={...open[0].legs[0],aid:'17',bid:'19',rounds:3}
+const other={...fighter,j:1,name:'Red'}
+const knockout={...fighter,method:0},submission={...fighter,method:1}
+const crash=(l1,l2)=>M.contradictions([cash(900,l1),cash(600,l2)]).pairs.length
+const winners=M.contradictions([cash(100,fighter),cash(200,fighter),cash(300,other)])
+assert.equal(winners.pairs.length,1)
+assert.equal(winners.pairs[0].risk,600)
+assert.equal(winners.pairs[0].left.risk,300)
+assert.equal(winners.pairs[0].right.risk,300)
+assert.equal(crash(fighter,knockout),0)
+assert.equal(crash(knockout,submission),1)
+assert.equal(crash(knockout,{...fighter,method:10}),0)
+assert.equal(crash({...fighter,method:10},{...fighter,method:11}),1)
+assert.equal(crash({...fighter,method:4,j:2},knockout),1)
+assert.equal(crash({...fighter,method:4,j:2},{...fighter,method:5,j:2}),1)
+assert.equal(crash({...fighter,method:2},{...fighter,method:5,j:2}),0) // early technical decision
+assert.equal(crash({...fighter,bid:'99'},other),0)
+assert.equal(crash({...fighter,id:'unrelated'},other),0)
+assert.equal(crash({...fighter,manual:true},other),0)
+const team=open[3].legs[0],opponent={...team,key:'b'}
+assert.equal(crash(team,opponent),1)
+assert.equal(crash(team,{...team,key:'draw'}),1)
+assert.equal(crash({...team,key:'spreadA',line:4},{...opponent,key:'spreadB',line:-4}),1)
+assert.equal(crash({...team,key:'spreadA',line:4},{...opponent,key:'spreadB',line:-3}),0)
+const over=open[4].legs[1],under={...over,key:'under'}
+assert.equal(crash(over,under),1)
+assert.equal(crash(over,{...under,line:213.5}),0)
+assert.equal(crash(over,{...under,line:210}),1)
+const prop=(side,name='Example',stat='Points')=>({...over,prop:true,label:name+' · '+stat+' '+side+' 12.5',key:side})
+assert.equal(crash(prop('over'),prop('under')),1)
+assert.equal(crash(prop('over'),prop('under','Other')),0)
+assert.equal(crash(prop('over'),prop('under','Example','Steals')),0)
+assert.equal(crash(prop('over'),under),0)
+assert.equal(M.resolveLeg(prop('over'),{result:'score',a:110,b:105}),'pending')
+assert.equal(M.resolveLeg({...fighter,method:70},{result:'b2'}),'pending')
+assert.equal(M.resolveLeg({...fighter,manual:true},{result:'a2'}),'pending')
+const closed={...cash(200,fighter),grades:['won']}
+assert.equal(M.contradictions([closed,cash(300,other)]).pairs.length,0)
+const roll=M.exposure([cash(500,fighter,{...fighter,id:'repeat'}),cash(200,other),closed,cash(100,team),cash(400,prop('over')),cash(100,{manual:true})])
+const person=name=>roll.rows.find(x=>x.name===name)
+assert.equal(person('Blue').direct,500);assert.equal(person('Blue').risk,700)
+assert.equal(person('Red').direct,200);assert.equal(person('Red').risk,700)
+assert.equal(person('Blue').events.size,2)
+assert.equal(person('East').direct,100);assert.equal(person('West').direct,0)
+assert.equal(person('Example').direct,400);assert.equal(roll.unknown.length,1)
+assert.match(M.before(0,[cash(100,fighter)],[other],1),/opposing selection/)
+const liveTicket={id:now-5000,status:'Lost',stake:2,d:2,legs:[{...fighter,name:'Personal alert'}]}
+const paperTicket={...liveTicket,id:now-5001,legs:[other]}
+ui.install({budget:100,tickets:[liveTicket,{...liveTicket,status:'Open',id:now-4999,legs:[fighter]}],paper:[paperTicket]})
+const own=await M.ticket(0,liveTicket.id)
+assert.match(own.body,/Personal alert/);assert.match(own.body,/Lost/)
+assert.match((await M.ticket(1,liveTicket.id)).body,/no longer available/)
+assert.match((await M.ticket(0,paperTicket.id)).body,/no longer available/)
+const risk=M.risk()
+assert.match(risk,/Opposing selections · 0/);assert.match(risk,/Athlete and team exposure/)
+assert.doesNotMatch(risk,/Personal alert/)
+M.demo()
+assert.match(el('ev-risk').innerHTML,/Opposite winners/)
+assert.doesNotMatch(el('ev-risk').innerHTML,/Personal alert/)
+console.log('Conflict matrix, participant concentration, ticket-alert routing, previews and paper isolation passed.')

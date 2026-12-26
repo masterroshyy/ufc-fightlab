@@ -1,0 +1,20 @@
+.ob-models{background:linear-gradient(115deg,color-mix(in srgb,var(--p) 7%,var(--panel)),var(--panel) 72%);scroll-margin-top:100px;margin:0 0 20px;max-width:100%;min-width:0}
+.ob-toolbar,.ob-stamp{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.ob-toolbar h2{margin:2px 0;font:800 clamp(1.6rem,3.8vw,2.25rem)/1.08 var(--title);letter-spacing:-.015em}
+.ob-toolbar>div>small,.ob-stamp a{color:var(--p);font-weight:650}
+.ob-stamp{font-size:.86rem;color:var(--soft);margin:12px 0}
+.ob-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+.ob-tiles>div{display:grid;align-content:start;align-items:baseline;gap:3px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 45%,transparent);padding:13px;overflow-wrap:anywhere}
+.ob-tiles strong{font:800 clamp(1.65rem,3.5vw,2.25rem)/1.1 var(--title);font-variant-numeric:tabular-nums}
+.ob-models details,.ob-field,.ob-watch{border-top:1px solid var(--line);margin:10px 0 0;padding:9px 0 2px}
+.ob-models summary{cursor:pointer;font-weight:650;line-height:1.45;padding:5px 0}
+.ob-warn{padding:8px 12px;border-left:3px solid var(--p);background:color-mix(in srgb,var(--p) 8%,transparent)}
+.ob-bars{display:flex;align-items:flex-end;gap:16px;padding:12px 0;overflow-x:auto;font-size:.875rem;min-height:125px}
+.ob-bars>div{min-width:75px;flex:1}
+.ob-bars i{display:block;margin:4px 0;background:var(--p);border-radius:4px 4px 0 0}
+.ob-models .tablewrap{max-width:100%;overflow-x:auto;margin:10px 0}
+.ob-models table{font-variant-numeric:tabular-nums}
+.ob-models th,.ob-models td{white-space:nowrap}
+.ob-watch small,.ob-models details>small{display:block}
+.ob-watch .ob-move,.ob-models .ob-move{display:flex;justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere;padding:8px 0 0}
+@media(max-width:800px){.ob-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.ob-tiles>div{padding:9px}.ob-toolbar .ar-controls{width:100%}.ob-toolbar select{flex:1}.ob-tiles small{font-size:.78rem}}

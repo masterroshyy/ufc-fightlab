@@ -114,3 +114,62 @@ const empty=scanEngine.scan({cards:[]},null,now)
 assert.equal(empty.upcoming,0)
 assert.deepEqual(scanEngine.confirm(empty,first).opportunities,[])
 console.log('Scanner checks passed. Two DK-only budgets, cent-exact worst-case payouts, ID/source/time gates, conflicting quotes, stale prices and independent confirmation.')
+
+// A live card is eligible only with a verified, future, individual cutoff,
+// a current calendar and a quote captured after the card started.
+const afterCard={...event,date:stamp(-3600000)}
+const late={...quote,state:'pre',boutStart:stamp(2700000)}
+const lateBoard=(f,patch={})=>({cards:[],updated:stamp(-2500),calendarAsOf:stamp(-9000),remaining:[{...afterCard,fights:[f]}],...patch})
+const later=(f=late,patch={},quotes=[])=>scanEngine.scan(lateBoard(f,patch),{quotes},now)
+assert.equal(later().opportunities[0].start,late.boutStart)
+assert.equal(later().opportunities[0].clock,'bout')
+assert.equal(first.opportunities[0].clock,'card')
+for(const value of [null,stamp(0),stamp(-2000),stamp(13*3600000),'not a time'])
+ assert.equal(later({...late,boutStart:value}).priced,0)
+for(const patch of [{calendarAsOf:null},{calendarAsOf:stamp(-180000)},{calendarAsOf:stamp(1)},{updated:stamp(-180000)},{updated:null},{origin:'saved'},{stale:true},
+ {scores:{cards:[{id:event.id,fights:[{id:late.id,state:'in'}]}]}}])
+ assert.equal(later(late,patch).priced,0)
+for(const patch of [{saved:true},{cancelled:true},{status:'POSTPONED'},{state:'in'},{state:'post'},{status:'Final'},{suspended:true}]){
+ assert.equal(later({...late,...patch},{},[alt]).priced,0)
+ assert.equal(scan({...quote,...patch},[alt]).priced,0)
+}
+assert.equal(later({...late,asof:stamp(1)}).priced,0)
+assert.equal(later(late,{cards:[{...event,fights:[quote]}]}).priced,0)
+assert.equal(later(late,{remaining:[{...afterCard,date:stamp(-10000),fights:[late]}]}).priced,0)
+assert.equal(later(late,{remaining:[{...afterCard,fights:[late,{...late,id:'different'}]}]}).priced,0)
+const lateRechecked=scanEngine.scan(lateBoard({...late,asof:stamp(-500)}),null,now)
+assert.equal(scanEngine.confirm(later(),lateRechecked).opportunities.length,1)
+assert.equal(scanEngine.confirm(later(),{...lateRechecked,checked:stamp(170000)}).opportunities.length,0)
+console.log('Late-card timing, status, quote freshness, separate recheck and ambiguous booking guards passed.')
+
+// Even a tight independent recheck budget must reach the remaining fights.
+const {fetchMarkets}=await import('../src/markets.mjs')
+const comp=(id,time)=>({id,date:time,status:{type:{state:'pre'}},competitors:[{id:'15',athlete:{displayName:'One'}},{id:'17',athlete:{displayName:'Two'}}]})
+const card=(id,state,time,fight)=>({id,date:time,status:{type:{state}},competitions:[fight]})
+const events=[card('103','in',afterCard.date,comp('321',late.boutStart)),card('104','pre',event.date,comp('322',event.date))]
+const calls=[]
+const odds={items:[{provider:{name:'DraftKings'},homeAthleteOdds:{athlete:{id:'15'},moneyLine:110},awayAthleteOdds:{athlete:{id:'17'},moneyLine:110}}]}
+const original=globalThis.fetch
+try{
+ globalThis.fetch=async url=>{
+  calls.push(url)
+  return Response.json(calls.length===1?{events}:odds)
+ }
+ const limited=await fetchMarkets({now,maxRequests:2})
+ assert.equal(calls.length,2)
+ assert.match(calls[1],/events\/103\/competitions\/321\/odds$/)
+ assert.equal(scanEngine.scan(limited,null,now).opportunities.length,1)
+}finally{globalThis.fetch=original}
+console.log('Budgeted fetch reserves late-card checks before future schedules.')
+const probes=[]
+try{
+ globalThis.fetch=async url=>{
+  probes.push(url)
+  return Response.json(probes.length===1?{events}:odds)
+ }
+ const reviewed=await fetchMarkets({now,maxRequests:2,recheck:['322']})
+ assert.equal(probes.length,2)
+ assert.match(probes[1],/events\/104\/competitions\/322\/odds$/)
+ assert.equal(scanEngine.scan(reviewed,null,now).opportunities[0].fight,'322')
+}finally{globalThis.fetch=original}
+console.log('Independent recheck prioritizes a candidate even during another card.')

@@ -89,3 +89,14 @@ body:not(.ar-tv) .ar-exit,.ar-tv :is(header,footer,#fl-feedback,.ar-links,.ar-qu
 @media(max-width:900px){.ar-mode #nav .ar-tab-club{display:none!important}.ar-mode #nav{display:flex;justify-content:space-around}.ar-mode #nav button{flex-direction:column;gap:5px;padding:0 4px;min-width:0}.ar-mode #nav button span:first-of-type{display:block;font-size:.78rem}.ar-mode #nav button svg{display:block}.ar-mode #nav button{font-size:.75rem}.ar-mode .head .tools{display:flex}#ar-pop{bottom:95px}}
 @media(max-width:695px){.ar-grid,.ar-wall{grid-template-columns:100%;gap:14px}.ar-span{grid-column:auto}.ar-heading .eyebrow{letter-spacing:.04em;font-size:.76rem}.ar-heading{gap:12px}.ar-links{flex-wrap:nowrap;overflow-x:auto;gap:6px}.ar-page .ar-links .btn{padding:4px;min-height:38px;gap:5px;font-size:.85rem;flex-shrink:0}.ar-feature{grid-template-columns:100%}.ar-title{padding:20px}.ar-title p{margin:6px 0 12px}.ar-faces{height:200px}.ar-cage{width:100%;top:auto;height:65%}.ar-side b{font-size:1.7rem}.ar-side>span:last-child{font-size:.9rem;padding-bottom:30px}.ar-faces>small{font-size:.8rem}.ar-grid>.ar-widget{padding:15px}.ar-page .ar-wall .ar-wide{min-height:136px}.ar-page .ar-controls .btn{padding-inline:11px}.ar-mode .head nav{gap:0!important}.ar-mode #nav button span:first-of-type{font-size:.71rem}#ar-home{padding-inline:8px;gap:4px;margin-right:2px}#ar-home b{font-size:.8rem}.ar-tv .ar-info strong{font-size:1.45rem}.ar-tv .ar-info b{font-size:2rem}}
 @media(prefers-reduced-motion:reduce){.ar-page *,.ar-page{transition:none!important;animation:none!important}}
+.ar-brief{display:grid;gap:.3rem;padding:.72rem 0;overflow-wrap:anywhere}
+.ar-brief small{color:var(--p);text-transform:uppercase;font-size:.72rem;letter-spacing:.09em}
+.ar-widget[data-widget="news"] .btn.text{text-align:left;white-space:normal;justify-content:flex-start;overflow-wrap:anywhere;height:auto;padding:.5rem 0}
+.ar-guard{border:1px solid var(--line);border-left:3px solid var(--g);border-radius:14px;background:var(--panel);padding:1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.85rem;justify-content:space-between;margin:.6rem 0 1rem}
+.ar-guard p{font-size:.94rem;margin:.3rem 0 0}
+.ar-blind-room{max-width:760px;margin:1rem auto}
+html[data-viewing="blind"] :is(#px-pin,#sportBar,#fh-guide,#fl-feedback,#nav,#tools>:not(.profile-lock)),
+html[data-viewing="safe"] :is(#px-pin,#sportBar,#fh-guide){display:none!important}
+html[data-viewing="blind"] .ar-heading{margin-top:1.5rem}
+.ar-widget details summary{cursor:pointer;color:var(--p);padding:.55rem 0}
+.ar-slate-short{display:flex;gap:.5rem;flex-wrap:wrap;margin:.8rem 0}

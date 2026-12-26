@@ -199,7 +199,7 @@ function simulate(keepSeed=false){
  }
  const clock=clockView(f,outcomes,cfg,seed)
  el('runs').innerHTML=(warnings.length?'<div class="caution topWarn">'+warnings.join(' ')+'</div>':'')+
- (typeof Intelligence!=='undefined'?Intelligence.snapshotNotes(f):'')+weightHeadline(f,outcomes,cfg)+BellChart.view()+
+ (typeof Intelligence!=='undefined'?Intelligence.snapshotNotes(f):'')+(typeof MatchFocus!=='undefined'?btn('Full-screen simulation','Intelligence.focus()','subtle mf-launch'):'')+weightHeadline(f,outcomes,cfg)+BellChart.view()+
  (typeof Intelligence!=='undefined'?Intelligence.branches(f,outcomes):'')+panel((weightInfo.open?'Open weight · exploratory':q.m.mode)+' · '+num(cfg.count)+' per format',
  '<div>'+desc+'</div>'+simReport(outcomes)+'<div class="'+(p?'outcomes':'')+'">'+outcomes.map(o=>formatSummary(f,o)).join('')+'</div><details><summary>Every finish by winner, round and method</summary>'+outcomes.map(o=>perRound(f,o)).join('')+'</details>')+
  (typeof Octagon!=='undefined'?Octagon.contextPanel(f,q,cfg):'')+effectPanel(f,outcomes)+weightPanel(f,outcomes,cfg)+reservesPanel(f,outcomes)+clock+(f.eraPair?'':StyleMap.view(f))

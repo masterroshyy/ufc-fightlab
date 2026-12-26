@@ -47,12 +47,20 @@ const Evidence=(()=>{
   sorted(runs)
   return [qtile(runs,.025),qtile(runs,.975)]
  }
+ // v39 stored the entry as a placeholder in last. Compare only a genuinely
+ // later observation before the verified cutoff, including unchanged prices.
+ function later(r){
+  const q=r.last,t=Date.parse(q?.at),cut=Date.parse(r.boutStart||r.start)
+  if(Number.isSafeInteger(q?.price)&&dec(q.price)&&t>Date.parse(r.entry?.at||r.at)&&t<cut&&t<=Date.now())
+   return {...q,gap:(cut-t)/60000}
+ }
+ const minutes=v=>v<1?'<1 min':Math.floor(v)+' min'
  function report(rows){
   const rs=rows.filter(rated),priced=rs.filter(r=>Number.isFinite(r.entry?.price)&&dec(r.entry.price))
-  const clv=priced.filter(r=>r.last?.price&&Date.parse(r.last.at)>Date.parse(r.entry.at)&&Date.parse(r.last.at)<Date.parse(r.boutStart||r.start))
+  const clv=priced.filter(later),lags=sorted(clv.map(r=>later(r).gap))
   const returns=r=>y(r)*dec(r.entry.price)-1
   const match=k=>{
-   const qs=rs.filter(r=>Number.isFinite(r[k]?.p))
+   const qs=rs.filter(r=>Number.isFinite(r[k]?.p)&&(k!=='last'||later(r)))
    const price=r=>r[k].p
    return {n:qs.length,model:brier(qs),market:brier(qs,price),log:loss(qs),logMarket:loss(qs,price),
     ci:interval(qs,r=>(r.p-y(r))**2-(price(r)-y(r))**2)}
@@ -64,7 +72,7 @@ const Evidence=(()=>{
   return {n:rs.length,cards:new Set(rs.map(r=>r.event)).size,pending:rows.filter(r=>r.status==='pending').length,
    expected:avg(rs,r=>r.p),wins:sum(rs,y),accuracy:avg(rs,y),brier:brier(rs),log:loss(rs),accRange:interval(rs,y),
    roi:avg(priced,returns),roiRange:interval(priced,returns),priced:priced.length,clv:avg(clv,r=>dec(r.entry.price)/dec(r.last.price)-1),
-   clvN:clv.length,bins,comparison:['open','entry','last'].map(match)}
+   clvN:clv.length,entryOnly:priced.length-clv.length,medianGap:lags.length?qtile(lags,.5):null,within15:lags.filter(t=>t<=15).length,bins,comparison:['open','entry','last'].map(match)}
  }
  function shadow(rows){
   const closed=rows.filter(rated),keys=[...new Set(rows.flatMap(x=>Object.keys(x.shadow||{})))]
@@ -121,11 +129,12 @@ const Evidence=(()=>{
  const ledgerRows=()=>selected().filter(r=>focus==='all'||focus==='graded'&&rated(r)||focus===r.status)
   .sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
  function entry(r){
+  const last=later(r)
   const quote=q=>q?.price?am(q.price)+(q.p!=null?' · '+pct(q.p):''):'—'
   const status={pending:'Pending',hit:'Hit',miss:'Miss',void:'Void',push:'Push'}[r.status]||'Pending'
   return '<details class="ev-record"><summary><span>'+esc(r.pick)+'<small>'+esc(r.matchup)+' · '+esc(when(r.start))+'</small></span><b>'+pct(r.p)+'</b><span class="'+(r.status==='hit'?'green':r.status==='miss'?'red':'')+'">'+status+'</span></summary>'+
    '<div class="ev-columns"><div>'+kv('Frozen',esc(stamp(r.at)))+kv('Forecast version',esc(r.version))+kv('Cutoff',esc(stamp(r.boutStart||r.start)))+kv('Clock',r.boutStart?'Individual bout':'Card start')+'</div><div>'+
-   kv('DK opener',quote(r.open))+kv('First observation',quote(r.entry))+kv('Last observed',quote(r.last))+kv('Last price time',esc(stamp(r.last?.at)))+'</div></div>'+
+   kv('DK opener',quote(r.open))+kv('First observation',quote(r.entry))+kv('Later quote',last?quote(last):r.entry?'Entry only':'—')+kv('Later quote time',esc(stamp(last?.at)))+kv('Before cutoff',last?esc(minutes(last.gap)):'—')+'</div></div>'+
    (r.shadow?'<details class="ev-shadow"><summary>Frozen parallel estimates</summary>'+grid(['System','For this selection'],Object.entries(r.shadow).map(([key,p])=>[esc(key),pct(p)]))+'</details>':'')+
    (r.actual?sub('Result · '+esc(r.actual)):sub('Awaiting a confirmed outcome.'))+
    (r.entry?.at?sub('Entry price seen '+esc(stamp(r.entry.at))+' via DraftKings on ESPN.'):sub('No matched price at capture. Excluded from paper returns.'))+'</details>'
@@ -166,11 +175,13 @@ const Evidence=(()=>{
    metric('Brier error',score(r.brier),'Log loss '+score(r.log))+
    metric('Paper ROI',pct(r.roi),r.priced+' priced outcomes',color(r.roi))+
    metric('Line value',pct(r.clv),r.clvN+' later observations',color(r.clv))+'</div>'
-  const paired=grid(['DK reference','Paired','Model Brier','DK Brier','Model log loss','DK log loss','95% Brier gap'],r.comparison.map((x,i)=>[['Posted opener','At capture','Last pre-fight proxy'][i],x.n,score(x.model),score(x.market),score(x.log),score(x.logMarket),ci(x.ci,score)]))
+  const paired=grid(['DK reference','Paired','Model Brier','DK Brier','Model log loss','DK log loss','95% Brier gap'],r.comparison.map((x,i)=>[['Posted opener','At capture','Latest later quote'][i],x.n,score(x.model),score(x.market),score(x.log),score(x.logMarket),ci(x.ci,score)]))
   const bins=r.bins.map(x=>'<div class="ev-bin"><b>'+x.i*10+'–'+(x.i+1)*10+'%</b><span>'+bar(x.expected)+bar(x.actual,'alt')+'</span><span>'+pct(x.expected)+' / '+pct(x.actual)+'</span><small>'+x.n+' calls</small></div>').join('')
   return identity+watchCard()+clocks()+nav+(blank?note(blank):'')+(market==='Moneyline'&&!r.n?replay():'')+metrics+
    '<div class="ev-hint"><span>'+esc(onMarket[market])+'</span><b>'+esc(cache?.updated?'Updated '+stamp(cache.updated):'No archive timestamp')+'</b></div>'+
-   panel('Model vs. DraftKings',paired+sub('Lower scores are better. Each pair covers the same selections with the sportsbook margin removed. Negative gaps favor the model. The last pre-fight observation may precede the actual close.'))+
+   panel('Model vs. DraftKings',paired+
+    '<div class="ev-hint"><b>'+r.clvN+' of '+r.priced+' graded entry prices rechecked</b><span>'+r.entryOnly+' entry only · '+r.within15+' within 15 minutes of cutoff'+
+    (r.medianGap!=null?' · Median lead '+esc(minutes(r.medianGap)):'')+'</span></div>'+sub('Lower scores are better. Each pair covers the same selections with the sportsbook margin removed. Negative gaps favor the model. A later quote requires a second observation before the cutoff, even if odds are unchanged. A provider’s official closing price may differ. The paired table also requires a complete set of prices.'))+
    panel('Calibration',bins||sub('Forecast bands will appear after results are confirmed.'),
     '<span class="ev-legend"><i></i>Model <i></i>Actual</span>')+
    '<div class="ev-columns">'+metric('95% hit rate interval',ci(r.accRange),r.cards+' graded cards')+metric('95% paper ROI interval',ci(r.roiRange),'One equal paper unit per priced call')+'</div>'+
@@ -217,8 +228,8 @@ const Evidence=(()=>{
   return '<div id="ev-report" class="ev">'+content()+'</div>'
  }
  function csv(){
-  const lines=[['Card','Bout','Card start','Bout start','Version','Captured','Market','Selection','Model probability','DK open','Open probability','DK entry','Entry seen','Entry probability','DK last','Last seen','Last probability','Grade','Actual']]
-  for(const r of ledgerRows())lines.push([r.card,r.matchup,r.start,r.boutStart,r.version,r.at,r.kind,r.pick,r.p,r.open?.price,r.open?.p,r.entry?.price,r.entry?.at,r.entry?.p,r.last?.price,r.last?.at,r.last?.p,r.status,r.actual])
+  const lines=[['Card','Bout','Card start','Bout start','Version','Captured','Market','Selection','Model probability','DK open','Open probability','DK entry','Entry seen','Entry probability','DK later','Later seen','Later probability','Minutes to cutoff','Grade','Actual']]
+  for(const r of ledgerRows())lines.push([r.card,r.matchup,r.start,r.boutStart,r.version,r.at,r.kind,r.pick,r.p,r.open?.price,r.open?.p,r.entry?.price,r.entry?.at,r.entry?.p,later(r)?.price,later(r)?.at,later(r)?.p,later(r)?.gap,r.status,r.actual])
   const cell=v=>typeof v==='number'?String(v):'"'+(/^[\s]*[=+@-]/.test(v||'')?"'":'')+String(v??'').replace(/"/g,'""')+'"'
   const url=URL.createObjectURL(new Blob([lines.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
   const a=document.createElement('a');a.href=url;a.download='FightLab-forward-'+market+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
@@ -251,7 +262,7 @@ const Evidence=(()=>{
    return [...base,['manual','Set selection results']]
   }
   const l=refs[0].l
-  if(refs.some(x=>x.l.manual||x.l.j==null||x.l.aid&&l.aid&&[x.l.aid,x.l.bid].join()!==[l.aid,l.bid].join()))return [...base,['manual','Set selection results']]
+  if(refs.some(x=>!selection(x.l)||x.l.aid&&l.aid&&[x.l.aid,x.l.bid].join()!==[l.aid,l.bid].join()))return [...base,['manual','Set selection results']]
   const sides=matchName(l),props=refs.some(x=>x.l.method>=0)
   const detailed=refs.some(x=>x.l.method>=10),n=refs.find(x=>x.l.rounds)?.l.rounds===5?5:3
   return [...base,...['a','b'].flatMap((k,i)=>{
@@ -267,7 +278,9 @@ const Evidence=(()=>{
   if(!o||o==='pending')return 'pending'
   if(o==='void'||o==='nc')return 'void'
   if(o==='manual')return manual?.get(safeLabel(l))||'pending'
+  if(l.manual||l.prop)return 'pending'
   if(o==='score'){
+   if(!['a','b','draw','spreadA','spreadB','over','under'].includes(l.key))return 'pending'
    if(![a,b].every(n=>Number.isFinite(n)&&n>=0))return 'pending'
    if(l.key==='draw')return verdict(a===b)
    if(['a','b'].includes(l.key))return a===b&&!l.threeWay?'void':verdict(l.key==='a'?a>b:b>a)
@@ -276,6 +289,7 @@ const Evidence=(()=>{
    return x===0?'void':verdict(x>0)
   }
   const [side,how,r]=o,method=l.method??-1
+  if(!ufcTypes.has(method)||![4,5].includes(method)&&![0,1].includes(l.j))return 'pending'
   if(method===4||method===5)return verdict((method===4)===(o==='draw'||how==='2'))
   if(o==='draw')return method===-1?'void':'lost'
   if(l.j!==+(side==='b'))return 'lost'
@@ -283,6 +297,128 @@ const Evidence=(()=>{
   if(method===3)return verdict(how==='0'||how==='1')
   if(method>=10)return verdict(Number(r)===method-9)
   return verdict(method===(how==='t'?2:Number(how)))
+ }
+ // Classify only structured, unsettled legs. Names on a matchup describe
+ // involvement, while a direct stake requires a selection on that participant.
+ const foldName=name=>String(name||'').normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/[^\p{L}\p{N}]/gu,'')
+ function propInfo(l){
+  if(!l.prop||!['over','under'].includes(l.key))return
+  const m=String(l.label||'').match(/^(.+?) · (.+) (over|under) ([+-]?\d+(?:\.\d+)?)$/i)
+  if(m&&m[3].toLowerCase()===l.key&&Number.isFinite(+m[4]))return {name:m[1],market:m[2],line:+m[4]}
+ }
+ function parties(l){
+  if(l.manual)return []
+  const prop=propInfo(l)
+  if(l.prop)return prop?[{name:prop.name,direct:true,role:'Player'}]:[]
+  const sides=l.league?[l.a,l.b]:matchName(l)
+  const side=l.league?['a','spreadA'].includes(l.key)?0:['b','spreadB'].includes(l.key)?1:-1:l.j
+  return sides.map((name,j)=>({name,identity:j?l.bid:l.aid,direct:j===side,role:l.league?'Side':'Fighter'}))
+   .filter(x=>typeof x.name==='string'&&foldName(x.name)&&!/^Side [12]$/.test(x.name))
+ }
+ function exposure(tickets){
+  const groups=new Map(),unknown=[]
+  tickets.forEach((t,i)=>{
+   t.legs.forEach((l,j)=>{
+    if(t.grades?.[j]&&t.grades[j]!=='pending')return
+    const names=parties(l)
+    if(!names.length)unknown.push({i,j})
+    for(const a of names){
+     const league=l.league||'ufc',key=JSON.stringify([league,a.role,a.identity?'id/'+a.identity:'name/'+foldName(a.name)])
+     if(!groups.has(key))groups.set(key,{league,name:a.name,role:a.role,tickets:[],risk:0,direct:0,backed:[],events:new Set()})
+     const g=groups.get(key)
+     if(!g.tickets.includes(i)){g.tickets.push(i);g.risk+=t.risk}
+     if(a.direct&&!g.backed.includes(i)){g.backed.push(i);g.direct+=t.risk}
+     g.events.add(uid(l))
+    }
+   })
+  })
+  return {rows:[...groups.values()].sort((a,b)=>b.risk-a.risk||b.direct-a.direct||a.name.localeCompare(b.name)),unknown}
+ }
+ const ufcTypes=new Set([-1,0,1,2,3,4,5,10,11,12,13,14])
+ function selection(l){
+  if(l.manual||!uid(l))return
+  if(!l.league){
+   const method=l.method??-1
+   if(!l.id||!ufcTypes.has(method)||([4,5].includes(method)?l.j!==2:![0,1].includes(l.j)))return
+   if(method>=10&&(![3,5].includes(l.rounds)||method-9>l.rounds))return
+   return {type:'fight',side:l.j,method}
+  }
+  const line=l.line
+  if(l.prop){
+   const p=propInfo(l)
+   if(p)return {type:'prop',market:[foldName(p.name),p.market.toLowerCase()],side:l.key,line:p.line}
+  }else if(['a','b','draw'].includes(l.key))return {type:'winner',side:l.key}
+  else if(['spreadA','spreadB'].includes(l.key)&&Number.isFinite(line))return {type:'spread',side:l.key==='spreadA'?'a':'b',line}
+  else if(['over','under'].includes(l.key)&&Number.isFinite(line))return {type:'total',side:l.key,line}
+ }
+ function incompatible(a,b){
+  const x=a.bet,y=b.bet
+  if(x.type==='fight'&&y.type==='fight'){
+   const n=a.l.rounds||b.l.rounds||3
+   const refs=[a,b].map(v=>({...v,l:{...v.l,rounds:n}}))
+   const opts=outcomes({league:'ufc',refs})
+   if(opts.some(([o])=>refs.every(z=>resolveLeg(z.l,{result:o})==='won')))return ''
+   if(x.side!==y.side&&x.side<2&&y.side<2)return 'Opposite winners'
+   return 'Incompatible method, round or distance'
+  }
+  if(x.type===y.type&&['prop','total'].includes(x.type)&&x.side!==y.side&&JSON.stringify(x.market)===JSON.stringify(y.market)){
+   const [over,under]=x.side==='over'?[x,y]:[y,x]
+   if(over.line>=under.line)return x.type==='prop'?'Opposing player totals':'Opposing totals'
+  }
+  if([x,y].every(z=>['winner','spread'].includes(z.type))&&x.side!==y.side){
+   if(x.type===y.type&&x.type==='winner')return 'Opposite winners'
+   if((x.line||0)+(y.line||0)<=0)return 'Incompatible sides or spreads'
+  }
+  return ''
+ }
+ function contradictions(tickets){
+  const pairs=[],review=[]
+  for(const group of dependencies(tickets)){
+   const unique=new Map(),sides=[new Set(),new Set()],rounds=new Set()
+   for(const ref of group.refs){
+    const {l,i,n}=ref
+    if(tickets[i].grades?.[n]&&tickets[i].grades[n]!=='pending')continue
+    const bet=selection(l)
+    if(!bet){review.push(ref);continue}
+    if(!l.prop){
+     if(!l.league&&l.rounds)rounds.add(l.rounds)
+     if(l.aid)sides[0].add(String(l.aid))
+     if(l.bid)sides[1].add(String(l.bid))
+    }
+    const key=JSON.stringify(bet)
+    if(!unique.has(key))unique.set(key,{l,bet,tickets:new Set(),refs:[]})
+    const x=unique.get(key);x.tickets.add(i);x.refs.push(ref)
+   }
+   const entries=[...unique.values()]
+   if(sides.some(s=>s.size>1)||rounds.size>1){
+    for(const x of entries)review.push(...x.refs)
+    continue
+   }
+   for(const [i,a] of entries.entries())for(const b of entries.slice(i+1)){
+    const reason=incompatible(a,b)
+    if(!reason)continue
+    const ids=[...new Set([...a.tickets,...b.tickets])]
+    const onRow=x=>({label:safeLabel(x.l),tickets:[...x.tickets],risk:sum([...x.tickets],j=>tickets[j].risk)})
+    pairs.push({reason,title:group.title,league:group.league,left:onRow(a),right:onRow(b),risk:sum(ids,j=>tickets[j].risk)})
+   }
+  }
+  return {pairs:pairs.sort((a,b)=>b.risk-a.risk),review}
+ }
+ function riskChecks(tickets){
+  const {pairs,review}=contradictions(tickets),people=exposure(tickets),total=stakeSum(tickets)
+  const bubbles=ids=>ids.map(i=>'<span class="ev-ticket '+(tickets[i].preview?'ev-add':'')+'">T'+(i+1)+'</span>').join(' ')
+  const row=z=>'<div><small>'+esc(z.label)+'</small><b>'+usd(z.risk)+'</b><div class="ev-links">'+bubbles(z.tickets)+'</div></div>'
+  const results=pairs.map(x=>'<details class="ev-record"><summary><span>'+esc(x.title)+'<small>'+esc(x.reason)+'</small></span><b>'+esc(x.league.toUpperCase())+'</b><span>'+usd(x.risk)+'</span></summary>'+
+    '<div class="ev-columns">'+row(x.left)+row(x.right)+'</div></details>').join('')
+  const info=results||sub('No mutually exclusive selections detected among supported open legs.')
+  const warnings=review.length?'<details class="ev-box"><summary>Review '+review.length+' unresolved or unmatched legs</summary>'+
+   review.map(r=>'<small>T'+(r.i+1)+' · '+esc(safeLabel(r.l))+'</small>').join('')+'</details>':''
+  const peopleRows=people.rows.map(x=>[esc(x.name)+'<br><small>'+esc(x.league.toUpperCase())+' · '+x.events.size+' event'+(x.events.size===1?'':'s')+'</small>',
+   usd(x.direct),usd(x.risk),pct(x.risk/Math.max(1,total),1)+bar(x.risk/Math.max(1,total)),bubbles(x.tickets)])
+  return panel('Opposing selections · '+pairs.length,info+warnings+sub('Both sides cannot win together under standard settlement. These may be intentional hedges. Linked stakes overlap and are not projected losses. Refunds and pushes can change the result.'))+
+   panel('Athlete and team exposure',(peopleRows.length?grid(['Participant','Direct','Linked','Share','Tickets'],peopleRows):sub('No matched participants.'))+
+    sub('Direct counts selections on the participant. Linked includes opponents and totals. Each open or preview stake counts once per participant, even on a parlay. Rows overlap. Player props use the recorded player name.'+
+    (people.unknown.length?' '+people.unknown.length+' unidentified legs excluded.':'')))
  }
  function scenario(tickets,states){
   const rows=tickets.map(t=>{
@@ -301,8 +437,10 @@ const Evidence=(()=>{
  function before(k,rows,legs,amount){
   const base=stakeSum(rows),add=Math.round(amount*100),events=new Set(legs.map(uid))
   const overlap=rows.filter(t=>t.legs.some(l=>events.has(uid(l))))
+  const preview=contradictions(overlap.concat({k,legs,risk:add})).pairs.filter(x=>x.left.tickets.includes(overlap.length)||x.right.tickets.includes(overlap.length))
   return '<div class="ev-before"><small>Open stakes across sports</small><b>'+usd(base)+' → '+usd(base+add)+'</b>'+
    (overlap.length?'<small>'+overlap.length+' linked · '+usd(stakeSum(overlap)+add)+' after adding this slip</small>':'')+
+   (preview.length?'<small>'+preview.length+' opposing selection'+(preview.length===1?'':'s')+' · '+esc(preview[0].reason)+'. Check any intended hedge.</small>':'')+
    btn('Test outcomes',"Arena.open('risk')",'text')+'</div>'
  }
  // Preserve within-day dependency by resampling a complete day, not tickets.
@@ -426,7 +564,7 @@ const Evidence=(()=>{
     sub('Five different settlement days are needed to resample your history. The example has enough days to try this now.'))+
    sub('The stress option subtracts all open and preview stakes before the first simulated day. Opposing tickets may make this deliberately conservative assumption impossible in practice.'),stressControl)
   return head+source+select+snapshot+warning+(linked.length?'<div class="ev-hint"><b>'+linked.length+' shared matchup'+(linked.length===1?'':'s')+'</b><span>'+esc(linked[0].title)+' appears on '+linked[0].tickets.length+' tickets with '+usd(linked[0].risk)+' linked.</span></div>':'')+
-   profiles+(practice?'':limits(BankDesk.riskState(),next))+chart
+   (after.length?riskChecks(after):'')+profiles+(practice?'':limits(BankDesk.riskState(),next))+chart
  }
  function risk(){
   if(!practice&&(!AccountJournal.ready(0)||!AccountJournal.ready(1)))queueMicrotask(()=>{if(el('ev-risk'))syncRisk()})
@@ -441,6 +579,26 @@ const Evidence=(()=>{
  async function syncRisk(){
   await Promise.allSettled([AccountJournal.load(0,false),AccountJournal.load(1,false)])
   states.clear();repaint()
+ }
+ // Resolve only the active profile's journal and the original book. A ticket
+ // id is local to the book. Never redirect a missing alert to a different one.
+ let alertRead=0
+ async function ticket(k,id){
+  const request=++alertRead
+  const shield=()=>typeof Viewing!=='undefined'&&(Viewing.blind()||Viewing.safe())
+  if(![0,1].includes(k)||!Number.isSafeInteger(+id)||+id<=0||shield())return
+  practice=false;states.clear()
+  await AccountJournal.load(k,false)
+  if(request!==alertRead||!el('ev-risk')||shield())return
+  repaint()
+  if(!AccountJournal.ready(k))return popup('Ticket alert',sub('Could not verify this profile’s journal. Refresh the journal and try again.'))
+  const matches=BankDesk.records(k,false).filter(t=>t.id===+id)
+  if(matches.length!==1)return popup('Ticket alert',sub('The original ticket is no longer available for this profile.'))
+  const t=matches[0]
+  const lines=t.legs.map((l,i)=>[esc(safeLabel(l)),esc(am(l.odds)),esc(t.grades?.[i]||'Unconfirmed')])
+  return popup('Ticket alert',kv('Journal',k?'Sports':'UFC')+kv('Recorded',esc(stamp(new Date(t.placedAt||t.id).toISOString())))+
+   kv('Current status',esc(t.status))+kv('Stake',usd(t.risk))+grid(['Selection','Price','Grade'],lines)+
+   sub('Journal checked '+esc(stamp(new Date().toISOString()))+'. Outcomes reflect the saved ticket.'))
  }
  function demo(){practice=!practice;states.clear();previewIndex=0;include=true;stress=false;repaint()}
  function setOutcome(i,v){
@@ -458,5 +616,5 @@ const Evidence=(()=>{
  function preview(i){include=+i>=0;previewIndex=include?+i:0;repaint()}
  function setDays(v){if([7,30,90].includes(+v))horizon=+v;repaint()}
  return {view,follow,clearWatch,filter,report,interval,reload,csv,badge,more:()=>{count+=12;draw()},before,risk,dependencies,resolveLeg,scenario,curve,example,
-  syncRisk,demo,preview,setOutcome,setLeg,setScore,setDays,reset:()=>{states.clear();repaint()},stress:v=>{stress=!!v;repaint()}}
+  syncRisk,ticket,exposure,contradictions,demo,preview,setOutcome,setLeg,setScore,setDays,reset:()=>{states.clear();repaint()},stress:v=>{stress=!!v;repaint()}}
 })()

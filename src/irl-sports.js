@@ -6,7 +6,7 @@ const IRLSports=(()=>{
  const fold=s=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
  const fieldSport=c=>c.kind==='golf'||c.kind==='racing'
  const signed=n=>n>0?'+'+n:String(n)
- const cancelled=g=>/cancel|abandon|retir|walk.?over|no contest|void|no result/i.test([g.status,g.state].join(' '))
+ const cancelled=g=>LeagueModel.voidResult(g)
  const key=(c,g)=>c.kind==='boxing'&&g.a&&g.b?
   [g.start.slice(0,10),...[id(g.a),id(g.b)].sort()].join('-'):id(g)
  const title=(c,g)=>fieldSport(c)?g.name:g.a&&g.b?
@@ -316,7 +316,7 @@ const IRLSports=(()=>{
  function grade(c,event,result,detail){
   const rows=event.rows||[],all=state=>rows.map(r=>({...r,...state}))
   if(!result||String(event.id)!==String(result.id))return all(pending())
-  if(result.void)return all(voided(result.summary||'Void'))
+  if(cancelled(result))return all(voided(result.summary||'Void'))
   if(result.state!=='post')return all(pending())
   if(fieldSport(c)){
    const field=new Map((result.field||[]).map(x=>[id(x),x]))
@@ -332,11 +332,11 @@ const IRLSports=(()=>{
   const b=[result.a,result.b].find(x=>id(x)===away)
   if(!a||!b||home===away)return all(pending('Participants changed'))
   // Regulation-only lines cannot be inferred from a post-extra-time score.
-  if(['soccer','rugby'].includes(c.kind)&&/\b(?:aet|et|ot|pens?|penalties|extra time|shootout)\b/i.test(result.status||''))return all(pending('Regulation score unavailable'))
+  if(LeagueModel.regulationMissing(result,c))return all(pending('Regulation score unavailable'))
   const scores=finite(a.score)&&finite(b.score)
   const margin=scores?a.score-b.score:null,total=scores?a.score+b.score:null
   const labels=[a.name,b.name,'Draw']
-  const winner=a.winner===true&&b.winner!==true?0:b.winner===true&&a.winner!==true?1:null
+  const winner=LeagueModel.declaredWinner(a,b,c)
   const threeWay=rows.some(r=>r.key==='ml-draw')
   const outcome=c.kind==='cricket'?winner:
    scores?(margin>0?0:margin<0?1:2):winner

@@ -64,9 +64,82 @@ return (async()=>{
  assert.match(Arena.testCard(g),/Results hidden/)
  Ringside.protect(false)
  document.getElementById=prev
+ // v40 regression checks use the public bundle, including its compiled clock.
+ const soloFeeds=JSON.parse(fs.readFileSync('src/solo-seed.json'))
+ let fieldCount=0,tournamentCount=0
+ for(const id of ['pga','lpga','eur','liv','f1','nascar','indycar','atp','wta']){
+  const data=soloFeeds[id],rows=Arena.testNormalize(id,data)
+  assert.equal(rows.length,data.events.length)
+  assert.equal(new Set(rows.map(g=>g.id)).size,rows.length)
+  assert.ok(rows.filter(x=>x.state==='pre').every(x=>!x.score))
+  if(['atp','wta'].includes(id)){
+   assert.ok(rows.every(g=>g.tournament))
+   tournamentCount+=rows.length
+  }else fieldCount+=rows.length
+ }
+ assert.equal(fieldCount,142)
+ assert.equal(tournamentCount,76)
+ const tied=Arena.testNormalize('pga',{games:[],events:[{id:'tie',name:'Final',state:'post',start:now,
+  field:[{rank:3,name:'Other'},{rank:1,name:'One'},{rank:1,name:'Two'}]}]})
+ assert.equal(tied[0].score,'One / Two')
+ const time='2027-02-01T20:00Z',late='2027-02-01T22:00Z'
+ const card={id:'c',date:time,fights:[{id:1,state:'pre',names:['A','B'],boutStart:late}]}
+ assert.equal(Arena.testNormalize('ufc',{cards:[card]})[0].start,late)
+ card.fights.push({...card.fights[0],id:2})
+ assert.equal(Arena.testNormalize('ufc',{cards:[card]})[0].start,time)
+ assert.match(Arena.timeLabel({league:'ufc',start:time}),/Card start/)
+ assert.doesNotMatch(Arena.timeLabel({dateOnly:true,start:time}),/:00/)
+ const f0=all()[0],fav=sides(f0)[0].id
+ Arena.testFavorite(fav)
+ const live=Arena.testNormalize('ufc',{cards:[{id:f0.event,date:time,fights:[{id:f0.id,names:[f0.a,f0.b],state:'in'}]}]})
+ assert.equal(live[0].favorite,true)
+ const reference=Date.parse('2026-12-25T15:00:00Z')
+ const shown={...g,start:'2026-12-26T01:00:00Z',favorite:true},other={...shown,league:'nfl',id:'nfl:test',a:'Wrong',favorite:false}
+ Arena.testScores([other,shown])
+ const picks=Analyst.parse('Who are my favorite teams playing tonight?')
+ assert.equal(picks.intent,'slate')
+ assert.equal(picks.stars,true)
+ assert.equal(Analyst.selectSlate(picks,[other,shown,{...shown,dateOnly:true}],reference).length,1)
+ assert.equal(Analyst.selectSlate(picks,[shown],reference+86400000).length,0)
+ const askNBA=Analyst.parse('Show live NBA games')
+ const reply=await Analyst.answer(askNBA)
+ assert.match(reply,/45–52/)
+ assert.doesNotMatch(reply,/Wrong|NFL/)
+ assert.equal(Analyst.parse('Show live WNBA games').leagues.join(''),'wnba')
+ assert.match(await Analyst.answer(Analyst.parse('Top welterweights by control time')),/Compare statistics/)
+ const show=Club.testRecap()
+ assert.match(show,/You called 1 of 1 correctly/)
+ assert.doesNotMatch(show,/across 2 results/)
+ assert.match(Arena.testWidgets(),/Today · Eastern time/)
+ const prevGet=document.getElementById
+ document.getElementById=()=>null
+ Ringside.protect(true)
+ assert.equal(Viewing.allowed('models'),false);assert.equal(Viewing.allowed('live'),true)
+ assert.doesNotMatch(await Analyst.answer(askNBA),/45–52|Game 2/)
+ assert.doesNotMatch(Arena.testWidgets(),/45–52|Game 2|Round model/)
+ assert.doesNotMatch(Arena.testHome(),/Round model/)
+ assert.match(await Analyst.answer(Analyst.parse(Analyst.examples[2])),/Results hidden/)
+ Ringside.protect(false)
+ document.getElementById=prevGet
+ Viewing.testLock(true)
+ assert.equal(Viewing.allowed('club'),true)
+ for(const page of ['live','analyst','home','models','alerts','evidence','risk','ringside'])assert.equal(Viewing.allowed(page),false)
+ assert.equal(Observatory.view(),'')
+ await Club.load()
+ assert.doesNotMatch(el('ar-club').innerHTML,/Forecast history|DraftKings|Standings|Classic picks/)
+ Viewing.testLock(false)
+ console.log('Fields',fieldCount,'tournaments',tournamentCount,'league filters, personal recap, clocks, comparisons and viewing gates verified.')
  console.log('Score masking, saved snapshots and floating score window lifecycle passed.')
  console.log('Verified command center, athlete queries, pre-bout statistics, historical prices and blind prediction form.')
 })()`
-const code=js.slice(0,js.indexOf('let sessionTimer')).replace('return {open,render,route,leave,tab,more,leagues,items:','return {testHome:home,testNormalize:normalize,testScores:xs=>{items=xs},testCard:card,testWidgets:boardWidgets,open,render,route,leave,tab,more,leagues,items:').replace("}catch{if(job===seq)box.innerHTML=note('The league","}catch(e){throw e;if(job===seq)box.innerHTML=note('The league")
+const code=js.slice(0,js.indexOf('let sessionTimer')).replace('return {open,render,route,leave,tab,more,leagues,items:','return {testHome:home,testNormalize:normalize,testFavorite:id=>{config.fighters=[id]},testScores:xs=>{items=xs},testCard:card,testWidgets:boardWidgets,open,render,route,leave,tab,more,leagues,items:').replace("}catch{if(job===seq)box.innerHTML=note('The league","}catch(e){throw e;if(job===seq)box.innerHTML=note('The league")
+ .replace('return {blind,safe,on,allowed,','return {testLock:x=>{locked=x},blind,safe,on,allowed,')
+ .replace('return {view,load,set,slide,scores,',`return {testRecap:()=>{
+  const prev={rows,filter};filter='nba'
+  rows=['nba','nfl'].map((l,i)=>({league:l,grade:i?'b':'a',start:new Date(monday(Date.now())-d).toISOString(),votes:{[accountId]:{percent:80}}}))
+  const out=board()
+  rows=prev.rows;filter=prev.filter
+  return out
+ },view,load,set,slide,scores,`)
 const env={}
 await Function('document','payload','fetch','assert','fs','window','env',code+test)(doc,payload,request,assert,fs,env,env)

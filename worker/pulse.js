@@ -31,12 +31,13 @@ const PulseStore=(()=>{
     checked:data.scores.asof,score:f.state==='post'?(f.winner==null?'Result pending':f.names[f.winner]+' · '+(f.method||f.detail||'Winner')):'R'+(f.r||'–')+' '+(f.clock||''),
     winner:f.winner==null?null:f.winner===i?'a':'b',status:f.detail
    }))))
-   return bouts.concat([...data.cards||[],...data.remaining||[]].flatMap(c=>c.fights.filter(f=>!bouts.some(s=>s.id===String(f.id)&&s.card===c.id)).map(f=>({
-   league,id:String(f.id),home:f.a,away:f.b,start:c.date,card:c.id,state:'pre',boutStart:f.boutStart||null,
-   q:!data.stale&&data.origin!=='saved'&&!f.manual&&!f.suspended&&!f.isSuspended&&!f.closed&&f.active!==false&&f.available!==false&&
-    (Date.parse(c.date)>Date.now()||data.remaining?.includes(c)&&fresh(data.calendarAsOf)&&Date.parse(f.asof)>=Date.parse(c.date))&&
-    f.book==='DraftKings'&&f.odds?.length===2&&f.odds.every(valid)?{a:f.odds[0],b:f.odds[1],asof:f.asof}:null
-  }))))
+   const observed=Date.now()
+   return bouts.concat([...data.cards||[],...data.remaining||[]].flatMap(c=>c.fights.filter(f=>!bouts.some(s=>s.id===String(f.id)&&s.card===c.id)).map(f=>{
+    const clock=BoutTiming.inspect(data,c,f,observed)
+    const q=clock.eligible(f.asof)&&f.book==='DraftKings'&&f.odds?.length===2&&f.odds.every(valid)?
+     {a:f.odds[0],b:f.odds[1],asof:f.asof}:null
+    return {league,id:String(f.id),home:f.a,away:f.b,start:c.date,card:c.id,state:'pre',boutStart:clock.boutStart,q}
+   })))
   }
   if(['racing','golf'].includes(leagues.get(league)?.kind))return (data.events||[]).filter(g=>g.name&&g.id).map(g=>{
    const list=(g.field||[]).filter(x=>x.name&&x.id),leaders=list.filter(t=>Number(t.rank)===1)
@@ -48,7 +49,7 @@ const PulseStore=(()=>{
   return [...data.games||[],...data.history||[]].filter(g=>g.a&&g.b).map(g=>({
    league,id:String(g.id),home:g.a.name,away:g.b.name,start:g.start,state:g.state,score:g.state!=='pre'&&g.a.score!=null&&g.b.score!=null?g.a.score+' – '+g.b.score:'',
    status:g.status,checked:g.checked||data.checked,winner:winner(g),
-   q:g.odds?.book==='DraftKings'&&!g.saved&&data.origin!=='saved'&&!g.cancelled&&!g.dateOnly?g.odds:null
+   q:g.odds?.book==='DraftKings'&&BoutTiming.available(g)&&BoutTiming.available(g.odds)&&data.origin!=='saved'&&!data.stale&&!g.dateOnly?g.odds:null
   }))
  }
  async function saved(b,id){
@@ -66,14 +67,20 @@ const PulseStore=(()=>{
  }
  function evaluate(x,by){
   const g=by.get(itemId(x))
-  if(!g)return {...x,hit:false}
-  if(g.state==='post')return {...x,score:g.score||'',state:'post',checked:g.checked,winner:g.winner,hit:false}
-  if(g.state==='in'&&fresh(g.checked))return {...x,score:g.score||'',status:g.status,checked:g.checked,state:g.state,hit:false}
-  if(x.league==='ufc')x={...x,boutStart:g.boutStart||null}
+  // A missing poll, moved line or suspended market cannot prove the price
+  // fell below a target. Keep its latch until an exact-line observation.
+  const qualified=x.qualified??!!x.hit
+  const observed=x.observed||x.at
+  const absent={...x,qualified,observed,price:null,at:null,hit:false}
+  if(!g)return absent
+  if(g.state==='post')return {...absent,score:g.score||'',state:'post',checked:g.checked,winner:g.winner}
+  if(g.state==='in'&&fresh(g.checked))return {...absent,score:g.score||'',status:g.status,checked:g.checked,state:g.state}
+  if(x.league==='ufc')absent.boutStart=g.boutStart||null
   const q=matchQuote(g,x)
-  if(!q)return {...x,hit:false}
+  if(!q||Date.parse(q.at)<Date.parse(observed))return absent
   const hit=valid(x.target)&&q.price>=x.target
-  return {...x,...q,hit,trigger:hit&&!x.hit?q.at:x.trigger}
+  if(q.at===observed&&hit!==qualified)return absent
+  return {...absent,...q,hit,qualified:hit,observed:q.at,trigger:hit&&!qualified?q.at:x.trigger}
  }
  async function monitor(b,id,ctx){
   const c=leagues.get(id)
@@ -97,15 +104,20 @@ const PulseStore=(()=>{
   const by=new Map(rows.map(g=>[itemId(g),g]))
   let newTargets=0
   if((await read(b,subscriptions))?.rows?.some(x=>x.league===id)){
-   await change(b,subscriptions,d=>{
+   const written=await change(b,subscriptions,d=>{
     newTargets=0
     d.rows=(d.rows||[]).filter(x=>Date.parse(x.start)>Date.now()-7*86400000).map(x=>{
      if(x.league!==id)return x
      const next=evaluate(x,by)
-     if(x.account==='triage'&&next.hit&&!x.hit)newTargets++
+     if(x.account==='triage'&&next.hit&&next.trigger!==x.trigger)newTargets++
      return next
     })
    })
+   if(!written.ok){
+    const failed={...status,ok:false}
+    await put(b,'pulse/status/'+id,failed)
+    return json(failed,409)
+   }
   }
   return json({...status,newTargets})
  }
@@ -123,7 +135,7 @@ const PulseStore=(()=>{
    const rows=fixtures(id,data),live=rows.filter(g=>g.state==='in'&&fresh(g.checked))
    const stamp=data?.updated||data?.checked
    const verified=(data?.games||[]).filter(g=>g.verification?.state==='match'&&fresh(g.verification.checked)).length
-   const prices=rows.filter(g=>g.q&&fresh(g.q.asof)&&Date.parse(g.start)>Date.now()&&valid(g.q.a)&&valid(g.q.b)).length
+   const prices=rows.filter(g=>g.q&&fresh(g.q.asof)&&Date.parse(g.boutStart||g.start)>Date.now()&&valid(g.q.a)&&valid(g.q.b)).length
    result.push({id,label:leagues.get(id).label,source:id==='cfl'?'CFL.ca':'ESPN',stamp,live:new Set(live.map(g=>g.id)).size,verified,prices,partial:!!(data?.partial||data?.failed),failed:state?.ok===false&&(!stamp||Date.parse(state.at)>Date.parse(stamp))})
   }))
   return json({rows:[...leagues.keys()].map(id=>result.find(x=>x.id===id))})

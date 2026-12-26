@@ -26,12 +26,20 @@ const LeagueModel=(()=>{
   if(!s.ratings.has(key))s.ratings.set(key,{team,n:0,w:0,d:0,rating:1500,form:[]})
   return s.ratings.get(key)
  }
+ // Shared replay, training and forward grading exclusions.
+ const voidResult=g=>!!g.cancelled||!!g.void||/cancel|abandon|retir|walk.?over|no contest|void|no result|\bw\/o\b/i.test([g.status,g.state].join(' '))
+ const regulationMissing=(g,c)=>['soccer','rugby'].includes(c.kind)&&/\b(?:aet|e[.]?t|ot|pens?|penalties|extra[ -]time|shoot[ -]?out)\b/i.test(g.status||'')
+ // In two-leg soccer ties the winner flag can indicate who advanced.
+ // Only the score of this match settles a three-way regulation forecast.
+ const declaredWinner=(a,b,c)=>c.kind==='soccer'||a.winner===true&&b.winner===true?null:
+  a.winner===true?0:b.winner===true?1:null
  function final(g,c){
   if(g.state!=='post'||!g.a?.id||!g.b?.id||same(g.a,g.b)||!Date.parse(g.start))return null
-  if(c.kind==='cricket'||c.kind==='tennis'||c.kind==='boxing'){
-   if(g.a.winner===true||g.b.winner===true)return g.a.winner?1:0
-   if(c.kind==='cricket'||!scored(g)||g.a.score===g.b.score||/retired|walkover|cancel/i.test(g.status))return null
-  }
+  if(voidResult(g)||regulationMissing(g,c)||g.a.winner===true&&g.b.winner===true)return null
+  const winner=declaredWinner(g.a,g.b,c),declared=winner==null?null:1-winner
+  if(c.kind==='cricket')return declared
+  if(scored(g)&&declared!=null&&g.a.score!==g.b.score&&declared!==+(g.a.score>g.b.score))return null
+  if(!scored(g)&&['tennis','boxing'].includes(c.kind))return declared
   if(!scored(g))return null
   if(g.a.score===g.b.score)return ['soccer','football','rugby'].includes(c.kind)?.5:null
   return +(g.a.score>g.b.score)
@@ -180,7 +188,7 @@ const LeagueModel=(()=>{
  }
  function fieldForm(events,athletes){
   const list=new Map(athletes.map(x=>[String(x.id),{...x,finishes:[]}]))
-  for(const ev of events.filter(e=>e.state==='post').sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))){
+  for(const ev of events.filter(e=>e.state==='post'&&!voidResult(e)).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))){
    const field=ev.field||[]
    // Match competitors on the same lap. Median differences reduce the impact
    // of irregular stops, missing laps, stale timing and neutralized laps.
@@ -235,6 +243,47 @@ const LeagueModel=(()=>{
    if(step.done)return step.value
   }
  }
+ // Reconstruct completed fields from participant identities. Sort by ID
+ // before seeding so a results feed ordered by finish cannot affect either
+ // simulation. Qualifying, telemetry and scores from the test event are never
+ // provided to the models. Both receive only prior completed events.
+ function* fieldReplay(c,events,runs=1200,cutoff=Date.now()){
+  const complete=[...new Map(events.filter(e=>e.id&&e.state==='post'&&!voidResult(e)&&
+   Date.parse(e.end||e.start)<cutoff&&e.field?.length>5).map(e=>[String(e.id),e])).values()]
+   .sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
+  const tests=[]
+  for(const [i,target] of complete.entries()){
+   const previous=complete.slice(0,i).filter(e=>Date.parse(e.end||e.start)<Date.parse(target.start)&&
+    String(e.end||e.start).slice(0,10)!==target.start.slice(0,10))
+   if(!previous.length||target.field.some(t=>!t.id))continue
+   const entries=target.field.map(x=>({id:String(x.id),name:x.name})).sort((a,b)=>a.id.localeCompare(b.id))
+   const finish=new Map(target.field.map(x=>[String(x.id),Number(String(x.rank||'').replace(/^T/,''))]))
+   const winners=[...finish].filter(([,n])=>n===1)
+   if(finish.size!==entries.length||winners.length!==1)continue
+   const pool=new Map(fieldForm(previous,entries).map(x=>[String(x.id),x]))
+   const field=entries.map(x=>pool.get(x.id))
+   const known=field.filter(x=>x.finishes.length).length
+   if(known<5)continue
+   const g={start:target.start,venue:target.venue,field:entries}
+   const settings={c,g,seed:'walk-forward-'+target.id}
+   const current=yield* fieldTrials(field,runs,settings)
+   const old=yield* fieldTrials(field,runs,{...settings,legacy:true})
+   const winner=winners[0][0]
+   const top=new Set([...finish].filter(([,r])=>r>=1&&r<=5).map(([id])=>id))
+   function score(predictions){
+    const best=predictions[0]
+    return {
+     leader:best.name,p:best.win,hit:Number(best.id===winner),
+     brier:predictions.reduce((s,p)=>s+(p.win-Number(p.id===winner))**2,0)/2,
+     top:top.size===5?avg(predictions.map(p=>(p.top-Number(top.has(p.id)))**2)):null
+    }
+   }
+   tests.push({id:target.id,title:target.name,start:target.start,n:field.length,known,
+    winner:pool.get(winner).name,current:score(current),old:score(old)})
+   yield i/complete.length
+  }
+  return {tests,runs,available:complete.length}
+ }
  function headToHead(pair,settings){
   if(settings.c&&typeof SportEngines!=='undefined'){
    const manual={...settings.manual}
@@ -258,5 +307,5 @@ const LeagueModel=(()=>{
   for(let i=0;i<settings.runs;i++)first+=Number(rng()<chance)
   return {pair,runs:settings.runs,probs:[first/settings.runs,1-first/settings.runs,0]}
  }
- return {build,replay,forecast,fieldForm,fieldRace,fieldTrials,sample,stat,avg,final,individual,headToHead}
+ return {build,replay,forecast,fieldReplay,fieldForm,fieldRace,fieldTrials,sample,stat,avg,final,individual,headToHead,voidResult,regulationMissing,declaredWinner}
 })()

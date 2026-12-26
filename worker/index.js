@@ -191,13 +191,14 @@ async function dkAlert(b,apiKey){
  if(!updated.ok)return json({error:'Schedule unavailable',opportunities:[]},503)
  const board=await snapshot(b,'markets')
  const feed=await (await sportsbookBoard(b,apiKey)).json()
- const initial=AlertScan.scan(board,feed)
+ const guarded=async rows=>({...rows,scores:await read(b,'octagon/score-v1')})
+ const initial=AlertScan.scan(await guarded(board),feed)
  if(!initial.opportunities.length)return json({...initial,rechecked:false})
  // Re-fetch the schedule and card feed separately if a split survived the
  // first quote. Reject changes in price, time, booking or sportsbook.
  try{
-  const again=await fetchMarkets({maxRequests:9})
-  return json(AlertScan.confirm(initial,AlertScan.scan(again,null)))
+  const again=await fetchMarkets({maxRequests:9,recheck:initial.opportunities.map(x=>x.fight)})
+  return json(AlertScan.confirm(initial,AlertScan.scan(await guarded(again),null)))
  }catch{return json({error:'Recheck unavailable',opportunities:[]},503)}
 }
 export default {async fetch(req,env,ctx,account,owner){

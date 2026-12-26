@@ -99,6 +99,7 @@ const Sports=(()=>{
   popup('All sports',`<div class="sp-allgrid">${sections.map(([id,title,draw])=>`<div><h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${draw}"/></svg>${title}</h3>${(groups[id]||[id]).map(k=>action(k==='card'?'UFC FightLab':leagues.get(k).label,`open('${k}')`,current()&&c.id===k?'primary':'')).join('')}</div>`).join('')}</div>`,true)
  }
  function open(id,t='board',game='',push=true){
+  if(typeof Viewing!=='undefined'&&Viewing.blocked())return
   if(typeof Arena!=='undefined'&&active==='arena')Arena.leave()
   if(id==='card'){
    leave()
@@ -163,6 +164,10 @@ const Sports=(()=>{
   if(location.hash!==hash)window.history.pushState(null,'',hash)
  }
  function route(key){
+  if(typeof Viewing!=='undefined'&&Viewing.on()&&(!key.startsWith('arena/')||!Viewing.allowed(key.slice(6)))){
+   key='arena/'+Viewing.target()
+   subLocation(key)
+  }
   if(typeof Arena!=='undefined'&&Arena.route(key))return true
   if(active==='arena'&&typeof Arena!=='undefined')Arena.leave()
   const match=/^sport\/([-a-z0-9]+)(?:\/([a-z]+))?(?:\/([\w.:-]+))?$/.exec(key)
@@ -204,6 +209,7 @@ const Sports=(()=>{
   const events=[...(d.events||[])].sort((a,b)=>priority(a)-priority(b)||(priority(a)===3?-1:1)*(Date.parse(a.start)-Date.parse(b.start)))
   state={games:allGames,events,model,fieldPlayers:field()?M.fieldForm(events,d.players||[]):[]}
   reportData=null
+  if(typeof MatchFocus!=='undefined')MatchFocus.refresh()
   if(!me())selected=getId(allGames.find(liveNow)||allGames.find(g=>favoriteGame(g)&&scheduled(g))||allGames.find(g=>future(g)&&priced(g))||allGames[0])
   if(!events.some(x=>getId(x)===pickedEvent))pickedEvent=getId(events.find(liveNow)||events.find(scheduled)||events.find(x=>x.field?.length)||events[0])
  }
@@ -449,9 +455,23 @@ const Sports=(()=>{
   const p=m.probs
   return `<div class="sp-probs"><div class="sp-info"><strong>${pct(p[0])}</strong><span>${m.draws?'Draw '+pct(p[2])+' · ':''}${num(m.runs)} simulations</span><strong>${pct(p[1])}</strong></div><div class="sp-split"><i style="width:${p[0]*100}%"></i>${m.draws?`<i style="width:${p[2]*100}%"></i>`:''}<i style="width:${p[1]*100}%"></i></div></div>`
  }
+ function focusEvent(){
+  const league=c.id,source=()=>field()?state?.events?.find(x=>getId(x)===pickedEvent):me()
+  const id=getId(source())
+  MatchFocus.sport(()=>{
+   if(!current()||c.id!==league||tab!=='board')return null
+   const raw=source()
+   if(!raw||getId(raw)!==id)return null
+   const g={id:league+':'+id,league,event:id,a:raw.a?.name||raw.name,b:raw.b?.name||'',state:raw.state,
+    status:raw.status,start:raw.start,dateOnly:raw.dateOnly,stamp:raw.checked||data.checked,
+    stale:raw.saved||data.stale||data.origin==='saved',
+    score:raw.a?.score!=null&&raw.b?.score!=null?raw.a.score+' – '+raw.b.score:''}
+   return {g,raw,data}
+  })
+ }
  function matchPage(g){
   const {m:forecast,widget}=future(g)?wxProjection(g):{m:null,widget:''}
-  return stage(g,forecast)+(typeof Pulse!=='undefined'?Pulse.tools(c.id,g):'')+liveRecap(g)+IRL.finalButton(c,g)+widget+`${c.kind==='tennis'&&g.a.sets?.length&&g.b.sets?.length?panel('Set scores',table(['Player',...g.a.sets.map((_,i)=>'Set '+(i+1))],sides(g).map(x=>[e(x.name),...x.sets.map(e)]))):''}<div class="sp-sub">${switcher([['overview','Overview'],['form','Head to head'],...home()?[['box','Game data']]:[],['prices','Lines']],detail,'focusView')}${action('Simulate',`simulateGame('${sid(g.id)}')`,'primary','sim')}</div>`+
+  return stage(g,forecast)+(typeof MatchFocus!=='undefined'?action('Matchup focus','focusEvent()','subtle mf-launch'):'')+(typeof Pulse!=='undefined'?Pulse.tools(c.id,g):'')+liveRecap(g)+IRL.finalButton(c,g)+widget+`${c.kind==='tennis'&&g.a.sets?.length&&g.b.sets?.length?panel('Set scores',table(['Player',...g.a.sets.map((_,i)=>'Set '+(i+1))],sides(g).map(x=>[e(x.name),...x.sets.map(e)]))):''}<div class="sp-sub">${switcher([['overview','Overview'],['form','Head to head'],...home()?[['box','Game data']]:[],['prices','Lines']],detail,'focusView')}${action('Simulate',`simulateGame('${sid(g.id)}')`,'primary','sim')}</div>`+
    '<div id="sp-report">'+matchReport(g,forecast)+'</div>'
  }
  function matchReport(g,forecast){
@@ -497,6 +517,6 @@ const Sports=(()=>{
   const list=filtered(),i=list.findIndex(g=>getId(g)===selected)
   if(i>=0&&list[i+dir])pick(getId(list[i+dir]),true)
  }
- return {archiveNav,adjacent,favorites:()=>favorites.slice(),pulseField:()=>current()&&field()?{c,g:state?.events?.find(x=>getId(x)===pickedEvent)}:null,pulseEvent:()=>current()&&me()?{g:me(),c}:null,syncFavorites:v=>{favorites=v;try{accountStorage.setItem('fl2-favorites',JSON.stringify(v))}catch{}},resume,open,toggleRecap,leave,route,current,leagueBar,renderPage,allSports,more,search,sources,refreshAll,clearFilters,filter,pick,changeDate,findGame,findToggle,focusView,
+ return {archiveNav,adjacent,focusEvent,favorites:()=>favorites.slice(),pulseField:()=>current()&&field()?{c,g:state?.events?.find(x=>getId(x)===pickedEvent)}:null,pulseEvent:()=>current()&&me()?{g:me(),c}:null,syncFavorites:v=>{favorites=v;try{accountStorage.setItem('fl2-favorites',JSON.stringify(v))}catch{}},resume,open,toggleRecap,leave,route,current,leagueBar,renderPage,allSports,more,search,sources,refreshAll,clearFilters,filter,pick,changeDate,findGame,findToggle,focusView,
   failedLogo,...detailActions,...wagerActions,...weatherActions}
 })()

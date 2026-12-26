@@ -26,14 +26,15 @@ const Ringside=(()=>{
  function setDelay(v){
   if(!choices.includes(+v))return
   offset=+v;point=-1;revealed=''
-  if(typeof Arena!=='undefined')Arena.unfloat()
+  if(typeof Viewing!=='undefined')Viewing.sync()
+  else if(typeof Arena!=='undefined')Arena.unfloat()
   try{accountStorage.setItem('rs-delay',String(offset))}catch{}
   if(typeof document!=='undefined'){
    const chip=el('px-pin')
    if(masked()&&chip){chip.hidden=true;chip.innerHTML=''}
    const notice=el('notice')
    if(masked()&&notice)notice.textContent=''
-   if(el('rs-center'))draw(true)
+   if(el('rs-center')){draw(true);if(typeof Viewing!=='undefined'&&typeof Arena!=='undefined'&&active==='arena')Arena.render()}
    else if(typeof render==='function'&&typeof active!=='undefined'&&active==='arena')render()
   }
  }
@@ -365,7 +366,7 @@ const Ringside=(()=>{
   const feedStatus=waiting?'Buffering scores for '+offset+' seconds':raw?.failed?'Last check failed. Live estimates paused.':raw?.asof?
    (danger?'Last report':offset?'Delayed report':'Scoreboard')+' · '+stamp(raw.asof):'Checking UFC scores…'
   const bar='<div class="rs-row rs-header"><div><div class="eyebrow">UFC · '+(offset?offset+'s delay':'Fight center')+'</div><div class="rs-status">'+esc(feedStatus)+' · Checks every 30 seconds during a card</div></div><div class="rs-row">'+controls()+btn('Check scores','Octagon.poll(true)','subtle','sync')+'</div></div>'
-  const privacy=(hideScores?'<p class="rs-info">Results stay hidden until you reveal a fight. News and full sport pages may contain spoilers.</p>':'')+(offset?'<p class="rs-info">Delayed scores, stats and results appear after '+offset+' seconds on this screen. Stay here to avoid spoilers in news, journals or other live views. The delay starts again on reload.</p>':'')
+  const privacy=(hideScores?'<p class="rs-info">Results stay hidden until you reveal a fight. Other pages with results require leaving protected viewing.</p>':'')+(offset?'<p class="rs-info">Delayed scores, stats and results appear after '+offset+' seconds on this screen. Stay here to avoid spoilers in news, journals or other live views. The delay starts again on reload.</p>':'')
   if(!c||!f)return bar+privacy+shell('UFC coverage',sub('There is no verified fight to display yet. Check scores again or return when a card is available.'))
   const selectors='<div class="oc-picks"><label>Choose card<select onchange="Ringside.select(\'event\',this.value)">'+opts(items.map(v=>[v.id,stageName(v)+' · '+when(v.date)+' · '+v.name]),c.id)+'</select></label><label>Choose bout<select onchange="Ringside.select(\'fight\',this.value)">'+opts(c.fights.map(v=>[v.id,v.names.join(' vs ')+(v.state==='off'?' · Cancelled':v.state==='in'?' · In progress':'')]),f.id)+'</select></label></div>'
   if(hideScores&&revealed!==lastFocus&&['post','in','awaiting'].includes(f.state)){

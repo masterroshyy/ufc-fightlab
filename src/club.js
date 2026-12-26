@@ -44,7 +44,7 @@ const Club=(()=>{
    return scope==='week'?val>=start&&val<until:scope==='season'?et(Date.parse(r.start)).slice(0,4)===et(t).slice(0,4):true
   }
   const group=rows.filter(r=>!r.duel),rank=scores(group.filter(inScope)),me=scores(group).find(r=>r.id===accountId)
-  const last=scores(group.filter(r=>{const n=today(Date.parse(r.start));return n>=start-7*d&&n<start}))
+  const last=scores(group.filter(r=>{if(filter!=='all'&&r.league!==filter)return false;const n=today(Date.parse(r.start));return n>=start-7*d&&n<start}))
   const latest=last[0],you=last.find(z=>z.id===accountId)
   const pending=group.filter(r=>inScope(r)&&!r.grade).length
   const perf=rank.length?grid(['Profile','Correct','Brier','Rating'],rank.map(z=>[esc(names[z.id]),z.w+' / '+z.n,N(z.error,3),z.rating])):sub('The first completed matchup will start the standings.')
@@ -57,7 +57,9 @@ const Club=(()=>{
   const r=pool[pick],old=r&&rows.find(v=>gameKey(v)===gameKey(r)&&v.votes[accountId]),n=old?.votes[accountId].percent||55
   const locked=r&&rows.some(v=>gameKey(v)===gameKey(r)&&v.votes[accountId]&&(rival?v.duel?.includes(rival):!v.duel))
   const inbox=rows.filter(r=>r.duel&&!r.votes[accountId]&&Date.parse(r.start)>Date.now())
+  const blind=typeof Viewing!=='undefined'&&Viewing.blind()
   return panel('Blind predictions',`<p>Lock in your read before seeing the model or anyone else’s call. The league reveals picks when all three profiles submit or the event begins.</p>
+   ${blind?'':btn('Enter blind mode','Viewing.protect(true)','primary','lock')+sub('Keep odds and forecasts hidden across this dashboard while you vote. Stays on for this profile in this browser until you leave.')}
    ${inbox.map(r=>button('Challenge from '+names[r.duel.find(a=>a!==accountId)]+' · '+r.home+' vs '+r.away,'accept('+rows.indexOf(r)+')')).join('')}
    <div class="ar-controls"><select aria-label="Prediction sport" onchange="Club.set('league',this.value)">${opts(Arena.leagues(),league)}</select>
    <select aria-label="Challenge opponent" onchange="Club.set('rival',this.value)">${opts([['','All profiles'],...Object.entries(names).filter(([id])=>id!==accountId).map(([id,n])=>[id,'Duel with '+n])],rival)}</select></div>
@@ -66,7 +68,7 @@ const Club=(()=>{
    <input id="ar-confidence" type="range" aria-label="First side win probability" min="1" max="99" value="${n}" ${old?'disabled':''} oninput="Club.slide(this.value)">
    ${sub(when(r.start,'stamp')+' ET · Chance among decisive outcomes. The same probability applies across your challenges for this event.')}
    ${locked?badge('Locked',true):button(rival?'Share private challenge':'Share & lock forecast','vote()','primary')}${sub(rival?'Only the two profiles see this challenge. Both must enter to score.':'Only the selected matchup, your profile and percentage will be shared.')}`:sub('No confirmed upcoming two-sided events here. Field sports use the original Pick league.')}
-   <div class="ar-controls">${button('Refresh league','load()')}${btn('Classic picks',"Pulse.show('league')",'text')}</div>`)
+   <div class="ar-controls">${button('Refresh league','load()')}${blind?'':btn('Classic picks',"Pulse.show('league')",'text')}</div>`)
  }
  function history(){
   return panel('Forecast history',rows.length?rows.map((r,i)=>{
@@ -76,7 +78,7 @@ const Club=(()=>{
   }).join(''):sub('Locked forecasts will appear here.'))+
   panel('Shared simulations',button('Choose a matchup',"sim()")+(pairs.length?pairs.map((x,i)=>kv(esc(names[x.account])+' · '+x.n+' rounds',button(x.names.join(' vs '),'replay('+i+')','text'))).join(''):sub('Share a fighter pair from Theoretical fights. Everyone can rerun it and change the assumptions.')))
  }
- function draw(){const e=el('ar-club');if(e)e.innerHTML='<div class="cols">'+form()+board()+'</div>'+history()}
+ function draw(){const e=el('ar-club');if(e)e.innerHTML=typeof Viewing!=='undefined'&&Viewing.blind()?'<div class="ar-blind-room">'+form()+'</div>':'<div class="cols">'+form()+board()+'</div>'+history()}
  function slide(v){el('ar-left').textContent=v+'%';el('ar-right').textContent=100-v+'%'}
  function set(k,v){if(k==='league'){league=v;pick=0;load();return}if(k==='scope')scope=v;if(k==='pick')pick=+v;if(k==='filter')filter=v;if(k==='rival')rival=v;draw()}
  async function accept(i){const r=rows[i];league=r.league;rival=r.duel.find(a=>a!==accountId);await load();const n=pool.findIndex(x=>gameKey(x)===gameKey(r));if(n<0)return notify('Matchup no longer available.');pick=n;draw()}

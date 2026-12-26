@@ -36,7 +36,7 @@ function upcoming(e,now,remaining=false){
  const card={id:String(e.id),name,date:iso(e.date),location:[loc.city,loc.state||loc.country].filter(Boolean).map(clean).join(', '),venue:clean(venue.fullName),
  url:'https://www.espn.com/mma/fightcenter/_/id/'+e.id+'/league/ufc',fights:[]};
  for(const c of [...e.competitions].reverse()){
-  if(!digits(c.id)||c.competitors?.length!==2||c.status?.type?.state!=='pre'||/CANCEL|POSTPON|SUSPEND|DELAY/i.test(c.status?.type?.name))continue;
+  if(!live(c)||c.cancelled||!digits(c.id)||c.competitors?.length!==2||c.status?.type?.state!=='pre'||/CANCEL|POSTPON|SUSPEND|DELAY/i.test(c.status?.type?.name))continue;
   const sides=[...c.competitors].sort((a,b)=>a.order-b.order);
   const fighter=s=>clean(s.athlete?.displayName||s.athlete?.fullName);
   if(sides.some(s=>!digits(s.id)||!fighter(s)||/\b(TBA|TBD|Opponent TBA)\b/i.test(fighter(s)))||sides[0].id===sides[1].id)continue;
@@ -129,7 +129,7 @@ async function pool(list,fn){
  let index=0;
  await Promise.all(Array.from({length:Math.min(4,list.length)},async()=>{while(index<list.length){const item=list[index++];await fn(item)}}));
 }
-export async function fetchMarkets({now=Date.now(),days=105,maxRequests=34,timeout=6400}={}){
+export async function fetchMarkets({now=Date.now(),days=105,maxRequests=34,timeout=6400,recheck=[]}={}){
  const start=+new Date(now), updated=iso(start);
  const source='https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates='+ymd(start-12*3600000)+'-'+ymd(start+Math.max(7,Math.min(180,days))*DAY);
  let calls=0,failed=0;
@@ -162,15 +162,20 @@ export async function fetchMarkets({now=Date.now(),days=105,maxRequests=34,timeo
   }).filter(c=>c.fights.length&&Date.parse(calendarAsOf)>=Date.parse(c.date)):[]
  if(!cards.length&&!remaining.length)throw Error('No upcoming UFC bouts in the schedule');
  const found=new Set();
- await pool(cards.slice(0,Math.max(0,limit-calls)),async c=>{
+ // Reserve the first requests for late bouts. A small independent recheck
+ // budget can otherwise be exhausted on future cards and weigh-in pages.
+ const focus=new Set(recheck.map(String))
+ const reserve=remaining.reduce((s,c)=>s+c.fights.length,0)+focus.size
+ await pool(cards.slice(0,Math.max(0,limit-calls-reserve)),async c=>{
   try{const r=await get(c.url,true);for(const id of fightcenter(r.data,c,r.asof))found.add(id)}catch{failed++}
  });
  for(const c of cards.filter(x=>Date.parse(x.date)-start<3*DAY).slice(0,2)){
-  if(calls+2>limit)break
+  if(calls+2+reserve>limit)break
   try{await collectScales(c,get,start)}catch{c.scaleUnavailable=true}
  }
  // Prioritize all headliners, then existing lines, then unparsed cards.
  const priority=remaining.flatMap(c=>c.fights.map((f,n)=>({c,f,rank:-1,index:0,n}))).concat(cards.flatMap((c,index)=>c.fights.map((f,n)=>({c,f,rank:n===0?0:f.odds?1:!found.has(f.id)?2:3,index,n}))))
+ .map(x=>focus.has(x.f.id)?{...x,rank:-2}:x)
  .sort((x,y)=>x.rank-y.rank||x.index-y.index||x.n-y.n);
  const jobs=priority.filter(x=>x.rank<3).slice(0,Math.max(0,limit-calls));
  await pool(jobs,async({c,f})=>{
