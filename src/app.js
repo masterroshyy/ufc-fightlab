@@ -119,6 +119,7 @@ function forecast(f){
 function priceForecast(f){return Model.forecast(...sides(f),rounds(f),f.division,f.date,weights)}
 function photo(z,c='avatar'){
  const initials=(z.name.split(' ').map(x=>x[0]).slice(0,2).join(''))
+ if(typeof Headshots!=='undefined')return '<span class="'+esc(c)+'"><span>'+esc(initials)+'</span>'+Headshots.img('ufc',z,c!=='avatar')+'</span>'
  return `<span class="${c}"><span>${esc(initials)}</span>${z.espn?`<img loading="${c==='avatar'?'lazy':'eager'}" src="/portraits/${+z.espn}.webp" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.style.visibility='hidden'" onerror="this.remove()">`:''}</span>`
 }
 function person(z,division=null){return `<button class="person" onclick="profile(${z.i})">${photo(z)}${esc(z.name)}${division===null?'':rankChip(z,division)}</button>`}

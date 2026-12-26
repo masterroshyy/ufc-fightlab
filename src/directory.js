@@ -54,6 +54,7 @@ const recordOf=z=>z.fm?.record||sdIndex[z.id]?.record||z.current?.record||z.reco
 function directoryLink(index,extra,byId){
  const portraits=extras.portraits
  for(let z of roster){
+  if(z.id==='6506c1d34da9c013')byName.set('gsp',z)
   let meta=portraits[z.id]
   if(meta){z.espn=meta[0];z.country=meta[1]}
  }
@@ -68,7 +69,7 @@ function directoryLink(index,extra,byId){
 const rosterPageSize=45
 let rosterCfg={search:'',div:'',style:'',scope:'',sort:'booking'},shown=rosterPageSize
 function filterRoster(term){
- const v=norm(term);return roster.filter(z=>(z.bouts.length||z.upcoming||z.current||z.fm||v.length>2)&&(!v||[z.name,z.nick,z.alias,z.fm?.name,z.current?.name,z.current?.watchName,z.country,z.fm?.team].some(t=>norm(t).includes(v))))
+ const v=norm(term);return roster.filter(z=>(z.bouts.length||z.upcoming||z.current||z.fm||v.length>2)&&(!v||[z.name,z.nick,z.alias,z.id==='6506c1d34da9c013'?'GSP':'',z.fm?.name,z.current?.name,z.current?.watchName,z.country,z.fm?.team].some(t=>norm(t).includes(v))))
 }
 function directoryTab(t){currentTab=t;shown=rosterPageSize;rosterCfg={search:'',div:'',style:'',scope:'',sort:t==='Archive'?'count':t==='Current roster'?'booking':'champion'};render()
  const tabs=$('.rf-tabs'),button=$('.rf-tabs .active')

@@ -306,11 +306,24 @@ export function teamSeed(data){
   return {id,start:iso(time*60000),name:b.name+' at '+a.name,state:'post',status:status||'Final',neutral:!!neutral,venue:'',a,b,odds:null,link:''}
  })}
 }
+// Portraits may be direct links, headshot objects or a collection.
+// Never copy a different player's image or treat a team logo as a portrait.
+function athletePhoto(a,key){
+ if(!a||!key||a.id!=null&&String(a.id)!==String(key))return ''
+ for(const image of [a.headshot,a.photo,...(Array.isArray(a.headshots)?a.headshots:[])]){
+  const value=image?.href||image?.url||image
+  const url=typeof value==='string'?https(value):''
+  if(!url||/\/teamlogos?\//i.test(url))continue
+  const subject=/\/headshots\/[^/]+\/players\/(?:full\/)?(\d+)\./i.exec(url)
+  if(!subject||subject[1]===String(key))return url
+ }
+ return ''
+}
 function playerInfo(athlete,team){
  const name=label(athlete?.displayName||athlete?.fullName),key=id(athlete?.id)
  if(!key||!name)return null
  return {id:key,name,team:label(team?.abbreviation||team?.displayName),teamId:id(team?.id),position:label(athlete.position?.abbreviation||athlete.position?.name||athlete.position),
-  photo:https(athlete.headshot?.href||athlete.headshot),jersey:label(athlete.jersey),stats:[]}
+  photo:athletePhoto(athlete,key),jersey:label(athlete.jersey),stats:[]}
 }
 function squadStats(box,game){
  const home=list(box?.teams).find(r=>id(r?.team?.id)===game.a.id)
@@ -342,6 +355,7 @@ function gameDetails(data,checked,source,config){
   const p=playerInfo(person,team)
   if(!p)return
   const row=roster.get(p.id)||p
+  if(row.teamId===p.teamId)row.photo ||= p.photo
   for(const item of facts)if(item.label&&item.value&&!row.stats.some(s=>s.label===item.label))row.stats.push(item)
   roster.set(row.id,Object.assign(row,other))
  }
@@ -352,7 +366,7 @@ function gameDetails(data,checked,source,config){
    for(const player of list(group.athletes)){
     if(player.didNotPlay){
      const p=playerInfo(player.athlete,block.team)
-     if(p)inactive.set(p.id,{id:p.id,teamId:p.teamId,name:p.name})
+     if(p)inactive.set(p.id,{id:p.id,teamId:p.teamId,name:p.name,photo:p.photo})
      continue
     }
     if(!Array.isArray(player.stats))continue
@@ -416,6 +430,12 @@ function gameDetails(data,checked,source,config){
  }
  const reports=list(data.news?.articles).map(x=>({title:label(x.headline),date:timestamp(x.published),url:https(x.links?.web?.href)})).filter(x=>x.url&&x.title)
  const players=[...roster.values()].sort((x,y)=>Number(!!y.stats.length)-Number(!!x.stats.length)||Number(y.starter||0)-Number(x.starter||0))
+ // Different sections of one game can omit the same athlete's portrait.
+ // Join by provider team and person IDs only, including out and inactive rows.
+ const faces=new Map(),people=[...players,...inactive.values(),...leaders,...injuries]
+ const photoKey=p=>p.teamId+'/'+p.id
+ for(const p of people)if(p.teamId&&p.photo)faces.set(photoKey(p),p.photo)
+ for(const p of people)if(p.teamId&&!p.photo)p.photo=faces.get(photoKey(p))||''
  const trend=list(data.winprobability).filter(p=>Number.isFinite(p.homeWinPercentage)&&p.homeWinPercentage>=0&&p.homeWinPercentage<=1).map(p=>Math.round(p.homeWinPercentage*10000)/10000).slice(-750)
  const drives=list(data.drives?.previous).slice(-35).map(d=>({team:label(d.team?.abbreviation),text:label(d.description),result:label(d.displayResult||d.result),q:number(d.start?.period?.number)}))
  const gamePlays=list(data.plays)

@@ -5,7 +5,7 @@
  }
  function face(x,mode='player'){
   const key=mode==='team'?`team('${sid(x.id)}')`:`player('${sid(x.id)}','${sid(x.teamId)}')`
-  return `<button class="sp-name" onclick="Sports.${key}">${portrait(x)}<span>${e(x.name)}<small>${e([x.position,x.team||x.country].filter(Boolean).join(' · '))}</small></span></button>`
+  return `<button class="sp-name" onclick="Sports.${key}">${portrait(x,'',mode!=='team')}<span>${e(x.name)}<small>${e([x.position,x.team||x.country].filter(Boolean).join(' · '))}</small></span></button>`
  }
  function horizontal(a,b,left,right,title){
   const share=a+b>0?a/(a+b):.5
@@ -224,6 +224,7 @@
     // A failed refresh may keep the previous box score as a labelled
     // snapshot. It must never be presented as a live recap.
     const older=interim&&Date.parse(d?.checked)<Date.parse(interim.checked)
+    if(!older&&sameGame(g,d))for(const list of [d.players,d.leaders,d.injuries,d.inactive])rememberPhotos(list)
     extra.set(key,interim&&(!sameGame(g,d)||older)?{...interim,updating:false,origin:'saved'}:d)
     if(tab==='board'&&me()?.id===g.id){
      if(isResult(g)&&main.contains(el('sp-report'))){
@@ -264,12 +265,14 @@
   for(const t of state?.model.ratings.values()||[])if(!result.has(getId(t.team)))result.set(getId(t.team),t.team)
   return [...result.values()]
  }
- function athletes(){
+ function athletes(includeSearch=false){
   const records=solo()?(data?.players||[]):[...directory?.players||[],...teamData.values()].flatMap(x=>x.players||[x])
   const index=new Map()
   for(const x of records)index.set(getId(x),x)
   if(solo())for(const g of state?.games||[])for(const side of sides(g))if(!index.has(getId(side)))index.set(getId(side),{...side,photo:side.logo})
-  for(const p of extra.get('results')||[])if(!index.has(getId(p)))index.set(getId(p),p)
+  // Search may return former athletes. Keep those results out of current
+  // rankings, roster counts, prop matching and simulator selections.
+  if(includeSearch)for(const p of extra.get('results')||[])if(!index.has(getId(p)))index.set(getId(p),p)
   return [...index.values()]
  }
  async function loadDirectory(force=false){
@@ -277,8 +280,8 @@
   loadedDir=true;lastDirectory=Date.now()
   const job=uid
   const repaint=()=>{if(uid===job&&['players','teams','sim','odds'].includes(tab))renderPage()}
-  if(!directory)apiGet(path('directory')+'?cached=1',job).then(d=>{if(!directory){directory=d;repaint()}}).catch(()=>{})
-  try{directory=await apiGet(path('directory')+(force?'?sync=1':''),job)}catch{if(uid===job)directory||={teams:[],players:[]}}
+  if(!directory)apiGet(path('directory')+'?cached=1',job).then(d=>{if(!directory){directory=d;rememberPhotos(d.players);repaint()}}).catch(()=>{})
+  try{directory=await apiGet(path('directory')+(force?'?sync=1':''),job);rememberPhotos(directory.players)}catch{if(uid===job)directory||={teams:[],players:[]}}
   repaint()
  }
  function search(){open(c.id,'players');el('sp-query')?.focus()}
@@ -287,12 +290,12 @@
   clearTimeout(searchTimer)
   extra.delete('results')
   drawNames()
-  if(v.trim().length<3||solo()||focusTeam)return
+  if(v.trim().length<3||c.kind==='boxing'||focusTeam)return
   const job=uid
   searchTimer=setTimeout(async()=>{
    try{
     const x=await apiGet(path('search')+'?q='+encodeURIComponent(v),job)
-    if(matchSearch===v&&tab==='players'){extra.set('results',x.players);drawNames()}
+    if(matchSearch===v&&tab==='players'&&!focusTeam){extra.set('results',x.players);rememberPhotos(x.players);drawNames()}
    }catch{}
   },420)
  }
@@ -304,11 +307,15 @@
   focusTeam=id;matchSearch='';extra.delete('results')
   renderPage()
   if(!id||teamData.has(id))return
-  try{teamData.set(id,await apiGet(path('team',id),uid));if(tab==='players')renderPage()}catch{if(focusTeam===id)notify('Live roster unavailable')}
+  try{
+   const d=await apiGet(path('team',id),uid)
+   teamData.set(id,d);rememberPhotos(d.players)
+   if(tab==='players')renderPage()
+  }catch{if(focusTeam===id)notify('Live roster unavailable')}
  }
  function playerResults(){
   const term=norm(matchSearch)
-  const all=athletes().filter(x=>(!focusTeam||String(x.teamId)===focusTeam)&&(!term||norm([x.name,x.team,x.position,x.country,x.division].join(' ')).includes(term)))
+  const all=athletes(true).filter(x=>(!focusTeam||String(x.teamId)===focusTeam)&&(!term||norm([x.name,x.team,x.position,x.country,x.division].join(' ')).includes(term)))
   const preferred=x=>compare.some(p=>p.id===x.id)?1:0
   all.sort((a,b)=>preferred(b)-preferred(a)||(a.rank||9999)-(b.rank||9999)||a.name.localeCompare(b.name))
   if(!all.length)return !directory&&!solo()?loading('rosters'):empty('No matching athletes','Choose a team for the full available roster, or try another name.')
@@ -371,7 +378,7 @@
   if(teamData.has(id))return
   try{
    const d=await apiGet(path('team',id),job)
-   teamData.set(id,d)
+   teamData.set(id,d);rememberPhotos(d.players)
    if(sideModal===token&&modal.open)render(d,false)
   }catch{if(sideModal===token&&modal.open)render(null,false)}
  }
@@ -381,16 +388,17 @@
   save('favorites',favorites);team(id);renderPage()
  }
  function bioCard(x){
-  return `<div class="sp-bio">${portrait(x,'sp-big')}<div><h2>${e(x.name)}</h2><p>${e([x.number?'#'+x.number:'',x.position,x.team||x.country,x.rank?'Rank '+x.rank:'',x.record].filter(Boolean).join(' · '))}</p><small>${e([x.age?x.age+' years':'',x.height,x.weight,x.experience,x.birthplace].filter(Boolean).join(' · '))}</small></div></div>`
+  return `<div class="sp-bio">${portrait(x,'sp-big',true)}<div><h2>${e(x.name)}</h2><p>${e([x.number?'#'+x.number:'',x.position,x.team||x.country,x.rank?'Rank '+x.rank:'',x.record].filter(Boolean).join(' · '))}</p><small>${e([x.age?x.age+' years':'',x.height,x.weight,x.experience,x.birthplace].filter(Boolean).join(' · '))}</small></div></div>`
  }
  function profileData(x){
   const key='p'+x.id
   if(extra.has(key))return Promise.resolve(extra.get(key))
   const job=uid
   return apiGet(path('player',x.id)+'?team='+sid(x.teamId),job).then(d=>{
+   if(getId(d)!==getId(x))return x
    const p={...x,...Object.fromEntries(Object.entries(d).filter(([k,v])=>v!=null&&v!==''&&(!Array.isArray(v)||v.length)))}
    if(solo())p.stats=[...new Map([...(x.stats||[]),...(d.stats||[])].map(v=>[v.label,v])).values()]
-   extra.set(key,p);return p
+   rememberPhotos([p]);extra.set(key,p);return p
   }).catch(()=>x)
  }
  function logChart(x,key,limit=10,line=null){
@@ -431,6 +439,11 @@
   if(!Number.isFinite(v)||Math.abs(v)>1e5)return
   el('sp-trend').innerHTML=logChart(selectedPlayer,el('sp-column').value,+el('sp-limit').value,v)
  }
+ function canDuel(...players){
+  if(!solo())return false
+  const options=field()?state?.fieldPlayers:athletes()
+  return players.every(x=>options?.some(p=>getId(p)===getId(x)))
+ }
  function profileView(x,pending){
   if(field()&&x.logs)x={...x,logs:x.logs.map(g=>!g.rank?g:{...g,stats:[{label:'Finish',value:String(g.rank).replace(/^T/,'')},...(g.stats||[]).filter(v=>v.label!=='Finish')]})}
   if(c.kind==='football'&&x.logs)x={...x,logs:x.logs.map(g=>{
@@ -447,7 +460,7 @@
   selectedPlayer=x
   const logs=x.logs||[],headers=[...new Set(logs.flatMap(x=>x.stats?.map(k=>k.label)||[]))].slice(0,22)
   const relevant=props?.rows?.filter(r=>norm(r.name)===norm(x.name))||[]
-  return `<div class="sp">${bioCard(x)}${x.stale?badge('Saved profile · '+textDate(x.checked)):''}<div class="sp-wrap">${action('Compare',`comparePlayer('${sid(x.id)}',true)`,'subtle','plus')}${x.teamId&&home()?action('Team roster',`team('${sid(x.teamId)}')`):''}${solo()?action('Simulate',`duel('${sid(x.id)}')`,'primary','sim'):''}${x.link?link(x.link,'Profile source'):''}</div>
+  return `<div class="sp">${bioCard(x)}${x.stale?badge('Saved profile · '+textDate(x.checked)):''}<div class="sp-wrap">${action('Compare',`comparePlayer('${sid(x.id)}',true)`,'subtle','plus')}${x.teamId&&home()?action('Team roster',`team('${sid(x.teamId)}')`):''}${canDuel(x)?action('Simulate',`duel('${sid(x.id)}')`,'primary','sim'):''}${x.link?link(x.link,'Profile source'):''}</div>
   ${(x.injuries||[]).map(v=>note(e(v))).join('')}${x.stats?.length?`<h4>${e(x.season||'Statistics')}</h4>`+statsTable(x.stats,64):''}
   ${pending?loading('profile'):!x.stats?.length&&!logs.length?sub('No detailed statistics returned for this athlete.'):''}
   ${relevant.length?'<h4>DraftKings player lines</h4>'+propsTable(relevant):''}
@@ -459,14 +472,23 @@
  }
  async function player(id,teamId=''){
   const token=++sideModal
-  const x=athletes().find(x=>getId(x)===id)||extra.get('p'+id)||{id,teamId,name:'Athlete'}
+  let x=extra.get('p'+id)||athletes(true).find(x=>getId(x)===id)
+  if(!x){
+   // The box score can arrive before any directory data. Use its identity,
+   // never its game totals, while an individual profile is still loading.
+   const report=extra.get('game'+selected)
+   const groups=field()?[state?.events.find(ev=>getId(ev)===pickedEvent)?.field]:
+    report&&me()&&sameGame(me(),report)?[report.players,report.leaders,report.injuries]:[]
+   const row=groups.flatMap(group=>group||[]).find(p=>getId(p)===id&&(!teamId||String(p.teamId)===String(teamId)))
+   x={id,teamId,name:row?.name||'Athlete',photo:row?.photo||'',team:row?.team,position:row?.position}
+  }
   const scope=c.id+'/player/'+id
   popup('Athlete profile',profileView(x,true),true,scope)
   const detail=await profileData(x)
   if(token===sideModal&&modal.open)popup('Athlete profile',profileView(detail,false),true,scope)
  }
  function comparePlayer(id,fromModal=false){
-  const p=extra.get('p'+id)||athletes().find(x=>getId(x)===id)||selectedPlayer
+  const p=extra.get('p'+id)||athletes(true).find(x=>getId(x)===id)||(getId(selectedPlayer)===id?selectedPlayer:null)
   if(!p)return
   if(compare.find(x=>x.id===p.id))compare=compare.filter(x=>x.id!==p.id)
   else compare=[...compare.slice(-1),p]
@@ -489,7 +511,7 @@
    return [horizontal(parseFloat(l),parseFloat(r),e(l),e(r),k)]
   }).slice(0,6)
   const rows=[...basic.map(k=>[e(a[k]??'—'),e(k),e(b[k]??'—')]),...fields.map(k=>[e(a.stats?.find(x=>x.label===k)?.value??'—'),e(k),e(b.stats?.find(x=>x.label===k)?.value??'—')])]
-  popup('Athlete comparison',`<div class="sp"><div class="sp-two">${bioCard(a)}${bioCard(b)}</div>${common.length?panel('Shared statistics',`<div class="sp-info"><b>${e(a.name)}</b><b>${e(b.name)}</b></div>`+common.join('')+sub('Bars show relative values. Stat definitions, seasons and sample sizes may differ.')):''}${table([a.name,'Metric',b.name],rows)}${solo()?action('Simulate matchup',`duel('${sid(a.id)}','${sid(b.id)}')`,'primary'):''} ${action('Clear comparison','clearPair()')}</div>`,true)
+  popup('Athlete comparison',`<div class="sp"><div class="sp-two">${bioCard(a)}${bioCard(b)}</div>${common.length?panel('Shared statistics',`<div class="sp-info"><b>${e(a.name)}</b><b>${e(b.name)}</b></div>`+common.join('')+sub('Bars show relative values. Stat definitions, seasons and sample sizes may differ.')):''}${table([a.name,'Metric',b.name],rows)}${canDuel(a,b)?action('Simulate matchup',`duel('${sid(a.id)}','${sid(b.id)}')`,'primary'):''} ${action('Clear comparison','clearPair()')}</div>`,true)
  }
  function clearPair(){compare=[];modal.close();renderPage()}
 

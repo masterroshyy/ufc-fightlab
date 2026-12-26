@@ -31,7 +31,8 @@
 #lc-body ul,#lc-body ol{margin:0;padding:0;list-style:none;display:grid;gap:12px 20px}
 #lc-body .lc-players{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-flow:row}
 #lc-body .lc-players li{font-size:1rem;line-height:1.4}
-#lc-body .lc-players span{font-size:.9rem;color:var(--soft);display:block;margin-top:2px}
+#lc-body .lc-players li>span:not(.sp-avatar){font-size:.9rem;color:var(--soft);display:block;margin-top:2px}
+#lc-body .lc-players .sp-avatar{float:left;margin:1px 10px 2px 0;width:42px;height:42px}
 #lc-body .lc-players small{display:inline;margin-left:.2em;font-weight:600}
 #lc-body .lc-plays li{display:grid;grid-template-columns:6rem 1fr;gap:10px;align-items:baseline;position:relative}
 #lc-body .lc-plays li>div{display:flex;flex-direction:column;gap:2px}

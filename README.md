@@ -64,3 +64,11 @@ The scoreboard and simulator use game-hour weather for scheduled games within se
 The weather panel displays base versus adjusted model odds and market-specific probabilities conditional on no push. Weather adjustments to scoring are explicit sensitivity assumptions in src/weather-model.js. They are excluded from backtests. Fixed roofs block weather effects. Unknown and retractable roofs need an explicit open-air scenario. Matchup scenarios are held in browser memory only, and are excluded from value rankings and the optimizer. Rest intervals and injuries are shown as context, not assigned automatic player-level values.
 
 See the [Open-Meteo documentation](https://open-meteo.com/en/docs) and the [National Weather Service API documentation](https://www.weather.gov/documentation/services-web-api).
+
+## Athlete portraits in 40.0.1
+
+Search for GSP or Georges St-Pierre in the roster. The interface tries the athlete’s photo first. When an image fails, FightLab can consult a sport-specific provider ID, a matching historical bout or a school roster. The build includes 442 additional historical MMA mappings. The photo source index in `src/legend-photos.json` covers a subset.
+
+The 27 WebP illustrations in `assets/illustrations` are AI-generated likenesses. The interface labels them **AI** and checks the athlete ID and name before use. The source index and offline tests establish identity lookup and fallback behavior. They cannot confirm the availability of every external photograph. Where no source or illustration is available, initials remain visible.
+
+Optional paid generation is off by default. It requires a private server key, model and positive daily attempt limit, plus storage for caching and reservations. Never put credentials in the repository. Run `node scripts/test-headshots.mjs` after building to check the compiled assets, GSP fallback and labels. The portrait UI, athlete feed, archive, school, legend and artwork tests run with offline fixtures.

@@ -49,12 +49,25 @@ async function request(url,html=false,obs=null){
   return html?await reply.text():await reply.json()
  }finally{clearTimeout(timer)}
 }
+// Portraits may be direct links, headshot objects or a collection.
+// Never copy a different player's image or treat a team logo as a portrait.
+function athletePhoto(a,key){
+ if(!a||!key||a.id!=null&&String(a.id)!==String(key))return ''
+ for(const image of [a.headshot,a.photo,...(Array.isArray(a.headshots)?a.headshots:[])]){
+  const value=image?.href||image?.url||image
+  const url=typeof value==='string'?cleanURL(value):''
+  if(!url||/\/teamlogos?\//i.test(url))continue
+  const subject=/\/headshots\/[^/]+\/players\/(?:full\/)?(\d+)\./i.exec(url)
+  if(!subject||subject[1]===String(key))return url
+ }
+ return ''
+}
 function athleteCard(cfg,a,id=a.id){
  const name=str(a.displayName||a.fullName)
  if(!digits(id)||!name||/^(TBD|TBA|BYE|Qualifier|Unknown)$/i.test(name))return
  const photoPath=cfg.kind==='racing'?(cfg.league==='f1'?'f1':'rpm'):cfg.kind
  const route=cfg.kind==='racing'?'racing/driver':cfg.sport+'/player'
- const picture=cleanURL(a.headshot?.href||a.headshot)||ESPN_PHOTO+photoPath+'/players/full/'+id+'.png'
+ const picture=athletePhoto(a,id)||ESPN_PHOTO+photoPath+'/players/full/'+id+'.png'
  return {id:String(id),name,country:str(a.flagAltText||a.flag?.alt||a.citizenshipCountry?.abbreviation||a.citizenship),
   photo:picture,link:linkFor(a)||ESPN_WEB+route+'/_/id/'+id,age:Number(a.age)||undefined,rank:null,stats:[],logs:[]}
 }
@@ -93,7 +106,10 @@ function getEntry(players,cfg,row){
   const player=athleteCard(cfg,row.athlete,id)
   if(player)players.set(id,player)
  }
- return players.get(id)
+ const person=players.get(id)
+ const photo=athletePhoto(row.athlete,id)||athletePhoto(row,id)
+ if(person&&photo)person.photo=photo
+ return person
 }
 function raceSession(e){
  const sessions=e.competitions||[]
@@ -482,7 +498,15 @@ export async function soloBoard(cfg,date='',now=Date.now()){
  if(!date&&!events.length&&!players.size&&!cancelled.length)throw Error('Circuit calendar unavailable')
  const sorted=[...players.values()].map(p=>finalizePlayer(p,cfg.kind)).sort(rankOrder)
  for(const match of [...games,...history]){
-  for(const side of [match.a,match.b])side.record=players.get(side.id)?.record||''
+  for(const side of [match.a,match.b]){
+   const athlete=players.get(side.id)
+   side.record=athlete?.record||''
+   if(athlete?.photo)side.logo=athlete.photo
+  }
+ }
+ for(const e of events)for(const entry of e.field||[]){
+  const photo=players.get(entry.id)?.photo
+  if(photo)entry.photo=photo
  }
  const directory=cfg.kind==='golf'&&cfg.league!=='pga'?sorted.sort((p,q)=>(q.logs.length-p.logs.length)||rankOrder(p,q)):sorted
  const slate=events.filter(e=>e.state!=='post').sort(ascending).sort((a,b)=>(b.state==='in')-(a.state==='in'))

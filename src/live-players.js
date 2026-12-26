@@ -79,7 +79,7 @@ function livePlayers(c,g,d){
   for(const p of d.players||[]){
    if(!matches(p))continue
    const result=lineFor(p.stats||[])
-   if(result.line)rows.set(p.id||p.name,{name:p.name,...result})
+   if(result.line)rows.set(p.id||p.name,{player:p,...result})
   }
   // Some competitions only send category leaders. Accept named game totals
   // without interpreting season averages or a free-form line as a number.
@@ -88,15 +88,16 @@ function livePlayers(c,g,d){
    for(const p of d.leaders||[]){
     if(!matches(p))continue
     const key=p.id||p.name
-    if(!leaders.has(key))leaders.set(key,{name:p.name,stats:[]})
+    if(!leaders.has(key))leaders.set(key,{player:p,stats:[]})
     leaders.get(key).stats.push(p)
    }
    for(const [key,p] of leaders){
     const result=lineFor(p.stats)
-    if(result.line)rows.set(key,{name:p.name,...result})
+    if(result.line)rows.set(key,{player:p.player,...result})
    }
   }
   return [...rows.values()].sort((x,y)=>y.points-x.points||y.weight-x.weight).slice(0,2)
-   .map(({name,line})=>({name,team:team.abbr||team.name,line}))
+   .map(({player:p,line})=>({name:p.name,team:team.abbr||team.name,line,
+    ...(p.id?{id:p.id,teamId:team.id,photo:p.photo||''}:{})}))
  })
 }

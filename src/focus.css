@@ -64,6 +64,7 @@ html.mf-open,html.mf-open body{overflow:hidden;overscroll-behavior:none}
 #mf-screen .mf-photo span{color:var(--side);opacity:.25;font:800 clamp(5rem,16vw,16rem)/1 var(--title)}
 #mf-screen .mf-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 0 2rem #ffffff16)}
 #mf-screen .mf-logo img{padding:9%;object-position:center}
+#mf-screen .mf-athlete img{object-position:center 55%}
 #mf-screen .mf-corner[aria-pressed=true] .mf-photo,#mf-screen .mf-corner:hover .mf-photo{opacity:.95;transform:scale(1.04)}
 #mf-screen .mf-corner:before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,var(--bg) 0%,transparent 85%);opacity:.73}
 #mf-screen .mf-corner[data-side="1"]:before{transform:scaleX(-1)}
@@ -91,7 +92,8 @@ html.mf-open,html.mf-open body{overflow:hidden;overscroll-behavior:none}
 #mf-screen .mf-field{display:grid;gap:15px}
 #mf-screen .mf-field .mf-stage{display:grid;grid-template-columns:1fr;place-items:center;text-align:center;padding:6%;min-height:200px}
 #mf-screen .mf-field h2{margin:0 auto 15px;max-width:24ch}
-#mf-screen .mf-entrant{display:grid;grid-template-columns:45px 1fr auto;padding:10px 0;border-top:1px solid var(--line);gap:8px}
+#mf-screen .mf-entrant{display:grid;grid-template-columns:3ch auto minmax(0,1fr) auto;align-items:center;overflow-wrap:anywhere;padding:10px 0;border-top:1px solid var(--line);gap:10px}
+#mf-screen .mf-entrant .sp-avatar{width:36px;height:36px;font-size:.8rem;font-weight:700;color:white}
 #mf-screen .mf-entrant b{color:var(--mf-a)}
 @media(max-width:740px){
  #mf-screen .mf-nav{padding:0;flex-wrap:nowrap;gap:6px}

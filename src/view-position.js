@@ -13,7 +13,10 @@ const ViewPosition=(()=>{
    return
   }
   const selector='.sp-avatar > img,.avatar > img,span.portrait > img,.rf-photo > img,.nw-photo > img'
-  const key=img=>[img.parentElement.classList[0],img.parentElement.classList.contains('sp-crest'),img.getAttribute('src')].join('|')
+  // The same starting URL (including a pending placeholder) can lead to
+  // different portraits. Never move an athlete's retry queue to another row.
+  const key=img=>JSON.stringify([img.parentElement.classList[0],img.parentElement.classList.contains('sp-crest'),
+   img.getAttribute('src'),img.dataset.athlete,img.dataset.person])
   const available=new Map()
   for(const img of root.querySelectorAll(selector)){
    const k=key(img)
@@ -39,6 +42,7 @@ const ViewPosition=(()=>{
     else fallback.style.visibility='hidden'
    }
    marker.replaceWith(img)
+   if(img.dataset.athlete&&img.classList.contains('ds-ready'))AthletePortraits.decorate(img)
   }
   root.replaceChildren(next)
  }

@@ -121,7 +121,7 @@
    time:when(x.date,'time')+' ET',team:x.team,text:'Team report · '+x.name+' — '+[x.status,x.detail].filter(Boolean).join(' · ')
   })).join('')
   const section=(title,content,cl='')=>`<section class="${cl}"><h3>${title}</h3>${content}</section>`
-  const people=players.map(p=>`<li><div><strong>${e(p.name)}</strong> <small>${e(p.team)}</small></div><span>${e(p.line)}</span></li>`).join('')
+  const people=players.map(p=>`<li>${p.id?portrait(p,'',true):''}<div><strong>${e(p.name)}</strong> <small>${e(p.team)}</small></div><span>${e(p.line)}</span></li>`).join('')
   const plays=moments.map(recapMoment).join('')
   let note=''
   if(pending&&!report)note='Checking game details…'

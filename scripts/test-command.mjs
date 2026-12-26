@@ -9,6 +9,12 @@ const payload=['seed','history','matrix','roster','moves','rounds','news'].map(k
 const test=`
 return (async()=>{
  ;[board,historyDB,matrix,directory,movement,roundDB,newsDB]=payload;sdIndex=extras.sdIndex;mapData()
+ const rush=resolve('GSP')
+ assert.equal(rush?.id,'6506c1d34da9c013')
+ assert.equal(String(rush.espn),'2335659')
+ assert.ok(filterRoster('gsp').includes(rush))
+ assert.ok(photo(rush).includes('/portraits/2335659.webp'))
+ assert.ok(photo(rush).includes('/illustrations/ufc-6506c1d34da9c013.webp'))
  const safe=v=>assert.doesNotMatch(v,/NaN|undefined|Infinity|\\[object Object\\]/)
  console.log('pool',(await api('arena/slate?league=ufc')).rows.length)
  await Club.load()

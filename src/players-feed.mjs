@@ -88,12 +88,25 @@ function standings(cfg,data) {
 function injuryInfo(a) {
   return list(a.injuries).map(x=>[x.status, x.details?.type||x.type?.description, x.details?.detail].filter(Boolean).join(' · ')).filter(Boolean)
 }
+// Portraits may be direct links, headshot objects or a collection.
+// Never copy a different player's image or treat a team logo as a portrait.
+function athletePhoto(a,key){
+ if(!a||!key||a.id!=null&&String(a.id)!==String(key))return ''
+ for(const image of [a.headshot,a.photo,...(Array.isArray(a.headshots)?a.headshots:[])]){
+  const value=image?.href||image?.url||image
+  const url=typeof value==='string'?safeLink(value):''
+  if(!url||/\/teamlogos?\//i.test(url))continue
+  const subject=/\/headshots\/[^/]+\/players\/(?:full\/)?(\d+)\./i.exec(url)
+  if(!subject||subject[1]===String(key))return url
+ }
+ return ''
+}
 function bio(a, team) {
   const t = a.team || team
   const from = [a.birthPlace?.city, a.birthPlace?.state, a.birthPlace?.country].filter(Boolean).join(', ')
   return {
     id:String(a.id),name:nameOf(a),teamId:String(t?.id||''),team:nameOf(t),position:a.position?.abbreviation||a.position?.displayName||'',
-    photo:safeLink(a.headshot?.href),number:a.jersey||'',age:a.age||null,height:a.displayHeight||'',weight:a.displayWeight||'',
+    photo:athletePhoto(a,a.id),number:a.jersey||'',age:a.age||null,height:a.displayHeight||'',weight:a.displayWeight||'',
     birthplace:a.displayBirthPlace||from,country:a.citizenship || a.birthPlace?.country || a.flag?.alt || '',
     experience:a.displayExperience || (a.experience?.years ? a.experience.years+' yr' : ''),status:a.status?.name || '',
     college:nameOf(a.college),draft:a.displayDraft||'',injuries:injuryInfo(a),link:espnLink(a),stats:[]
@@ -101,7 +114,13 @@ function bio(a, team) {
 }
 function rosterPlayers(roster,team) {
   const rows = list(roster?.athletes).flatMap(entry=>entry.items || [entry])
-  return uniq(rows.filter(a=>validId(a.id) && nameOf(a)).map(a=>bio(a,team)),'id')
+  const people=new Map()
+  for(const a of rows)if(validId(a?.id)&&nameOf(a)){
+    const p=bio(a,team)
+    p.photo ||= people.get(p.id)?.photo||''
+    people.set(p.id,p)
+  }
+  return [...people.values()]
 }
 export async function sportDirectory(config,seed) {
   const path=sportPath(config)
@@ -152,7 +171,7 @@ export async function sportSearch(config,query) {
     const id=/~a:(\d+)$/.exec(item.uid)?.[1]
     if(!id||!item.displayName||item.sport!==config.sport)continue
     if(item.defaultLeagueSlug!==config.league && !['cricket','rugby'].includes(config.kind))continue
-    players.push({id,name:item.displayName,team:item.subtitle||'',teamId:'',photo:safeLink(item.image?.default),position:'',link:safeLink(item.link?.web)})
+    players.push({id,name:item.displayName,team:item.subtitle||'',teamId:'',photo:athletePhoto({...item,id,photo:item.image?.default||item.photo},id),position:'',link:safeLink(item.link?.web)})
   }
   return {players:uniq(players,'id'),checked:stamp()}
 }
@@ -215,8 +234,14 @@ export async function sportTeam(config, publicId, seed) {
   }
   const team=basicTeam({...detail?.team,...raw})
   team.id=String(publicId)
+  team.logo ||= saved?.logo||''
   let players=rosterPlayers(roster,team)
-  if(!players.length)players=list(seed?.players).filter(p=>p.teamId===String(publicId))
+  const previous=list(seed?.players).filter(p=>p.teamId===String(publicId))
+  if(!players.length)players=previous
+  else{
+    const savedById=new Map(previous.map(p=>[p.id,p]))
+    for(const p of players)p.photo ||= athletePhoto(savedById.get(p.id),p.id)
+  }
   let games=teamSchedule(id,calendar)
   let gameSeason=calendar?.season?.displayName
   let num=numbers
@@ -307,7 +332,7 @@ export async function sportPlayer(config,id,teamId,seed) {
     }
     const info=await getData(webRoot+sportPath(config)+'/athletes/'+id)
     const detail=info?.athlete?.id===String(id)?bio(info.athlete):{}
-    return {...detail,...fallback,stats,career:[],seasons:[],checked:seed.checked,stale:true,season:[seed.season,config.label,'recorded games'].join(' · ')}
+    return {...detail,...fallback,photo:detail.photo||athletePhoto(fallback,id),stats,career:[],seasons:[],checked:seed.checked,stale:true,season:[seed.season,config.label,'recorded games'].join(' · ')}
   }
   if(fallback&&/^(school|cfl)-/.test(String(id)))return {...fallback,checked:seed.rosterChecked||seed.checked,stale:true}
   if(!validId(id))throw Error('Unknown player')
@@ -328,6 +353,9 @@ export async function sportPlayer(config,id,teamId,seed) {
     throw Error('Athlete profile unavailable')
   }
   const player=member||bio(raw)
+  for(const row of [overview?.athlete,log?.athlete,stats?.athlete,fallback]){
+    if(String(row?.id)===String(id))player.photo ||= athletePhoto(row,id)
+  }
   const table=overview?.statistics, splits=list(table?.splits)
   const selected=splits.find(s=>s.leagueSlug===config.league) || splits.find(s=>/regular season/i.test(s.displayName)) ||
     splits.find(s=>!/(career|projected|last \d+)/i.test(s.displayName))

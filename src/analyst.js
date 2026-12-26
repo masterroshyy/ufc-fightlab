@@ -122,6 +122,7 @@ const Analyst=(()=>{
   return {intent,...query,div:div||((follow&&prev.div)||''),year:yr||((follow&&prev.year)||''),q,threshold:Number.isFinite(value)?value/100:follow?prev.threshold:undefined}
  }
  function names(s){
+  s=s.replace(/\bgsp\b/gi,'Georges St-Pierre')
   const q=' '+s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,' ')+' '
   const active=roster.filter(z=>z.s.n),found=[]
   for(const z of active){

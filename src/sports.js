@@ -35,7 +35,22 @@ const Sports=(()=>{
  const teamColor=(x,alt)=>/^[0-9a-f]{6}$/i.test(x?.color?.replace('#',''))?'#'+x.color.replace('#',''):alt
  // A quick score update can omit artwork. Only carry a source across
  // ticks for the same league, team ID and name. Never carry scores here.
- const teamArt=new Map(),brokenArt=new Map()
+ const teamArt=new Map(),brokenArt=new Map(),athleteArt=new Map()
+ // Only retain image metadata from this league. Athlete and club IDs can
+ // overlap, and an old box score can refer to a player on a different team.
+ function rememberPhotos(players){
+  for(const x of players||[]){
+   if(!x.id||!x.name||!x.photo)continue
+   const id=getId(x)
+   if(athleteArt.size>=16000&&!athleteArt.has(id))athleteArt.delete(athleteArt.keys().next().value)
+   athleteArt.set(id,{name:x.name,teamId:x.teamId,photo:x.photo})
+  }
+ }
+ function athleteSource(x){
+  const prev=athleteArt.get(getId(x))
+  if(prev&&norm(prev.name)===norm(x.name)&&(!x.teamId||!prev.teamId||String(prev.teamId)===String(x.teamId)))return prev.photo
+  return solo()?x.logo:''
+ }
  function failedLogo(img){
   const url=img.getAttribute('src')
   if(brokenArt.size>=256)brokenArt.delete(brokenArt.keys().next().value)
@@ -43,16 +58,22 @@ const Sports=(()=>{
   if(img.previousElementSibling)img.previousElementSibling.hidden=false
   img.remove()
  }
- const portrait=(x,cl='')=>{
+ const portrait=(x,cl='',athlete=solo())=>{
   const name=x?.name||x?.abbr||'–'
-  const key=!x?.photo&&x?.id&&x?.name&&!solo()?JSON.stringify([c.id,x.id,x.name]):''
+  const initials=e(x?.abbr||name.split(' ').slice(0,2).map(x=>x[0]).join(''))
+  const lazy=cl!=='sp-crest'&&cl!=='sp-big'
+  if(athlete){
+   const image=AthletePortraits.tag(c.id,x,{src:athleteSource(x),alt:'',lazy})
+   return `<span aria-hidden="true" class="sp-avatar ${cl} sp-face" style="--acc:${teamColor(x,'#587aa0')}"><b>${initials}</b>${image}</span>`
+  }
+  const key=x?.id&&x?.name?JSON.stringify([c.id,x.id,x.name]):''
   if(key&&/^https:\/\//.test(x.logo)){
    if(teamArt.size>=512&&!teamArt.has(key))teamArt.delete(teamArt.keys().next().value)
    teamArt.set(key,x.logo)
   }
-  const url=x?.photo||x?.logo||teamArt.get(key)||''
+  const url=x?.logo||teamArt.get(key)||''
   const show=/^https:\/\//.test(url)&&!(brokenArt.get(url)>Date.now())
-  return `<span aria-hidden="true" class="sp-avatar ${cl} ${x?.photo?'sp-face':''}" style="--acc:${teamColor(x,'#587aa0')}"><b>${e(x?.abbr||name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</b>${show?`<img loading="${cl==='sp-crest'||cl==='sp-big'?'eager':'lazy'}" src="${e(url)}" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)" referrerpolicy="no-referrer">`:''}</span>`
+  return `<span aria-hidden="true" class="sp-avatar ${cl}" style="--acc:${teamColor(x,'#587aa0')}"><b>${initials}</b>${show?`<img loading="${lazy?'lazy':'eager'}" src="${e(url)}" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)" referrerpolicy="no-referrer">`:''}</span>`
  }
  const empty=(h,p,cta='')=>`<div class="sp-empty">${icon('info',22)}<h3>${e(h)}</h3>${sub(e(p))}${cta}</div>`
  const loading=(name='games')=>`<div class="loading sp-loading"><span></span>Loading ${e(name)}…</div>`
@@ -114,6 +135,7 @@ const Sports=(()=>{
   if(change){
    if(tab==='bets'||t==='bets'){betsMode=slip.length?'slip':'plays';ledgerFilter=ledgerStatus='all'}
    uid++;selectedByUser=false;c=leagues.get(id);data=state=directory=articles=props=reportData=null;teamData=new Map();extra=new Map()
+   athleteArt.clear();selectedPlayer=null;sideModal++;clearTimeout(searchTimer)
    loadedDir=loadedNews=loadingProps=fetching=firstError=false;day=selected=pickedEvent=matchSearch=articleSearch=boardSearch=focusTeam='';category=standingsGroup='all';detail='overview';marketMode='lines';newsMode='latest';sortBy='rank';oddsQuery=propType=propNeedle='';compare=[];sim={...sim,one:'',two:'',seed:1,adjust:0,neutral:false,window:12}
    if(typeof ProfitDesk!=='undefined')ProfitDesk.mount(false)
    if(typeof DKCards!=='undefined')DKCards.mount(false)
@@ -199,6 +221,7 @@ const Sports=(()=>{
  }
  function setData(d){
   data=d
+  if(solo())rememberPhotos(d.players)
   const games=[...new Map([...(d.games||[])].filter(g=>g.a&&g.b).map(g=>[String(g.id),g])).values()]
   const history=[...(d.history||[]),...games.filter(g=>g.state==='post')]
   const model=M.build(c,history)

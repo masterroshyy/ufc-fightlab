@@ -85,9 +85,19 @@ const MatchFocus=(()=>{
   const meta={title,kind:c?.kind,description:'Waiting for a matched comparison sample.',metric:'Matchup',points:[],sides:[{name:g.a},{name:g.b}]}
   if(g.league==='ufc')return {...meta,...mma(g,data)}
   const r=raw||[...(data?.games||[]),...(data?.events||[])].find(x=>code(x)===String(g.event)&&(x.a?.name||x.name)===g.a&&(x.b?.name||'')===(g.b||''))
-  if(!g.b)return {...meta,...field(g,r)}
+  const withPhoto=x=>{
+   if(x.photo||x.logo||!x.id)return x
+   const p=data?.players?.find(p=>code(p)===code(x)&&norm(p.name)===norm(x.name))
+   return p?.photo?{...x,photo:p.photo}:x
+  }
+  if(!g.b){
+   const event=field(g,r)
+   return {...meta,...event,entries:event.entries.map(withPhoto)}
+  }
   if(!c||!r?.a?.id||!r.b?.id)return meta
-  return {...meta,...form(c,g,r,data)}
+  const comparison=form(c,g,r,data)
+  if(LeagueModel.individual(c.kind))comparison.sides=comparison.sides.map(withPhoto)
+  return {...meta,...comparison}
  }
  function descriptor(g){
   if(g.state==='pre')return 'Upcoming'
@@ -95,11 +105,13 @@ const MatchFocus=(()=>{
   if(g.state==='in')return cold(g)?'Last report':'Live'
   return 'Pending'
  }
- function identity(x,i){
+ function identity(x,i,g,entry=false){
   if(x.person)return photo(x.person,'mf-photo')
-  const url=x.photo||x.logo
-  const img=/^https:\/\/[a-z0-9.-]+\.espncdn\.com\//i.test(url)?'<img referrerpolicy="no-referrer" src="'+esc(url)+'" alt="" onload="this.previousElementSibling.hidden=true" onerror="this.remove()">':''
-  return '<span aria-hidden="true" class="mf-photo mf-logo"><span>'+esc(x.abbr||name(x,i).split(' ').map(s=>s[0]).slice(0,2).join(''))+'</span>'+img+'</span>'
+  const athlete=g&&LeagueModel.individual(league(g.league)?.kind)
+  const img=athlete&&x.id?AthletePortraits.tag(g.league,x,{src:x.logo,alt:'',lazy:entry}):
+   !athlete&&/^https:\/\/[a-z0-9.-]+\.espncdn\.com\//i.test(x.logo)?'<img referrerpolicy="no-referrer" src="'+esc(x.logo)+'" alt="" onload="this.previousElementSibling.hidden=true" onerror="this.remove()">':''
+  const cls=entry?'sp-avatar sp-face':athlete?'mf-photo mf-athlete':'mf-photo mf-logo'
+  return '<span aria-hidden="true" class="'+cls+'"><span>'+esc(x.abbr||name(x,i).split(' ').map(s=>s[0]).slice(0,2).join(''))+'</span>'+img+'</span>'
  }
  function chart(v,idx){
   if(!v.points.length)return '<div class="mf-empty">'+esc(v.description)+'</div>'
@@ -121,10 +133,10 @@ const MatchFocus=(()=>{
   if(v.protected)return '<div class="mf-empty">'+esc(v.description)+'</div>'
   const arena=v.kind?venueArt(v.kind):'<div class="mf-cage"></div>'
   if(v.field)return '<div class="mf-field"><div class="mf-stage">'+arena+'<div><h2>'+esc(v.title)+'</h2><p>'+esc([timed(g),g.status].filter(Boolean).join(' · '))+'</p></div></div>'+
-   '<div class="mf-board"><div class="mf-caption"><b>'+esc(v.metric)+'</b></div>'+v.entries.map(x=>'<div class="mf-entrant"><b>'+esc(v.ranked?x.rank:'–')+'</b><span>'+esc(x.name)+'</span><strong>'+esc(v.ranked?x.score??'':'')+'</strong></div>').join('')+'<p>'+esc(v.description)+'</p></div></div>'
+   '<div class="mf-board"><div class="mf-caption"><b>'+esc(v.metric)+'</b></div>'+v.entries.map((x,i)=>'<div class="mf-entrant"><b>'+esc(v.ranked?x.rank:'–')+'</b>'+identity(x,i,g,true)+'<span>'+esc(x.name)+'</span><strong>'+esc(v.ranked?x.score??'':'')+'</strong></div>').join('')+'<p>'+esc(v.description)+'</p></div></div>'
   const tabs=session?.sim?.outcomes||[]
   return '<div class="mf-stage">'+arena+'<div class="mf-stagehead">'+esc(v.title)+'</div>'+
-   v.sides.map((x,i)=>'<button class="mf-corner" data-side="'+i+'" aria-pressed="'+(active===i)+'" title="Highlight this side" onclick="MatchFocus.highlight('+i+')">'+identity(x,i)+'<div><span>'+esc(name(x,i))+'</span><strong id="mf-p'+i+'">'+(v.points.length?pct(v.points[idx].values[i]):'')+'</strong></div></button>').join('')+
+   v.sides.map((x,i)=>'<button class="mf-corner" data-side="'+i+'" aria-pressed="'+(active===i)+'" title="Highlight this side" onclick="MatchFocus.highlight('+i+')">'+identity(x,i,g)+'<div><span>'+esc(name(x,i))+'</span><strong id="mf-p'+i+'">'+(v.points.length?pct(v.points[idx].values[i]):'')+'</strong></div></button>').join('')+
    '<i class="mf-vs">VS</i></div>'+
    (tabs.length>1?'<div class="mf-formats">'+tabs.map((o,j)=>'<button aria-pressed="'+(format===j)+'" onclick="MatchFocus.switchFormat('+j+')">'+o.len+' rounds</button>').join('')+'</div>':'')+chart(v,idx)+
    (v.points.length?'<p>'+esc(v.description)+'</p>':'')

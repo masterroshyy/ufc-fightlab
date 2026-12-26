@@ -205,12 +205,23 @@ export default {async fetch(req,env,ctx,account,owner){
  try{
  const url=new URL(req.url),path=url.pathname,b=env.BUCKET
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json')))return json({error:'Invalid request'},403)
- if(path==='/')return response(web[path].replace('data-account=""','data-account="'+account+'" data-owner="'+owner+'" data-identity="'+(req.headers.get('oai-authenticated-user-id')?'user':'pin')+'"'),'text/html; charset=utf-8')
+ if(path==='/')return response(web[path].replace('data-account=""',(AthletePhoto.enabled(env)?'data-portrait-art="on" ':'')+'data-account="'+account+'" data-owner="'+owner+'" data-identity="'+(req.headers.get('oai-authenticated-user-id')?'user':'pin')+'"'),'text/html; charset=utf-8')
  if(Object.hasOwn(web,path))return response(web[path],path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css')
+ const portrait=/^\/(athlete-photo|api\/portrait-art)\/([a-z0-9-]{2,20})\/([a-zA-Z0-9_-]{1,60})$/.exec(path)
+ if(portrait&&account){
+  const [,mode,league,id]=portrait
+  if(mode==='athlete-photo'&&req.method==='GET')return await AthletePhoto.image(league,id)
+  if(mode==='api/portrait-art'&&req.method==='POST')return await AthletePhoto.art(req,env,league,id,account,owner)
+  return json({},405)
+ }
  if(Object.hasOwn(files,path))return response(bytes(files[path]),path.endsWith('webp')?'image/webp':path.endsWith('ttf')?'font/ttf':'text/plain',200,'private,max-age=604800')
  if(/^\/portraits\/\d{1,10}\.webp$/.test(path)){
-  let r=await fetch('https://a.espncdn.com/i/headshots/mma/players/full/'+path.split('/')[2].split('.')[0]+'.png')
-  if(r.ok&&r.headers.get('content-type')?.includes('image/'))return response(r.body,'image/png',200,'private,max-age=86400')
+  try{
+   const r=await fetch('https://a.espncdn.com/i/headshots/mma/players/full/'+path.split('/')[2].split('.')[0]+'.png',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)})
+   const mime=r.headers.get('content-type')?.split(';')[0]
+   if(r.ok&&!r.redirected&&['image/png','image/jpeg','image/webp'].includes(mime))return response(r.body,mime,200,'private,max-age=86400')
+  }catch{}
+  return response('','text/plain',404,'private,max-age=300')
  }
  let key=path.split('/').pop()
  if(path.startsWith('/api/arena/'))return await ArenaStore.route(req,url,b,account,owner)

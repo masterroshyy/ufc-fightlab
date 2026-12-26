@@ -508,7 +508,7 @@ const Arena=(()=>{
   if(hidden()){
    queryActions=queryActions.filter(x=>['Home','Multiview','Ringside','Analyst'].includes(x.name))
   }else if(q){
-   for(const z of roster||[])if(queryActions.length<12)add('Fighter',z.name,()=>profile(z.i))
+   for(const z of roster||[])if(queryActions.length<12)add('Fighter',z.name+(z.id==='6506c1d34da9c013'?' · GSP':''),()=>profile(z.i))
    if(!hidden()){
     for(const g of items)if(queryActions.length<20)add(sportTitle(g.league),g.a+' vs '+g.b,()=>jump(items.indexOf(g)))
     for(const t of books())if(queryActions.length<25)add('Ticket',t.legs.map(l=>l.name||l.label).join(' + '),()=>open('risk'))
