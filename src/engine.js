@@ -69,15 +69,15 @@ const Engine=(()=>{
  // Qualifying picks: locked ledger picks whose price still pays
  // better than the model's own chance — expected value per $1 =
  // model chance × decimal odds − 1, above zero. Stakes weight
- // by that value: $5 steps, $5 minimum, $150 maximum per bet,
- // at most 8 bets. Rounding dust goes back in $5 steps, in
- // rank order, never past the cap, so the stakes sum exactly
- // to the amount put in whenever the rules allow; whatever
- // cannot be placed under those rules is reported as left
- // over, never silently dropped. Deterministic: same feed,
- // amount and
- // filters in — the same slip out.
- const GEN={step:5,min:5,cap:150,maxBets:8}
+ // by that value: $5 steps, $5 minimum, at most 8 bets, and
+ // no per-bet maximum — paper slips carry no cap (Sarmad's
+ // decision, 2026-12-26). Rounding dust goes back in $5
+ // steps, in rank order, so the stakes sum exactly to the
+ // amount put in whenever the rules allow; whatever cannot
+ // be placed under those rules is reported as left over,
+ // never silently dropped. Deterministic: same feed, amount
+ // and filters in — the same slip out.
+ const GEN={step:5,min:5,maxBets:8}
  function genSlip(picks,amount){
   const A=Math.max(0,Math.floor(+amount||0))
   const empty={lines:[],placed:0,leftover:A,allBack:0,stakes:new Map()}
@@ -87,33 +87,29 @@ const Engine=(()=>{
    .sort((a,b)=>(b.ev-a.ev)||(b.p.edge-a.p.edge)||(a.p.pick_id-b.p.pick_id))
   if(!qual.length)return empty
   const set=qual.slice(0,Math.min(GEN.maxBets,Math.floor(A/GEN.min)))
-  // Water-fill: split A across the set in proportion to value;
-  // a bet whose share would pass the cap is pinned there and
-  // the rest of its share flows to the bets still under it.
+  // Water-fill: split A across the set in proportion to
+  // value. No per-bet cap, so nothing is pinned: every bet
+  // takes its full value-weighted share and the whole
+  // amount distributes in one pass.
   const raw=new Map(set.map(x=>[x.p.pick_id,0]))
-  let rest=A,active=[...set]
-  while(active.length&&rest>0){
-   const w=active.reduce((a,x)=>a+x.ev,0)
-   const capped=active.filter(x=>rest*(x.ev/w)>GEN.cap)
-   if(!capped.length){for(const x of active)raw.set(x.p.pick_id,raw.get(x.p.pick_id)+rest*(x.ev/w));rest=0;break}
-   for(const x of capped){raw.set(x.p.pick_id,GEN.cap);rest-=GEN.cap}
-   active=active.filter(x=>!capped.includes(x))
-  }
+  let rest=A
+  const w=set.reduce((a,x)=>a+x.ev,0)
+  for(const x of set)raw.set(x.p.pick_id,rest*(x.ev/w))
+  rest=0
   const placeable=rest<=0
   const lines=set.map(x=>({p:x.p,ev:x.ev,stake:Math.floor((raw.get(x.p.pick_id)||0)/GEN.step)*GEN.step}))
    .filter(l=>l.stake>=GEN.min)
   if(!lines.length)return empty
   let placed=lines.reduce((a,l)=>a+l.stake,0)
   if(placeable&&placed<A){
-   // Rounding dust goes back in $5 steps, in rank order, but
-   // the cap is absolute: a line already at the cap takes
-   // nothing, and whatever cannot be placed without breaking
-   // the cap (or the $5 step) stays left over below.
+   // Rounding dust goes back in $5 steps, in rank order.
+   // With no per-bet cap the dust simply fits; only a
+   // remainder smaller than the $5 step stays left over
+   // below.
    let dust=A-placed
    for(const l of lines){
     if(dust<GEN.step)break
-    const room=Math.floor((GEN.cap-l.stake)/GEN.step)*GEN.step
-    const add=Math.min(room,Math.floor(dust/GEN.step)*GEN.step)
+    const add=Math.floor(dust/GEN.step)*GEN.step
     if(add>0){l.stake+=add;placed+=add;dust-=add}
    }
   }

@@ -61,8 +61,9 @@ Read it before changing anything on this branch.
   home-sport boards stay reachable via Home.
 - The hero generates a paper slip from locked engine picks only: a pick
   qualifies only if model probability × decimal odds − 1 > 0. Stakes are
-  value-weighted in **$5 steps, $5 minimum, $150 cap per bet, max 8 bets**,
-  and sum **exactly** to the amount entered; if the caps prevent full
+  value-weighted in **$5 steps, $5 minimum, max 8 bets, no per-bet cap**
+  (paper slips carry no per-bet maximum — Sarmad's decision, 2026-12-26),
+  and sum **exactly** to the amount entered; if the rules prevent full
   placement, a plain leftover line says so. Slip totals are plain
   arithmetic — no Monte Carlo in the hero (the simulator figures live in
   the below-fold Pool predictor, sized independently).
