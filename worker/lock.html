@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#09090c">
-<title>Choose an account · FightLab</title>
+<title>Choose an account · BetLab</title>
 <link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">
 <link rel="preload" href="/access/display.woff" as="font" type="font/woff" crossorigin>
 <style>
@@ -141,7 +141,7 @@ input[aria-invalid=true]{border-color:#ffacac;outline-color:#ffacac}
  <label for="code" id="instruction">Enter your six-digit passcode</label>
  <input id="code" type="password" placeholder="••••••" required inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" aria-labelledby="account-name instruction" aria-describedby="error" enterkeyhint="go">
  <p role="alert" id="error"></p>
- <button type="submit" id="submit">Unlock FightLab</button>
+ <button type="submit" id="submit">Unlock BetLab</button>
  <button type="button" id="change">Change account</button>
 </form>
 <p class="duration"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Access expires after 12 hours</p>
@@ -166,7 +166,7 @@ function choose(profile){
  const name=profile.querySelector('span').textContent
  byId('account-name').textContent=name
  byId('selected-still').src=profile.querySelector('img').src
- document.title='Unlock '+name+' · FightLab'
+ document.title='Unlock '+name+' · BetLab'
  picker.hidden=true
  form.hidden=false
  pin.value=''
@@ -186,7 +186,17 @@ function back(){
 for(const button of picker.querySelectorAll('button'))button.onclick=()=>choose(button)
 change.onclick=back
 document.addEventListener('keydown',e=>{if(e.key==='Escape')back()})
-pin.oninput=()=>{pin.value=pin.value.replace(/\D/g,'');clearError()}
+pin.oninput=()=>{
+ pin.value=pin.value.replace(/\D/g,'')
+ clearError()
+ // Fork change (ours): a complete six-digit code — typed or pasted — submits
+ // itself through the same form path as the Unlock button / Enter. The
+ // submit handler's own disabled guard prevents any double submission.
+ if(pin.value.length===6&&selected&&!submit.disabled){
+  if(form.requestSubmit)form.requestSubmit()
+  else submit.click()
+ }
+}
 form.onsubmit=async e=>{
  e.preventDefault()
  if(submit.disabled||!selected)return
@@ -209,12 +219,12 @@ form.onsubmit=async e=>{
    }
    error.textContent='Allow cookies and open the link in your browser.'
   }else{
-   error.textContent=(await res.json()).error||'Could not unlock FightLab. Try again.'
+   error.textContent=(await res.json()).error||'Could not unlock BetLab. Try again.'
    if(res.status===401)pin.setAttribute('aria-invalid','true')
   }
  }catch{error.textContent='Could not connect. Please try again.'}
  submit.disabled=change.disabled=pin.disabled=false
- submit.textContent='Unlock FightLab'
+ submit.textContent='Unlock BetLab'
  pin.focus()
 }
 </script>

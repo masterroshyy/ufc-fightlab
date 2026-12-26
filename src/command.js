@@ -59,7 +59,9 @@ const Arena=(()=>{
  }
  function more(){if(blind())return Viewing.blocked();popup('Command center','<div class="extraNav">'+Object.entries(pages).map(([k,[s,i]])=>btnA(s,"open('"+k+"')",page===k?'primary':'subtle',i)).join('')+'</div>')}
  function nav(){
-  el('nav').innerHTML=['home','live','ringside','analyst','club'].map(k=>{
+  // Fork (BetLab): the group's Best Bets tab leads this bar too, so the
+  // slip is one tap from anywhere in Command Center.
+  el('nav').innerHTML=`<button onclick="flBestBets()" class="ar-tab-bestbets">${icon('bolt',18)}<span>Best Bets</span></button>`+['home','live','ringside','analyst','club'].map(k=>{
    const [s,i]=pages[k]
    return `<button onclick="Arena.open('${k}')" class="${k===page?'active':''} ar-tab-${k}" ${k===page?'aria-current="page"':''}>${icon(i,18)}<span>${s}</span></button>`
   }).join('')+`<button onclick="Arena.more()" class="${['models','risk','evidence','alerts'].includes(page)?'active':''}">${icon('dots',18)}<span>More</span></button>`
@@ -529,7 +531,10 @@ const Arena=(()=>{
    config={...config,...p};store('prefs',config)
    if(!Array.isArray(config.layout)||config.layout.length===0)config.layout=defaults.layout
    const start=homeSport==='card'?'':'#sport/'+homeSport+'/board'
-   if(!hidden()&&config.start&&before===start&&location.hash===before)open('home')
+   // Fork (BetLab): the "Start on Home when signing in" pref does not
+   // auto-open Command Center on this copy — sign-in lands on Best Bets
+   // (engine.js). Home stays available via its normal entries.
+   if(!hidden()&&config.start&&before===start&&location.hash===before&&typeof Engine==='undefined')open('home')
    else if(isWatching())render()
   }).catch(()=>{})
   document.addEventListener('keydown',e=>{

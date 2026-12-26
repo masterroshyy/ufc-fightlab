@@ -68,7 +68,16 @@ const Access=(()=>{
    const r=locked('Too many attempts. Try again in 10 minutes.',429);r.headers.set('Retry-After','600');return r
   }
   const expected=await mac(env.FIGHTLAB_SESSION,'pin:'+env[pins[account]])
-  if(!await verify(env.FIGHTLAB_SESSION,'pin:'+pin,expected))return locked('Incorrect passcode. Try again.')
+  let ok=await verify(env.FIGHTLAB_SESSION,'pin:'+pin,expected)
+  // Fork change (BetLab): triage also accepts an optional second PIN from
+  // FIGHTLAB_TRIAGE_PIN_2 when bound, so the SysAdmin account has two codes.
+  // Ignored unless it is a valid 6-digit code distinct from every other PIN.
+  if(!ok&&account==='triage'){
+   const alt=env.FIGHTLAB_TRIAGE_PIN_2
+   if(/^\d{6}$/.test(alt||'')&&alt!==env[pins.triage]&&alt!==env[pins.chris]&&alt!==env[pins.zach])
+    ok=await verify(env.FIGHTLAB_SESSION,'pin:'+pin,await mac(env.FIGHTLAB_SESSION,'pin:'+alt))
+  }
+  if(!ok)return locked('Incorrect passcode. Try again.')
   // A failed cleanup counts this attempt until it expires, but needn't block a valid login.
   await release().catch(()=>{})
   const prior=await session(req,env)

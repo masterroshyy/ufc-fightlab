@@ -232,7 +232,10 @@ if(typeof window!=='undefined'&&window.location&&window.addEventListener){
  if(typeof Viewing!=='undefined'&&document.createElement)Viewing.start()
  Feedback.init()
  // Route before loading the UFC data so the selected scoreboard can render immediately.
- if(!window.location.hash&&homeSport!=='card')subLocation('sport/'+homeSport+'/board')
+ // Fork (BetLab): no account lands on its home-sport board on this copy —
+ // a bare login falls through to the Best Bets landing (engine.js). His
+ // boards stay one tap away in the league bar.
+ if(!window.location.hash&&homeSport!=='card'&&typeof Engine==='undefined')subLocation('sport/'+homeSport+'/board')
  if(!Sports.route(window.location.hash?.slice(1)||''))Sports.leagueBar()
  if(typeof Pulse!=='undefined')Pulse.init()
  if(typeof Arena!=='undefined'&&document.createElement)Arena.initProfile()
