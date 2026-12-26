@@ -11,7 +11,14 @@ return (async()=>{
  ;[board,historyDB,matrix,directory,movement,roundDB,newsDB]=payload;sdIndex=extras.sdIndex;mapData()
  const rush=resolve('GSP')
  assert.equal(rush?.id,'6506c1d34da9c013')
- assert.equal(String(rush.espn),'2335659')
+ assert.equal(String(extras.archivePhotos[rush.id][0]),'2335659')
+ assert.equal(rush.espn,undefined)
+ rosterCfg.search='GSP'
+ drawRoster()
+ assert.match(el('roster').innerHTML,/From the archive/)
+ assert.match(el('roster').innerHTML,/2335659.webp/)
+ assert.match(el('roster').innerHTML,/Georges St-Pierre/)
+ rosterCfg.search=''
  assert.ok(filterRoster('gsp').includes(rush))
  assert.ok(photo(rush).includes('/portraits/2335659.webp'))
  assert.ok(photo(rush).includes('/illustrations/ufc-6506c1d34da9c013.webp'))

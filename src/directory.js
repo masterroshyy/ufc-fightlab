@@ -195,14 +195,28 @@ function drawRoster(){
   let m=movement.filter(t=>norm(t.name).includes(norm(c.search))&&(!c.scope||c.scope===t.kind||c.scope==='Reported departures'&&t.kind==='Removed'&&t.reason)&&(!c.div||t.date.startsWith(c.div)))
   el('roster').innerHTML=note(num(m.length)+' changes · Observed removals are not proof of releases. See report links for the underlying reason.')+RosterDisplay.results(m,['Observed','Fighter','Listing','Reported reason','Report date','Source'],t=>[when(t.date),resolve(t.name)?person(resolve(t.name)):esc(t.name),`<span class="${t.kind==='Added'?'green':'red'}">${esc(t.kind)}</span>`,t.ambiguous?'Same-day reversal':link(t.report, t.reason||'Unconfirmed'),when(t.reportDate),link(t.url,t.source)]);return
  }
- const list=filterRoster(c.search).filter(z=>({['Current roster']:isListed(z),Suspended:z.current?.status==='Suspended',['Check status']:z.current?.conflict,Archive:true}[currentTab])&&(!c.div||divname(z)===c.div||z.current?.ranks?.some(r=>r.div===c.div))&&(!c.style||z.style===c.style)&&(!c.scope||({up:!!z.upcoming,champ:z.current?.rank===0,rank:z.current?.rank!=null,signed:z.current?.status==='Signed',debut:!z.bouts.length,thin:z.s.n<3,sample:z.s.n>=5}[c.scope])))
+ const matches=filterRoster(c.search)
+ const list=matches.filter(z=>({['Current roster']:isListed(z),Suspended:z.current?.status==='Suspended',['Check status']:z.current?.conflict,Archive:true}[currentTab])&&(!c.div||divname(z)===c.div||z.current?.ranks?.some(r=>r.div===c.div))&&(!c.style||z.style===c.style)&&(!c.scope||({up:!!z.upcoming,champ:z.current?.rank===0,rank:z.current?.rank!=null,signed:z.current?.status==='Signed',debut:!z.bouts.length,thin:z.s.n<3,sample:z.s.n>=5}[c.scope])))
  const value=z=>({champion:ufcRank(z,c.div)?.rank??100,booking:z.upcoming?events.indexOf(z.upcoming)-events.length-1:(z.fm?.rank||1000),elo:z.s.n?-z.elo:0,rank:z.fm?.rank||9999,count:-z.bouts.length,sl:-(z.s.sl||0),td:-(z.s.td||0)})[c.sort]
  list.sort((a,b)=>c.sort==='az'?a.name.localeCompare(b.name):value(a)-value(b)||b.bouts.length-a.bouts.length)
- ViewPosition.paint(el('roster'),RosterDisplay.view(list,['Fighter','Matchup','Status','Division','UFC','FM','Pro record','UFC record','Style','Elo','Last 5'],z=>[person(z,c.div),pinControl(z),esc(z.current?.status||'Archive'),esc(divname(z)),rankName(z,c.div),z.fm?.rank?'#'+z.fm.rank:'—',esc(recordOf(z)),z.bouts.length?rec(z.s):'—',z.style,z.bouts.length?Math.round(z.elo):'—',`<div class="form">${form(z.bouts)}</div>`])+
+ // A former athlete can be found from the default roster without appearing
+ // in the active count, current filters or a live booking.
+ const archived=currentTab==='Current roster'&&norm(c.search).length>=3&&!c.scope&&!c.style&&!c.div
+   ?matches.filter(z=>!isListed(z)&&z.bouts.length).sort((a,b)=>b.bouts.length-a.bouts.length):[]
+ const suggested=archived.length?'<section class="rf-related" aria-label="Matching archive entries"><h3>From the archive</h3><div>'+
+   archived.slice(0,5).map(z=>person(z)).join('')+'</div>'+
+   (archived.length>5?btn('Search all archive entries','searchArchive()','text'):'')+'</section>':''
+ ViewPosition.paint(el('roster'),suggested+(!list.length&&suggested?'':RosterDisplay.view(list,['Fighter','Matchup','Status','Division','UFC','FM','Pro record','UFC record','Style','Elo','Last 5'],z=>[person(z,c.div),pinControl(z),esc(z.current?.status||'Archive'),esc(divname(z)),rankName(z,c.div),z.fm?.rank?'#'+z.fm.rank:'—',esc(recordOf(z)),z.bouts.length?rec(z.s):'—',z.style,z.bouts.length?Math.round(z.elo):'—',`<div class="form">${form(z.bouts)}</div>`]))+
  `<div id="rfPins" class="pinbar rf-pinbar" role="group" aria-label="Pinned fighters" hidden>
   <b role="status"></b><button class="btn primary" type="button" onclick="pinnedMatch()">${icon('sim')}<span></span></button>${btn('Clear','updatePins([])','text')}
  </div>`)
  if(pinned.length)syncPinBar()
+}
+function searchArchive(){
+ const query=rosterCfg.search
+ currentTab='Archive';shown=rosterPageSize
+ rosterCfg={search:query,div:'',style:'',scope:'',sort:'count'}
+ render()
 }
 let pinned=[]
 function pinContents(selected,card){

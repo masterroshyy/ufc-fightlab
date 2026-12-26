@@ -61,7 +61,7 @@ const FightNews=(()=>{
   return athletes.map(z=>btn(z.name,'profile('+z.i+')','nwAthlete tiny','users')).join('')
  }
  function art(athletes,a,small=false){
-  const subject=athletes.find(z=>z.espn)
+  const subject=athletes.find(z=>z.espn||z.current?.image||extras.archivePhotos?.[z.id])
   if(!subject){
    const org=codes(a).find(c=>c!=='Other')
    return `<span class="nw-type" aria-hidden="true">${field(org&&org.length<=7?org:a.sport==='Boxing'?'BOX':'MMA')}</span>`

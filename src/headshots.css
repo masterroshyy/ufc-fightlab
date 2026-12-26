@@ -2,4 +2,9 @@
 .fl-illustration{isolation:isolate}
 .fl-illustration::after{content:"AI";position:absolute;bottom:5%;left:50%;transform:translateX(-50%);z-index:3;padding:2px 4px;border-radius:5px;background:#07131ee6;color:#f3f7fa;font:650 10px/1.05 system-ui;letter-spacing:.025em;pointer-events:none}
 .avatar.fl-illustration::after,.sp-avatar.fl-illustration:not(.sp-big)::after{font-size:8px;padding:1px 2px;bottom:1px}
+.rf-photo.fl-illustration::after,.portrait.fl-illustration::after,.mf-photo.fl-illustration::after{top:7%;bottom:auto;left:auto;right:7%;transform:none}
+.rf-related{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:14px}
+.rf-related h3{margin:0 0 .75rem}
+.rf-related>div{display:flex;align-items:center;flex-wrap:wrap;gap:1rem 1.5rem}
+.rf-related>.btn{margin-top:.65rem}
 .fl-illustration img{object-position:50% 16%}

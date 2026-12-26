@@ -66,12 +66,13 @@ const AthletePhoto=(()=>{
     const link=await SchoolPortraits.find(league,id)
     if(link||id.startsWith('school-'))return link
    }
-   if(league==='ufc'){
-    const espn=await ArchivePortrait.find(id)
-    if(espn)return 'https://a.espncdn.com/i/headshots/mma/players/full/'+espn+'.png'
-   }
    const player=await source(league,id)
-   return player?directory(league,player):null
+   if(!player)return null
+   if(league==='ufc'){
+    const matched=await ArchivePortrait.find(id)
+    if(matched)return 'https://a.espncdn.com/i/headshots/mma/players/full/'+matched+'.png'
+   }
+   return directory(league,player)
   }
   if(cache.size>256)cache.delete(cache.keys().next().value)
   const value=lookup().catch(()=>null)

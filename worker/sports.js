@@ -114,6 +114,7 @@ const LeagueService=(()=>{
       if(name==='events'&&(cancelled.has(String(row.id))||b!==source&&row.state!=='post'))continue
       const id=String(row.id),old=items.get(id)
       const merged={...old,...row}
+      if(name==='players'&&old?.name===row.name&&!row.photo&&old.photo)merged.photo=old.photo
       if(name==='players')for(const k of ['stats','logs'])if(old?.[k]?.length&&!row[k]?.length)merged[k]=old[k]
       items.set(id,merged)
      }
@@ -200,7 +201,7 @@ const LeagueService=(()=>{
    if(!game)return json({error:'Unknown event'},404)
    return json(await VenueForecast.load(b,c,game,param.get('sync')==='1'))
   }
-  if(part==='search')return json(query.length>=3&&!solo?await sportSearch(c,query):{players:[]})
+  if(part==='search')return json(query.length>=3&&c.kind!=='boxing'?await sportSearch(c,query):{players:[]})
   const key=['sport-v1',sport,part,part==='board'?day||'latest':code||'latest',team].filter(Boolean).join('/')
   const cached=await read(b,key).catch(()=>null)
   const seedRequest=param.get('cached')==='1'

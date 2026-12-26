@@ -42,7 +42,7 @@ const ViewPosition=(()=>{
     else fallback.style.visibility='hidden'
    }
    marker.replaceWith(img)
-   if(img.dataset.athlete&&img.classList.contains('ds-ready'))AthletePortraits.decorate(img)
+   if(img.dataset.athlete&&img.classList.contains('ds-ready'))Headshots.decorate(img)
   }
   root.replaceChildren(next)
  }

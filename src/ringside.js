@@ -381,7 +381,7 @@ const Ringside=(()=>{
   const descriptor=[status,f.r?'R'+f.r:'',f.clock,f.division,f.n?f.n+' rounds':'',c.archive?'UFCStats archive':'ESPN'].filter(Boolean).join(' · ')
   const face=j=>{
    const z=resolve(f.names[j])
-   return '<div>'+(z?.espn&&String(z.espn)===String(f.ids[j])?photo(z):'')+'<strong>'+esc(f.names[j])+'</strong></div>'
+   return '<div>'+(z&&f.ids[j]&&String(z.espn||extras.archivePhotos?.[z.id]?.[0])===String(f.ids[j])?photo(z):'')+'<strong>'+esc(f.names[j])+'</strong></div>'
   }
   const title='<section class="rs-stage"><div class="rs-bout">'+face(0)+'<span>VS</span>'+face(1)+'</div><small>'+esc(descriptor)+'</small></section>'
   const state=live&&f.r?'Current R'+f.r:'Final'

@@ -14,7 +14,7 @@ const MatchFocus=(()=>{
  const hidden=()=>({title:'Protected viewing',description:'Scores and comparisons stay hidden while viewing protection is on.',points:[],sides:[],protected:true})
  function fighter(x,id){
   const z=typeof x==='string'?resolve(x):x
-  return {name:typeof x==='string'?x:x.name,person:z&&(!id||String(z.espn)===String(id))?z:null}
+  return {name:typeof x==='string'?x:x.name,person:z&&(!id||String(z.espn||extras.archivePhotos?.[z.id]?.[0])===String(id))?z:null}
  }
  function roundsView(m){
   return m.hazards.map((row,j)=>prob(j?'R'+(j+1):'Start',OctagonMath.conditional(m,j),
@@ -108,7 +108,7 @@ const MatchFocus=(()=>{
  function identity(x,i,g,entry=false){
   if(x.person)return photo(x.person,'mf-photo')
   const athlete=g&&LeagueModel.individual(league(g.league)?.kind)
-  const img=athlete&&x.id?AthletePortraits.tag(g.league,x,{src:x.logo,alt:'',lazy:entry}):
+  const img=athlete&&x.id?Headshots.tag(g.league,x,{src:x.logo,alt:'',lazy:entry}):
    !athlete&&/^https:\/\/[a-z0-9.-]+\.espncdn\.com\//i.test(x.logo)?'<img referrerpolicy="no-referrer" src="'+esc(x.logo)+'" alt="" onload="this.previousElementSibling.hidden=true" onerror="this.remove()">':''
   const cls=entry?'sp-avatar sp-face':athlete?'mf-photo mf-athlete':'mf-photo mf-logo'
   return '<span aria-hidden="true" class="'+cls+'"><span>'+esc(x.abbr||name(x,i).split(' ').map(s=>s[0]).slice(0,2).join(''))+'</span>'+img+'</span>'

@@ -27,7 +27,7 @@ function profileIntro(z,tab){
  <div id="fighterTabs" class="tabs" role="group" aria-label="Fighter profile sections">${['Summary',...(typeof Intelligence!=='undefined'?['Fighter DNA']:[]),'UFC stats','Trends','UFC history','Pro history','Style splits'].map(t=>`<button type="button" class="${tab===t?'active':''}" aria-pressed="${tab===t}" aria-controls="fighterPanel" data-profile-tab="${t}" onclick="profile(${i},'${t}')">${t}</button>`).join('')}</div>`
 }
 function profile(i,tab='Summary'){
- const z=roster[i],s=z.s,m=z.fm,panel=modal.open&&el('fighterPanel')
+ const z=roster[i],s=z.s,m=z.fm,mediaId=z.espn||extras.archivePhotos?.[z.id]?.[0],panel=modal.open&&el('fighterPanel')
  const same=panel&&panel.dataset.fighter===String(i)
  if(same&&panel.dataset.tab===tab)return el('fighterTabs').querySelector('.active').focus({preventScroll:true})
  let body=''
@@ -36,7 +36,7 @@ function profile(i,tab='Summary'){
  body=`${membership(z)}<div class="cols"><div>${typeof Arena!=='undefined'?Arena.followControl(z):''}<h4>Fighter details</h4>${[['Age',age?Math.floor(age):m?.age||z.current?.age||z.stats?.age||sdIndex[z.id]?.age],['Height',z.ht?Math.floor(z.ht/12)+'′ '+z.ht%12+'″':z.current?.ht?z.current.ht+'″':z.stats?.ht||(sdIndex[z.id]?.height?sdIndex[z.id].height+'″':null)],['Reach',z.reach?z.reach+'″':z.stats?.rch],['Stance',z.stance||z.stats?.stnce],['Listed weight',z.wt?z.wt+' lb':z.stats?.wt||(sdIndex[z.id]?.wt?sdIndex[z.id].wt+' lb':null)],['Team',m?.team||sdIndex[z.id]?.team],['Pro debut',m?.debut],['Last UFC fight',z.last]].map(([k,v])=>kv(k,esc(v||'—'))).join('')}</div>
  <div><h4>FightMatrix</h4>${m?[['Ranking date',m.date],['Points',m.points],['Last 3 years',m.last3],['Major league record',m.big],['Finish rate',m.finish],['Quality performance',m.quality],['Opponent strength (540)',m.sos],['Combat age',m.combatAge]].map(([k,v])=>kv(k,esc(v??'—'))).join(''):sub('No linked FightMatrix record in the current snapshot.')}</div></div>
  ${note(`Pro record from ${m?'FightMatrix':sdIndex[z.id]?'Sherdog':'roster or ESPN where available'}. Sources can count exhibitions and overturned results differently. UFC form runs oldest to newest. FightMatrix records inform thin-sample scenarios. They are excluded from the UFC backtest.`)}
- <div class="row">${z.id?link('https://ufcstats.com/fighter-details/'+z.id,'UFCStats'):''}${m?link(m.url,'FightMatrix'):''}${z.espn?link('https://www.espn.com/mma/fighter/_/id/'+z.espn,'ESPN'):''}</div>
+ <div class="row">${z.id?link('https://ufcstats.com/fighter-details/'+z.id,'UFCStats'):''}${m?link(m.url,'FightMatrix'):''}${mediaId?link('https://www.espn.com/mma/fighter/_/id/'+mediaId,'ESPN'):''}</div>
  <h4>Recent UFC results</h4>${fightLog(z,5)}`
  }else if(tab==='Fighter DNA'&&typeof Intelligence!=='undefined')body=Intelligence.fighter(z)
  else if(tab==='UFC stats')body=s.n?summaryStats(z):sub('No measured rounds available.')

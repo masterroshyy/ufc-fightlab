@@ -63,7 +63,7 @@ const Sports=(()=>{
   const initials=e(x?.abbr||name.split(' ').slice(0,2).map(x=>x[0]).join(''))
   const lazy=cl!=='sp-crest'&&cl!=='sp-big'
   if(athlete){
-   const image=AthletePortraits.tag(c.id,x,{src:athleteSource(x),alt:'',lazy})
+   const image=Headshots.tag(c.id,x,{src:athleteSource(x),alt:'',lazy})
    return `<span aria-hidden="true" class="sp-avatar ${cl} sp-face" style="--acc:${teamColor(x,'#587aa0')}"><b>${initials}</b>${image}</span>`
   }
   const key=x?.id&&x?.name?JSON.stringify([c.id,x.id,x.name]):''

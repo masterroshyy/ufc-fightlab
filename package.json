@@ -1,6 +1,6 @@
 {
   "name": "ufc-fightlab",
-  "version": "40.0.1",
+  "version": "41.0.0",
   "private": true,
   "type": "module",
   "scripts": {

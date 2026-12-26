@@ -8,50 +8,84 @@ const Headshots=(()=>{
  const keyOk=id=>/^[-\w]{1,60}$/.test(id)
  const generated=path=>path.startsWith('/illustrations/')||path.startsWith('blob:')
  const recent=new Map(),pending=new Map()
- function candidates(league,x){
-  const paths=[],id=String(x.id??''),provider=league==='ufc'?String(x.espn||''):id
-  const push=url=>{if(url&&!paths.includes(url))paths.push(url)}
-  const numeric=/^\d{1,10}$/.test(provider)
-  if(league==='ufc'&&numeric)push('/portraits/'+provider+'.webp')
-  for(const src of [x.photo,x.current?.image,x.alternatePhoto]){
-   if(typeof src!=='string'||!/^https:\/\/[^/]+\//i.test(src)||/\/teamlogos?\//i.test(src))continue
-   const subject=/\/headshots\/([^/]+)\/players\/(?:full\/)?(\d+)\./i.exec(src)
-   if(/\/(?:default-player|placeholder|silhouette|no[-_]?image)[^/]*$/i.test(src))continue
-   if(subject){
-    if(numeric&&subject[2]!==provider&&league!=='boxing')continue
-    const kind=subject[1].toLowerCase()
-    if(routes[league]&&kind!==routes[league]&&!(league==='nfl'&&kind==='college-football'))continue
+ // Only memoize a decoded photo for one identity in this tab. Failed
+ // probes cool down briefly to prevent a redraw from restarting a full search.
+ const successes=new Map(),misses=new Map()
+ function remember(map,key,value){
+  if(map.size>=1200)map.delete(map.keys().next().value)
+  map.set(key,value)
+ }
+ const keyOf=(path,name)=>JSON.stringify([path,norm(name)])
+ function supplied(src,league,provider){
+  if(typeof src!=='string'||src.length>1800||!src.startsWith('https://'))return ''
+  try{
+   const u=new URL(src)
+   if(u.username||u.password||u.port||u.hash)return ''
+   const path=u.pathname
+   if(/default[-_]?player|logo|placeholder|no[-_]?photo|silhouette|[{}]/i.test(decodeURIComponent(path)))return ''
+   if(league==='cfl'&&u.hostname==='content.cfl.ca'){
+    const match=/^\/headshots\/(\d+)-headshot-\d+\.webp$/.exec(path)
+    return match&&'cfl-'+match[1]===provider?u.href:''
    }
-   push(src)
-  }
+   if(league==='ufc'&&u.hostname==='d33t2v9cbr12gb.cloudfront.net'&&/^\/fighters\/[\w.-]+$/.test(path))return u.href
+   if(!/(^|\.)(espncdn\.com|espn\.com|espncricinfo\.com|cricinfo\.com)$/i.test(u.hostname))return ''
+   if(!/\.(?:png|webp|jpe?g|avif)$/i.test(path))return ''
+   if(/\/headshots\//i.test(path)){
+    const match=/\/headshots\/([^/]+)\/players\/(?:full\/)?(\d+)\./i.exec(path)
+    if(!match||match[2]!==provider)return ''
+    const allowed=routes[league]===match[1]||league==='nfl'&&match[1]==='college-football'
+      ||league==='nba'&&match[1]==='mens-college-basketball'||league==='wnba'&&match[1]==='womens-college-basketball'
+      ||league==='rugby'&&match[1]==='rugby'||league==='collegebase'&&match[1]==='college-baseball'
+      ||league==='lacrosse'&&match[1]==='lacrosse'
+    if(!allowed)return ''
+   }else if(!/^\/(?:photo|i\/athletes)\//.test(path))return ''
+   return u.href
+  }catch{return ''}
+ }
+ function candidates(league,x,alternate){
+  if(!x||league!=='ufc'&&!sportLeagues.some(c=>c.id===league))return []
+  const paths=[],id=String(x.id??''),identity=keyOf(league+'/'+id,x.name)
+  // The archive ID is for artwork only. Do not add it to market or model identities.
+  const provider=league==='ufc'?String(x.espn||extras.archivePhotos?.[id]?.[0]||''):id
+  const push=url=>{if(url&&!paths.includes(url)&&!(misses.get(url)>Date.now()))paths.push(url)}
+  const numeric=/^[1-9]\d{0,9}$/.test(provider)
+  if(league==='ufc'&&numeric)push('/portraits/'+provider+'.webp')
+  if(id&&x.name)push(successes.get(identity))
+  for(const src of [x.photo,x.current?.image,alternate])push(supplied(src,league,provider))
   if(routes[league]&&numeric&&league!=='ufc')push('https://a.espncdn.com/i/headshots/'+routes[league]+'/players/full/'+provider+'.png')
-  if(keyOk(id)&&!['cfl'].includes(league)&&!(league==='ufc'&&numeric))push('/athlete-photo/'+league+'/'+id)
+  // Only use the provider resolver after an actual source or ID match was unavailable.
+  if(keyOk(id)&&league!=='cfl'&&!(league==='ufc'&&numeric))push('/athlete-photo/'+league+'/'+id)
   const key=league+'-'+id
   if(Object.hasOwn(illustrations,key)&&norm(illustrations[key])===norm(x.name))push('/illustrations/'+key+'.webp')
   return paths
  }
- function img(league,x,eager=false){
-  const key=String(x.id??''),q=candidates(league,x)
+ function tag(league,x,opts={}){
+  if(!x)return ''
+  const key=String(x.id??''),q=candidates(league,x,opts.src)
   const art=aiReady()&&keyOk(key)&&x.name?league+'/'+key:''
   if(!q.length&&!art)return ''
-  // A transparent pixel lets lazy loading defer uncached requests until the row scrolls into view.
   const first=q.shift()||'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
-  return '<img class="fl-athlete" loading="'+(eager?'eager':'lazy')+'" decoding="async" referrerpolicy="no-referrer" alt="" data-athlete="'+esc(league+'/'+key)+'" data-person="'+esc(x.name||'Athlete')+
+  return '<img class="fl-athlete'+(opts.className?' '+esc(opts.className):'')+'" loading="'+(opts.lazy?'lazy':'eager')+'" decoding="async" referrerpolicy="no-referrer" alt="'+esc(opts.alt||'')+'" data-athlete="'+esc(league+'/'+key)+'" data-person="'+esc(x.name||'Athlete')+
    '" data-art="'+esc(art)+'" data-rest="'+esc(JSON.stringify(q))+'" onload="Headshots.ready(this)" onerror="Headshots.fail(this)" src="'+esc(first)+'">'
  }
- function ready(el){
-  if(el.naturalWidth<24||el.naturalHeight<24||el.naturalWidth>el.naturalHeight*3)return fail(el)
-  const url=el.getAttribute('src'),ai=generated(url),holder=el.parentElement
+ function decorate(el){
+  const holder=el.parentElement
   if(!holder)return
-  el.classList.add('ds-ready')
   const prev=el.previousElementSibling
   if(prev){prev.hidden=true;prev.style.visibility='hidden'}
-  if(ai){
+  if(generated(el.getAttribute('src'))){
    holder.classList.add('fl-illustration')
    holder.title=el.dataset.person+' · AI-generated likeness'
    holder.removeAttribute('aria-hidden')
    el.alt=holder.title
   }
+ }
+ function ready(el){
+  if(el.naturalWidth<24||el.naturalHeight<24||el.naturalWidth>el.naturalHeight*3)return fail(el)
+  const url=el.getAttribute('src')
+  if(!generated(url)&&!el.dataset.athlete.endsWith('/'))remember(successes,keyOf(el.dataset.athlete,el.dataset.person),url)
+  el.classList.add('ds-ready')
+  decorate(el)
   if(url.startsWith('blob:'))URL.revokeObjectURL(url)
  }
  async function artwork(path,name){
@@ -64,6 +98,7 @@ const Headshots=(()=>{
  async function fail(el){
   const src=el.getAttribute('src')||''
   if(src.startsWith('blob:'))URL.revokeObjectURL(src)
+  if(src&&!/^(?:blob:|data:)/.test(src))remember(misses,src,Date.now()+120000)
   const q=JSON.parse(el.dataset.rest||'[]')
   if(q.length){
    const next=q.shift()
@@ -85,11 +120,9 @@ const Headshots=(()=>{
     }
    }
   }
+  const prev=el.previousElementSibling
+  if(prev){prev.hidden=false;prev.style.visibility=''}
   el.remove()
  }
- function tag(league,x,opts={}){
-  return x?img(league,{...x,alternatePhoto:opts.src},!opts.lazy):''
- }
- return {img,ready,fail,candidates,tag,decorate:ready}
+ return {tag,ready,fail,candidates,decorate}
 })()
-const AthletePortraits=Headshots
