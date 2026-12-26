@@ -38,9 +38,9 @@ function profitReplay(){
  sub('This historical illustration uses matched moneyline openers through '+when(replayData.through)+'. It cannot verify actual execution or returns on props and parlays. The original model and source notes are in the model report.')+
  btn('View model report',"go('audit')",'text')+'</details>','<span class="mini">2024–26</span>')
 }
-function switchBets(k){betPage=k;subLocation(k==='Card picks'?'picks':k==='Profit Optimizer'?'optimizer':k==='Ideas'?'ideas':k==='Hedge saver'?'hedge':k==='Slip'?'calculator':'journal');render()}
+function switchBets(k){betPage=k;subLocation(k==='Top plays'?'plays':k==='Card picks'?'picks':k==='Profit Optimizer'?'optimizer':k==='Ideas'?'ideas':k==='Hedge saver'?'hedge':k==='Slip'?'calculator':'journal');render()}
 function journalNav(){
- return '<div class="tabs betNav">'+['Card picks','Profit Optimizer','Ideas','Slip','Hedge saver','Journal'].map(k=>'<button class="'+(betPage===k?'active':'')+'" onclick="switchBets(\''+k+'\')">'+(k==='Profit Optimizer'?'<span class="trade-full">Profit Optimizer</span><span class="trade-short">Optimizer</span>':k==='Slip'?'<span class="trade-full">Payout calculator</span><span class="trade-short">Payout</span>'+(slip.length?' · '+slip.length:''):k==='Hedge saver'?'<span class="trade-full">Hedge saver</span><span class="trade-short">Hedge</span>':k)+'</button>').join('')+'</div>'
+ return '<div class="tabs betNav">'+['Top plays','Slip','Journal','Card picks','Profit Optimizer','Ideas','Hedge saver'].map(k=>'<button class="'+(betPage===k?'active':'')+'" onclick="switchBets(\''+k+'\')">'+(k==='Profit Optimizer'?'<span class="trade-full">Profit Optimizer</span><span class="trade-short">Optimizer</span>':k==='Slip'?'<span class="trade-full">Payout calculator</span><span class="trade-short">Payout</span>'+(slip.length?' · '+slip.length:''):k==='Hedge saver'?'<span class="trade-full">Hedge saver</span><span class="trade-short">Hedge</span>':k)+'</button>').join('')+'</div>'
 }
 function hedgeMath(stake,gross,price,custom,target=0){
  // Cent arithmetic. Round payouts down to avoid promising the last fractional cent.

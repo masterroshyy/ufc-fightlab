@@ -61,14 +61,17 @@ const DKModel=(()=>{
    const d=confirmed?dec(manual.odds):legs.every(l=>l.odds!=null)?product(legs,'d'):null
    const odds=confirmed?manual.odds:parlay?american(d):legs[0].odds
    const roi=d==null?null:d*p-1,stress=d==null?null:d*low-1
-   const calibrated=legs.every(l=>l.calibrated)
+   // A confirmed quote is not evidence of model accuracy. Winner calibration
+   // cannot qualify conditional method estimates or a product of probabilities.
+   const paperOnly=parlay||prop
+   const calibrated=!paperOnly&&legs.every(l=>l.calibrated)
    const minOdds=target(low)
    const fraction=parlay?1/16:prop?1/8:1/4
    // For small banks a $1 minimum may fit a full risk-adjusted stake.
    // Lift only the cap, never round a lower Kelly stake up to $1.
    const base=parlay?.0025:prop?.005:.01
    const limit=available?Math.min(.01,Math.max(base,100/available)):0
-   let reason=!d?'Watch for a price':!calibrated?'Needs both moneylines and calibration':estimated?'Check the combined DraftKings price':stress<=1e-12?'No edge after stress':!available?'Enter a bankroll':''
+   let reason=paperOnly?'Paper only · experimental':!d?'Watch for a price':!calibrated?'Needs both moneylines and calibration':estimated?'Check the combined DraftKings price':stress<=1e-12?'No edge after stress':!available?'Enter a bankroll':''
    const amount=reason?0:Math.floor(available*Math.min(limit,fraction*stress/(d-1))+1e-9)
    const win=amount>0?MoneyMath.gain(amount,odds):0
    if(!reason&&amount<100)reason='Below the $1 minimum'
@@ -76,7 +79,7 @@ const DKModel=(()=>{
    const standalone=reason?0:amount/100
    const growth=standalone?low*Math.log1p(win/available)+(1-low)*Math.log1p(-amount/available):0
    const asof=legs.map(l=>l.asof).concat(confirmed?[manual.asof]:[]).filter(Boolean).sort((x,y)=>Date.parse(x)-Date.parse(y))[0]||null
-   return {key,legs,p,raw,low,d,odds,roi,stress,estimated,confirmed,calibrated,minOdds,reason,standalone,growth,win,stake:0,ev:0,asof,book:'DraftKings'}
+   return {key,legs,p,raw,low,d,odds,roi,stress,estimated,confirmed,paperOnly,calibrated,minOdds,reason,standalone,growth,win,stake:0,ev:0,asof,book:'DraftKings'}
   }
   const byKey=new Map(),pool=[]
   for(const f of eligibles.values()){

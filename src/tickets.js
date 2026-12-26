@@ -1,7 +1,7 @@
 // Read-only projections of tickets. A feed result never settles a journal entry.
 const TicketDesk=(()=>{
  let includeHedge=true,use=null,custom={},manual={},scores={rows:[]},overrides={},lastChoices=[],lastLegs=[],counter=0
- try{overrides=JSON.parse(localStorage.getItem('fl-leg-review-v1')||'{}')||{}}catch{}
+ try{overrides=JSON.parse(accountStorage.getItem('fl-leg-review-v1')||'{}')||{}}catch{}
  const key=(id,l)=>[id,l.id,l.j,l.method,l.name,l.odds].join('|')
  const played=t=>['Open','Draft'].includes(t.status)
  function tickets(){
@@ -121,7 +121,7 @@ const TicketDesk=(()=>{
  function mark(i,v){
   const {t,l}=lastLegs[i],k=key(t.key,l)
   if(v)overrides[k]=v;else delete overrides[k]
-  if(t.status!=='Test'&&t.status!=='Slip')try{localStorage.setItem('fl-leg-review-v1',JSON.stringify(Object.fromEntries(Object.entries(overrides).filter(([k])=>/^\d+\|/.test(k)))))}catch{}
+  if(t.status!=='Test'&&t.status!=='Slip')try{accountStorage.setItem('fl-leg-review-v1',JSON.stringify(Object.fromEntries(Object.entries(overrides).filter(([k])=>/^\d+\|/.test(k)))))}catch{}
   ProfitDesk.updated(true)
  }
  function toggle(i,on){const k=lastChoices[i].key;if(on)use.add(k);else use.delete(k);ProfitDesk.updated(true)}

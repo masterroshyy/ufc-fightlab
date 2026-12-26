@@ -29,7 +29,7 @@
   const showExtra=Number.isFinite(q.spread)||Number.isFinite(q.total)
   const rows=sides(g).map((x,i)=>[`<div class="sp-mini-title">${portrait(x)}${e(x.name)}</div>`,quote(g,i?'b':'a'),...(showExtra?[quote(g,i?'spreadB':'spreadA'),quote(g,i?'under':'over')]:[])])
   if(q.draw)rows.push(['Draw',quote(g,'draw'),...(showExtra?['','']:[])])
-  return `<section class="sp-box sp-markets"><div class="sp-info"><h3>DraftKings</h3>${badge(currentQuote(g)?'Checked · '+when(q.asof,'time')+' ET':'Saved · '+textDate(q.asof),currentQuote(g)?'sp-lime':'')}</div>${table(['Selection','Moneyline',...showExtra?['Spread','Total']:[]],rows)}<div class="sp-info"><small>Tap a price to build a slip.</small>${action('View slip · '+slip.length,`open('${c.id}','bets')`,'text','bets')}</div></section>`
+  return `<section class="sp-box sp-markets"><div class="sp-info"><h3>DraftKings</h3>${badge(currentQuote(g)?'Checked · '+when(q.asof,'time')+' ET':'Saved · '+textDate(q.asof),currentQuote(g)?'sp-lime':'')}</div>${table(['Selection','Moneyline',...showExtra?['Spread','Total']:[]],rows)}<div class="sp-info"><small>Tap a price to build a slip.</small>${action('View slip · '+slip.length,'viewSlip()','text','bets')}</div></section>`
  }
  function linePanel(g){
   const q=g.odds
@@ -48,12 +48,12 @@
    (over?kv('Book margin',pct(over-1,2))+sides(g).map((t,i)=>kv(e(t.name)+' · no-vig',pct(1/dec(all[i])/over))).join('')+(q.draw?kv('Draw · no-vig',pct(1/dec(q.draw)/over)):''):'')+
    note('The opener is the published opening line. Other observations are saved while this board is checked. Missing intervals are left unfilled.'))
  }
- let oddsQuery='',betsMode='slip',slip=get('legs',[]),journalRows=get('history',[]),budget=get('bank',100),cash=10,altPrice=0,feeRate=0
+ let oddsQuery='',slip=get('legs',[]),betsMode=slip.length?'slip':'plays',journalRows=[],budget=100,cash=10,altPrice=0,feeRate=0
  function oddsPage(){
-  return `<div class="sp-toolbar">${switcher([['lines','Game lines'],['edge','Value screen'],...(propSports.includes(c.id)?[['props','Player props']]:[]),['watch','Following']],marketMode,'setMarket')}${action('Slip · '+slip.length,`open('${c.id}','bets')`,'primary','bets')}</div>`+
+  return `<div class="sp-toolbar">${switcher([['lines','Game lines'],['edge','Value screen'],...(propSports.includes(c.id)?[['props','Player props']]:[]),['watch','Following']],marketMode,'setMarket')}${action('Slip · '+slip.length,'viewSlip()','primary','bets')}</div>`+
    (marketMode==='props'?propPage():marketMode==='edge'?valueScreen():`<div class="sp-toolbar">${home()?datePick():''}<div class="sp-input">${icon('search')}<input type="search" placeholder="Filter lines" value="${e(oddsQuery)}" oninput="Sports.filterOdds(this.value)"></div></div><div id="sp-lines">${marketRows()}</div>`)
  }
- function filterOdds(q){oddsQuery=q;el('sp-lines').innerHTML=marketRows()}
+ function filterOdds(q){oddsQuery=q;ViewPosition.paint(el('sp-lines'),marketRows())}
  function setMarket(t){marketMode=t;oddsQuery='';ensureTab();renderPage()}
  function marketRows(){
   const games=state.games.filter(g=>future(g)&&(marketMode==='watch'?favoriteGame(g):true)&&norm(g.a.name+g.b.name).includes(norm(oddsQuery)))
@@ -77,43 +77,110 @@
   const spread=key.startsWith('spread')
   const line=spread?q.spread:q.total
   if(!Number.isFinite(line)||!Number.isInteger(line*2))return null
-  const scores=spread?m.margins:m.totals
-  let wins=0,refunds=0
-  for(const value of scores){
-   const margin=(spread?value+line:value-line)*(['spreadB','under'].includes(key)?-1:1)
-   if(margin>0)wins++;else if(margin===0)refunds++
+  return IRLSports.line(m,spread?'Spread':'Total',line,state.model.learning)[Number(['spreadB','under'].includes(key))]
+ }
+ // Top plays, Value and Optimizer use the same simulation and settlement math.
+ function gameEstimates(g,context){
+  const m=M.forecast(state.model,g,{runs:10000,factors:context?.effect})
+  if(!m||!(Math.min(m.a.n,m.b.n)>=5))return []
+  const list=[]
+  for(const key of ['a','b','draw','spreadA','spreadB','over','under']){
+   const q=estimate(g,key,m)
+   if(!q)continue
+   list.push({g,key,price:g.odds[key],...q,ev:q.p*dec(g.odds[key])+q.push-1,m})
   }
-  return {p:wins/scores.length,push:refunds/scores.length}
+  return list
  }
  function edges(){
   const out=[]
   for(const g of state.games.filter(currentQuote)){
    const context=WX.scored.has(c.kind)?wxContext(g,true):null
    if(context?.forecast.reason==='loading')continue
-   const m=M.forecast(state.model,g,{runs:3000,factors:context?.effect})
-   if(!m||Math.min(m.a.n,m.b.n)<5)continue
-   const list=[]
-   for(const key of ['a','b','draw','spreadA','spreadB','over','under']){
-    const q=estimate(g,key,m)
-    if(!q)continue
-    list.push({g,key,price:g.odds[key],...q,ev:q.p*dec(g.odds[key])+q.push-1})
+   const best=gameEstimates(g,context).sort((a,b)=>b.ev-a.ev)[0]
+   if(best){
+    const {m,...row}=best
+    out.push(row)
    }
-   if(list.length)out.push(list.sort((a,b)=>b.ev-a.ev)[0])
   }
   return out.sort((a,b)=>b.ev-a.ev)
+ }
+ function canRankGame(g){
+  const q=g.odds
+  if(!['cache','feed'].includes(data?.origin)||data.stale||!currentQuote(g)||g.dateOnly||g.manual||q.manual||q.saved)return false
+  if(g.cancelled||g.suspended||q.suspended||q.closed||q.available===false||/cancel|postpon|suspend|abandon|void|\bTB[AD]\b/i.test(g.status))return false
+  return !!getId(g)&&!!getId(g.a)&&!!getId(g.b)&&getId(g.a)!==getId(g.b)
+ }
+ function completeMarket(g,key){
+  const q=g.odds
+  const group=key.startsWith('spread')?['spreadA','spreadB']:['over','under'].includes(key)?['over','under']:
+   threeWay(g,key)?['a','b','draw']:['a','b']
+  if(!group.every(k=>ownOdds(q[k])))return false
+  if(group[0]==='over'&&!(q.total>0))return false
+  // Reject crossed or implausibly wide books, even if each price parses on its own.
+  const sum=group.reduce((total,k)=>total+1/dec(q[k]),0)
+  return sum>=1-1e-8&&sum<=1.20
+ }
+ const sportLogged=event=>journalRows.some(t=>t.status==='Open'&&t.legs?.some(l=>l.event===event))
+ function sportPlay({g,key,price,p,push,m}){
+  const event=gameKey(g),id=getId(g),label=marketLabel(g,key),asof=g.odds.asof,start=g.start
+  const total=['over','under'].includes(key),spread=key.startsWith('spread')
+  const market=total?'Total':spread?'Spread':m.draws?'3-way moneyline':'Moneyline'
+  const a=g.a.abbr||g.a.name,b=g.b.abbr||g.b.name
+  const wins=x=>x.form.filter(f=>f.win===1).length+' of '+x.form.length
+  const reason=total?'Projected combined score of '+N(m.scores[0]+m.scores[1],1)+' against a line of '+g.odds.total+'.':
+   spread?'Projected score of '+a+' '+N(m.scores[0],1)+' to '+b+' '+N(m.scores[1],1)+'.':
+   'Recent wins · '+a+' '+wins(m.a)+' and '+b+' '+wins(m.b)+'.'
+  const match=solo()||!g.name?g.a.name+' vs '+g.b.name:g.name
+  const inSlip=slip.some(x=>x.event===event),logged=sportLogged(event)
+  const sameGame=()=>current()&&tab==='bets'&&betsMode==='plays'&&gameKey(g)===event&&state?.games.find(x=>getId(x)===id)===g
+  function addPlay(){
+   if(!sameGame()||!canRankGame(g)||!completeMarket(g,key)||g.odds[key]!==price||g.odds.asof!==asof||g.start!==start||marketLabel(g,key)!==label){
+    notify('This line changed or expired. Refresh Top plays.')
+    return
+   }
+   if(slip.some(x=>x.event===event))return notify('This game is already on the slip. Remove that leg to change the selection.')
+   if(sportLogged(event))return notify('An open ticket already includes this game. Check your journal.')
+   addLine(id,key)
+  }
+  return {event,label,market,match,start,asof,price,p,push,model:'League model',aid:g.a.id,bid:g.b.id,n:Math.min(m.a.n,m.b.n),reason,inSlip,logged,
+   key,home:g.a.name,away:g.b.name,homeAbbr:g.a.abbr,awayAbbr:g.b.abbr,line:spread?(key==='spreadA'?g.odds.spread:-g.odds.spread):total?g.odds.total:null,
+   add:addPlay,details:()=>{if(sameGame())wxShow(id)}}
+ }
+ function sportPlays(){
+  if(!state&&!firstError)return loading(c.label+' markets')
+  const unavailable=field()||c.kind==='boxing'||c.id==='cfl'
+  const games=(state?.games||[]).filter(future),offers=games.filter(priced)
+  const fresh=unavailable?[]:offers.filter(canRankGame)
+  // Avoid weather requests and simulation work for unusable games.
+  const pairs=fresh.filter(g=>sides(g).every(x=>M.stat(state.model,x).n>=5)&&['a','over','spreadA'].some(k=>completeMarket(g,k)))
+   .map(g=>[g,WX.scored.has(c.kind)?wxContext(g,true):null])
+  if(pairs.some(([,ctx])=>ctx?.forecast.reason==='loading'))return loading('game-time forecasts for current lines')
+  const rows=[]
+  for(const [g,ctx] of pairs){
+   for(const row of gameEstimates(g,ctx)){
+    if(completeMarket(g,row.key)&&row.push<1)rows.push(sportPlay(row))
+   }
+  }
+  const emptyReason=unavailable?'The '+c.label+' feed does not include verified DraftKings prices for these events.':
+   firstError?'The latest prices could not be checked. Refresh to try again.':
+   day&&!games.length?'No upcoming games on this date. Open Odds and select Latest to check the current slate.':
+   fresh.length&&!rows.length?'Each play needs a complete market and at least five recorded results per side.':''
+  return TopPlays.view({league:c.label,leagueId:c.id,rows,checked:data?.checked,upcoming:field()?state?.events.filter(future).length||0:games.length,
+   priced:offers.length,fresh:fresh.length,emptyReason,refresh:()=>refreshAll(),browse:()=>{marketMode='lines';open(c.id,'odds')}})
  }
  function edgeTable(rows){
   return table(['Matchup','Best estimate','DK','Win','Push','Model EV'],rows.map(x=>[action(x.g.name,`wxShow('${sid(x.g.id)}')`,'text')+wxRank(x.g),e(marketLabel(x.g,x.key)),quote(x.g,x.key),pct(x.p),pct(x.push),`<b class="${color(x.ev)}">${pct(x.ev)}</b>`]))
  }
  function valueScreen(){
+  if(typeof BankDesk!=='undefined'&&BankDesk.paused())return BankDesk.pauseBanner()
   const list=edges()
   if(wxPending())return loading('game-time forecasts for current lines')
-  return panel('DraftKings · ranked by estimated return',sub('Top selection per event across available markets. Only pregame observations under three minutes old with at least five results per side enter this screen. Each estimate uses 3,000 model trials and accounts for whole-line pushes. Available outdoor forecasts are included. Missing weather leaves the base estimate unchanged. Manual what-ifs are excluded. Model errors can overwhelm apparent edges.')+
+  return panel('DraftKings · ranked by estimated return',sub('Top selection per event across available markets. Only pregame observations under three minutes old with at least five results per side enter this screen. Each estimate uses 10,000 model trials and accounts for whole-line pushes. Available outdoor forecasts are included. Missing weather leaves the base estimate unchanged. Manual what-ifs are excluded. Model errors can overwhelm apparent edges.')+
    (list.length?edgeTable(list):empty('No qualifying markets','Refresh prices or check another league.',action('Refresh','refreshAll()','primary','sync'))))
  }
  async function loadProps(force=false){
-  if(loadingProps||props&&!force)return
-  loadingProps=true;const job=uid
+  if(loadingProps||props&&!force&&Date.now()-lastProps<90000)return
+  loadingProps=true;lastProps=Date.now();const job=uid
   try{props=await apiGet(path('props')+(force?'?sync=1':''),job)}catch{if(job===uid)props={rows:[]}}
   if(job===uid){loadingProps=false;if(tab==='odds')renderPage()}
  }
@@ -125,12 +192,12 @@
  function filterProps(q,t){
   if(q!==null)propNeedle=q
   if(t!==null)propType=t
-  el('sp-props').innerHTML=propRows()
+  ViewPosition.paint(el('sp-props'),propRows())
  }
  function propPage(){
   if(!props)return loading('player markets')
   const available=props.rows.filter(r=>Date.parse(r.start)>Date.now())
-  return panel('DraftKings · player props',sub('Selected two-sided over/unders reported by BettingPros. The time shown is the older side’s last quoted update. Confirm the current line in DraftKings.')+
+  return panel('DraftKings · player props',sub('Selected two-sided over/unders reported by BettingPros. The time shown is the older side’s last quoted update. Confirm the current line in DraftKings. Projections use 5–20 prior appearances with more weight on recent games, independently of market prices. Match and player identification must agree.')+
    (available.length?`<div class="sp-toolbar"><div class="sp-input">${icon('search',16)}<input type="search" id="sp-prop-find" placeholder="Search players or teams" value="${e(propNeedle)}" oninput="Sports.filterProps(this.value,null)"></div>
     <select aria-label="Prop type" onchange="Sports.filterProps(null,this.value)">${opts([['','All markets'],...new Set(available.map(x=>x.label))],propType)}</select></div>
     <div id="sp-props">${propRows()}</div>`:empty('No current player lines','Compare an athlete’s logs with a line you enter.',action('Enter prop','manual()'))))
@@ -141,10 +208,10 @@
    const key=norm(player.name)
    byName.set(key,byName.has(key)?null:player)
   }
-  return table(['Player','Game','Market','Line','Over','Under','Last update'],rows.filter(x=>Date.parse(x.start)>Date.now()).map(row=>{
+  return table(['Player','Game','Market','Line','Over','Under','Projection','Last update'],rows.filter(x=>Date.parse(x.start)>Date.now()).map(row=>{
    const who=byName.get(norm(row.name)),idx=indices.get(row)
    const q=role=>row.entries.find(x=>x.side===role)
-   return [who?face(who):action(row.name,`findAthlete(${idx})`,'text'),e(row.match),link(row.source,row.label),q('over').line,...['over','under'].map(role=>action(am(q(role).price),`addProp(${idx},'${role}')`,'sp-price')),(props.origin==='saved'||row.entries.some(x=>!(priceAge(x)>=0&&priceAge(x)<3))?'Recheck · ':'')+textDate(row.entries.map(q=>q.asof).sort()[0])]
+   return [who?face(who):action(row.name,`findAthlete(${idx})`,'text'),e(row.match),link(row.source,row.label),q('over').line,...['over','under'].map(role=>action(am(q(role).price),`addProp(${idx},'${role}')`,'sp-price')),row.projection?'<b>'+N(row.projection.mean,1)+'</b><br><small>Over '+pct(row.projection.p)+' · '+row.projection.n+' logs</small>':who?action('Game logs',`player('${sid(who.id)}','${sid(who.teamId)}')`,'text'):action('Find athlete',`findAthlete(${idx})`,'text'),(props.origin==='saved'||row.entries.some(x=>!(priceAge(x)>=0&&priceAge(x)<3))?'Recheck · ':'')+textDate(row.entries.map(q=>q.asof).sort()[0])]
   }))
  }
  function findAthlete(i){const name=props.rows[i].name;focusTeam='';open(c.id,'players');el('sp-query').value=name;filterPlayers(name)}
@@ -158,14 +225,16 @@
   const games=(state?.games||[]).filter(g=>Math.abs(Date.parse(g.start)-Date.parse(row.start))<=60*60000&&same(g.a,home)&&same(g.b,away))
   if(games.length===1&&!future(games[0]))return notify('That game has started.')
   const event=games.length===1?gameKey(games[0]):c.id+'/prop/'+row.event
-  add({league:c.id,event,propId:String(row.event),key:k,label:row.name+' · '+row.label+' '+k+' '+q.line,match:row.match,odds:q.price,asof:q.asof,start:row.start,prop:true,saved:props.origin==='saved',other:row.entries.find(x=>x.side!==k)?.price})
+  add({league:c.id,event,market:'Player prop',model:'Player prop',pick:'Player markets',propId:String(row.event),key:k,label:row.name+' · '+row.label+' '+k+' '+q.line,match:row.match,odds:q.price,asof:q.asof,start:row.start,prop:true,saved:props.origin==='saved',other:row.entries.find(x=>x.side!==k)?.price})
  }
  function addLine(id,k){
   const g=state?.games.find(g=>getId(g)===id)
   if(!g||!future(g)||!priced(g)||!ownOdds(g.odds[k]))return notify('Recheck this line first.')
-  if((tab==='bets'&&betsMode==='optimizer'||tab==='odds'&&marketMode==='edge')&&!currentQuote(g))return notify('Price expired. Refresh the board first.')
+  if((tab==='bets'&&['optimizer','plays'].includes(betsMode)||tab==='odds'&&marketMode==='edge')&&!currentQuote(g))return notify('Price expired. Refresh the board first.')
   const other={a:'b',b:'a',spreadA:'spreadB',spreadB:'spreadA',over:'under',under:'over'}[k]
-  add({league:c.id,event:gameKey(g),label:marketLabel(g,k),match:g.name,key:k,odds:g.odds[k],asof:g.odds.asof,start:g.start,threeWay:threeWay(g,k),saved:!currentQuote(g),other:g.odds[other]??null})
+  const line=k==='spreadA'?g.odds.spread:k==='spreadB'?-g.odds.spread:['over','under'].includes(k)?g.odds.total:null
+  const pick=typeof BankDesk!=='undefined'?BankDesk.picked():{}
+  add({league:c.id,event:gameKey(g),line,aid:g.a.id,bid:g.b.id,a:g.a.name,b:g.b.name,pick:tab==='bets'?'Optimizer':tab==='odds'&&marketMode==='edge'?'Value screen':'Game lines',model:tab==='bets'||tab==='odds'&&marketMode==='edge'?'League model':'Unrated',...pick,label:marketLabel(g,k),match:g.name,key:k,odds:g.odds[k],asof:g.odds.asof,start:g.start,threeWay:threeWay(g,k),saved:!currentQuote(g),other:g.odds[other]??null})
  }
  function add(x){
   const i=slip.findIndex(y=>y.event===x.event||x.propId&&x.league===y.league&&x.propId===y.propId)
@@ -194,18 +263,25 @@
   open(c.id,'bets')
  }
  function dropLine(i){slip.splice(i,1);save('legs',slip);altPrice=0;renderPage()}
- function setBets(v){betsMode=v;renderPage()}
+ function viewSlip(){betsMode='slip';open(c.id,'bets')}
+ function setBets(v){
+  betsMode=v;renderPage()
+  if(['plays','optimizer'].includes(v)&&!fetching&&Date.now()-lastBoard>85000&&!(Date.now()-Date.parse(data?.checked)<85000))update()
+ }
  function betsPage(){
-  const head=`<div class="sp-toolbar">${switcher([['slip','Slip · '+slip.length],['optimizer','Optimizer'],['hedge','Hedge'],['log','Journal']],betsMode,'setBets')}${action('Add price','manual()','subtle','plus')}</div>`
-  if(betsMode==='log')return head+ledger()
+  const head=`<div class="sp-toolbar sp-bets-tools">${switcher([['plays','Top plays'],['slip','Slip · '+slip.length],['log','Journal'],['optimizer','Optimizer'],['hedge','Hedge']],betsMode,'setBets')}${action('Add price','manual()','subtle','plus')}</div>`
+  const blocked=AccountJournal.banner(1)
+  if(blocked&&['log','optimizer'].includes(betsMode))return head+blocked
+  if(betsMode==='plays')return head+blocked+sportPlays()
+  if(betsMode==='log')return head+(typeof BankDesk!=='undefined'?BankDesk.view(1):ledger())
   if(betsMode==='optimizer')return head+optimizer()
   const rows=slip.map((x,i)=>`<div class="sp-leg"><div>${badge(leagues.get(x.league)?.label||x.league)} <small>${e(x.match)}</small><h3>${e(x.label)}</h3><small>${x.manual?'Manual':(Date.parse(x.start)<=Date.now()?'Start passed · ':x.saved||!(priceAge(x)>=0&&priceAge(x)<3)?'Recheck price · ':'')+textDate(x.asof)}</small></div><strong>${am(x.odds)}</strong><button class="sbtn" aria-label="Remove selection" onclick="Sports.dropLine(${i})">${icon('x')}</button></div>`).join('')
   const hedge=betsMode==='hedge'
   const inputs=`<div class="sp-controls"><label>${hedge?'First ticket stake':'Cash stake'} ($)<input aria-label="Cash stake" type="number" min=".01" step=".01" value="${cash}" oninput="Sports.inputCash(this.value)"></label>
    ${hedge?`<label>Other side · American odds<input id="sp-other" type="text" value="${altPrice||slip[0]?.other||''}" oninput="Sports.otherPrice(this.value)"></label>`:''}<div id="sp-payout">${payoff()}</div></div>`
-  return head+`<div class="sp-two">${panel(hedge?'Original ticket':'DraftKings · sports slip',rows||empty('Build your slip','Select a line or add your own price.',action('Browse lines',`open('${c.id}','odds')`,'primary')))}
+  return head+blocked+(typeof BankDesk!=='undefined'&&!hedge?btn('Import slip','BankDesk.importer(1)','text','plus'):'')+`<div class="sp-two">${panel(hedge?'Original ticket':'DraftKings · sports slip',rows||empty('Build your slip','Select a line or add your own price.',action('Browse lines',`open('${c.id}','odds')`,'primary')))}
   ${panel(hedge?'Two-outcome hedge':'Payout calculator',inputs)}</div>`+
-   note(hedge?'Use only for mutually exclusive outcomes under identical rules. A void, rejection or price change alters the result.':'One selection per event. Verify each manual entry is for a different event. The parlay price assumes independent legs at multiplied decimal odds. Check acceptance and the actual combined quote. The journal is saved on this device.')
+   note(hedge?'Use only for mutually exclusive outcomes under identical rules. A void, rejection or price change alters the result.':'One selection per event. Verify each manual entry is for a different event. The parlay price assumes independent legs at multiplied decimal odds. Check acceptance and the actual combined quote. Only tickets you save enter this profile’s journal.')
  }
  function inputCash(value){cash=Number(value);el('sp-payout').innerHTML=payoff()}
  function otherPrice(v){altPrice=v?Number(v):NaN;el('sp-payout').innerHTML=payoff()}
@@ -234,33 +310,79 @@
    return kv('Other-side stake',dollars(r.h/100))+kv('Combined risk',dollars((stake+r.h)/100))+kv('First side wins',dollars(r.a/100))+kv('Other side wins',dollars(r.b/100))+kv('Both refunded','$0.00')+kv('Worst single rejection',dollars(-Math.max(r.h,stake)/100))
   }
   const product=slip.reduce((v,x)=>v*dec(x.odds),1)
-  return kv('Combined decimal',N(product,3))+kv('Break-even probability',pct(1/product))+kv('Total return',dollars(gross/100))+kv('Net if won',dollars((gross-stake)/100))+kv('Net if lost',dollars(-stake/100))+action('Save to journal','saveSlip()','primary','save')
+  return kv('Combined decimal',N(product,3))+kv('Break-even probability',pct(1/product))+kv('Total return',dollars(gross/100))+kv('Net if won',dollars((gross-stake)/100))+kv('Net if lost',dollars(-stake/100))+(AccountJournal.ready(1)?action('Save to journal','saveSlip()','primary','save')+(typeof BankDesk!=='undefined'?action('Paper bet','saveSlip(true)','subtle')+BankDesk.warnings(1,slip,cash):''):sub('Reconnect your journal to save this slip.'))
  }
- function saveSlip(){
+ let sportsJournal=null,ledgerFilter='all',ledgerStatus='all'
+ function setLedger(value){
+  sportsJournal=value
+  journalRows=value.tickets
+  budget=value.budget
+ }
+ function refreshLedger(){
+  if(current()&&tab==='bets'&&!modal.open)renderPage()
+ }
+ async function saveSlip(sim=false){
   const stake=stakeCents(cash),gross=returnCents(stake,slip.map(x=>x.odds))
   if(!stake||gross===null||!slip.length)return
-  const t={date:new Date().toISOString(),legs:[...slip],stake,gross,status:'Open'}
-  if(!save('history',[t,...journalRows]))return notify('Device storage unavailable')
-  journalRows.unshift(t);slip=[];save('legs',[]);setBets('log')
+  const stamp=Date.now(),legs=slip.map(x=>({...x,book:'DraftKings'}))
+  const t={id:stamp,date:new Date(stamp).toISOString(),legs,stake,gross,status:'Open'}
+  const before=JSON.stringify(slip),job=uid,mode=betsMode
+  const field=sim?'paper':'tickets'
+  if(!await AccountJournal.write(1,{...sportsJournal,[field]:[t,...sportsJournal[field]||[]]})){refreshLedger();return}
+  if(before===JSON.stringify(slip)&&stake===stakeCents(cash)){
+   slip=[];save('legs',[]);altPrice=0
+   if(current()&&uid===job&&tab==='bets'&&betsMode===mode&&!modal.open){
+    ledgerFilter=ledgerStatus='all'
+    if(typeof BankDesk!=='undefined')BankDesk.goJournal(1,sim);else setBets('log')
+   }
+  }
+  notify(sim?'Saved to your paper journal.':'Saved to '+accountName+'’s sports journal.')
  }
- function settle(i,status){journalRows[i].status=status;save('history',journalRows);renderPage()}
+ async function settle(id,status){
+  if(!['Open','Won','Lost','Void'].includes(status)||!journalRows.some(t=>t.id===id))return
+  const tickets=journalRows.map(t=>t.id===id?{...t,status}:t)
+  await AccountJournal.write(1,{...sportsJournal,tickets})
+  refreshLedger()
+ }
+ function filterLedger(k,v){
+  if(k==='league')ledgerFilter=v
+  else ledgerStatus=v
+  renderPage()
+ }
+ const netCents=t=>t.status==='Won'?t.gross-t.stake:t.status==='Lost'?-t.stake:0
+ const ticketLeagues=t=>[...new Set(t.legs.map(l=>l.league))]
+ const ledgerRows=()=>journalRows.filter(t=>(ledgerFilter==='all'||ticketLeagues(t).includes(ledgerFilter))&&(ledgerStatus==='all'||t.status===ledgerStatus))
+ function exportLedger(){
+  const rows=ledgerRows().map(t=>[t.date,ticketLeagues(t).map(id=>leagues.get(id)?.label||id).join(' + '),t.legs.map(l=>l.match+' • '+l.label+' ('+am(l.odds)+')').join(' + '),t.stake/100,t.status,t.gross/100,netCents(t)/100])
+  return AccountJournal.download(1,sportsJournal?.version,[['Logged','Leagues','Selections','Stake','Status','Gross if won','Realized net'],...rows],'sports')
+ }
  function ledger(){
-  const net=x=>x.status==='Won'?x.gross-x.stake:x.status==='Lost'?-x.stake:0
-  const settled=journalRows.filter(x=>['Won','Lost'].includes(x.status))
-  const risk=settled.reduce((v,x)=>v+x.stake,0),profit=settled.reduce((v,x)=>v+net(x),0)
-  return kpi([bar('Tickets',journalRows.length),bar('Open risk',dollars(journalRows.filter(x=>x.status==='Open').reduce((v,x)=>v+x.stake,0)/100)),bar('Realized net',dollars(profit/100)),bar('ROI',risk?pct(profit/risk):'—')])+
-   panel('Sports journal · this device',journalRows.length?journalRows.map((t,i)=>`<div class="sp-leg"><div><small>${textDate(t.date)} · ${dollars(t.stake/100)} staked</small>${t.legs.map(l=>`<p>${e(l.match)} · ${e(l.label)} ${am(l.odds)}</p>`).join('')}</div><b>${dollars(net(t)/100)}</b><select aria-label="Settle ticket" onchange="Sports.settle(${i},this.value)">${opts(['Open','Won','Lost','Void'],t.status)}</select></div>`).join(''):sub('Your saved sports slips will appear here. Set each result after settlement.'))
+  const rows=ledgerRows(),settled=rows.filter(x=>['Won','Lost'].includes(x.status))
+  const risk=settled.reduce((v,x)=>v+x.stake,0),profit=settled.reduce((v,x)=>v+netCents(x),0)
+  const choices=[...new Set([c.id,...journalRows.flatMap(ticketLeagues)])].map(id=>[id,leagues.get(id)?.label||id])
+  const controls='<div class="fl-journal-line"><select aria-label="Filter journal by league" onchange="Sports.filterLedger(\'league\',this.value)">'+opts([['all','All sports except UFC'],...choices],ledgerFilter)+'</select><select aria-label="Filter journal by status" onchange="Sports.filterLedger(\'status\',this.value)">'+opts([['all','All results'],'Open','Won','Lost','Void'],ledgerStatus)+'</select>'+action('Export journal','exportLedger()','subtle','down')+'</div>'
+  return AccountJournal.status(1)+controls+
+   kpi([bar('Tickets',rows.length),bar('Open risk',dollars(rows.filter(x=>x.status==='Open').reduce((v,x)=>v+x.stake,0)/100)),bar('Realized net',dollars(profit/100)),bar('ROI',risk?pct(profit/risk):'—')])+
+   panel('Sports journal',rows.length?rows.map(t=>`<div class="sp-leg fl-ticket"><div><small>${textDate(t.date)} · ${dollars(t.stake/100)} staked</small>${t.legs.map(l=>`<p>${badge(leagues.get(l.league)?.label||l.league)} ${e(l.match)} · ${e(l.label)} ${am(l.odds)}</p>`).join('')}</div><b class="${color(netCents(t))}">${t.status==='Open'?'Pending':dollars(netCents(t)/100)}</b><select aria-label="Settle ticket" onchange="Sports.settle(${t.id},this.value)">${opts(['Open','Won','Lost','Void'],t.status)}</select></div>`).join(''):sub(journalRows.length?'No tickets match these filters.':'Save a slip to start tracking open risk and settled returns.'))+
+   sub('Each ticket counts once. League filters include the full value of any parlay containing that league. UFC has its own journal.')
  }
- function changeBank(v){if(stakeCents(v)){budget=+v;save('bank',budget);renderPage()}}
+ async function changeBank(v){
+  if(!stakeCents(v))return refreshLedger()
+  await AccountJournal.write(1,{...sportsJournal,budget:stakeCents(v)/100})
+  refreshLedger()
+ }
  function optimizer(){
-  const cap=Math.floor(stakeCents(budget)/10)
-  const list=state?edges().filter(x=>x.ev>0&&x.p>.12).slice(0,5):[]
+  const account=typeof BankDesk!=='undefined'?BankDesk.available(1):null
+  if(account?.reason)return BankDesk.pauseBanner()
+  const funds=account?.room??stakeCents(budget)
+  const cap=Math.floor(funds/10)
+  const list=state?edges().filter(x=>x.ev>0&&x.p>.12&&canRankGame(x.g)&&completeMarket(x.g,x.key)&&!sportLogged(gameKey(x.g))&&!slip.some(l=>l.event===gameKey(x.g))).slice(0,5):[]
   if(wxPending())return loading('game-time forecasts for current lines')
   let left=cap
   const plan=[]
   for(const x of list){
    const kelly=x.ev/((dec(x.price)-1)*(1-x.push))
-   const n=Math.min(left,Math.floor(stakeCents(budget)*Math.min(.025,.25*kelly)))
+   const n=Math.min(left,account?.single??Infinity,Math.floor(funds*Math.min(.025,.25*kelly)))
    if(n<1)continue
    plan.push({...x,stake:n});left-=n
   }
@@ -270,11 +392,11 @@
    const gross=dec(a.price)*dec(b.price),prob=a.p*b.p
    pairs.push([a,b,gross,prob])
   }
-  return panel('DraftKings · single bets',`<div class="sp-toolbar">${action('$100','changeBank(100)',budget===100?'primary':'')}${action('$250','changeBank(250)',budget===250?'primary':'')}<label>Bankroll $ <input type="number" step=".01" min="1" value="${budget}" onchange="Sports.changeBank(this.value)"></label></div>`+
-   kpi([bar('Budget cap',dollars(cap/100)),bar('Proposed risk',dollars((cap-left)/100)),bar('Uncommitted',dollars(budget-(cap-left)/100))])+
+  return panel('DraftKings · single bets',(account?BankDesk.quick(1):'')+(account?.linked?'':`<div class="sp-toolbar">${action('$100','changeBank(100)',budget===100?'primary':'')}${action('$250','changeBank(250)',budget===250?'primary':'')}<label>Bankroll $ <input type="number" step=".01" min="1" value="${budget}" onchange="Sports.changeBank(this.value)"></label></div>`)+
+   kpi([bar('Budget cap',dollars(cap/100)),bar('Proposed risk',dollars((cap-left)/100)),bar('Uncommitted',dollars((funds-cap+left)/100))])+
    (plan.length?table(['Selection','Odds','Estimated EV','Stake','Net if won'],plan.map(x=>[describe(x),quote(x.g,x.key),pct(x.ev),dollars(x.stake/100),dollars((returnCents(x.stake,[x.price])-x.stake)/100)])):sub('No positive estimates with sufficient recent data and fresh lines.'))+
    note('Uses quarter Kelly from simulated outcomes, subject to a 2.5% limit per event and 10% combined. These model-based stakes can all lose. Refresh before use.'))+
    (pairs.length?panel('Two-leg alternatives',sub('Separate scenarios for different games. Assumes independence and unadjusted prices.')+table(['Pair','Win estimate','Decimal price','Break-even'],pairs.sort((x,y)=>y[3]-x[3]).slice(0,5).map(([a,b,d,p])=>[describe(a)+' + '+describe(b),pct(p),N(d),pct(1/d)]))):'')
  }
- const wagerActions={setMarket,filterProps,filterOdds,movement,addLine,addProp,manual,addManual,findAthlete,dropLine,setBets,inputCash,otherPrice,saveSlip,settle,changeBank}
+ const wagerActions={riskSlip:()=>({legs:slip,stake:stakeCents(cash),gross:returnCents(stakeCents(cash)||0,slip.map(x=>x.odds))}),bankBook:()=>sportsJournal,bankLeague:()=>c?.id,setLedger,refreshLedger,filterLedger,exportLedger,viewSlip,setMarket,filterProps,filterOdds,movement,addLine,addProp,manual,addManual,findAthlete,dropLine,setBets,inputCash,otherPrice,saveSlip,settle,changeBank}
 

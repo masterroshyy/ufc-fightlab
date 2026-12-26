@@ -29,7 +29,7 @@ const FightGuide=(()=>{
  const named=(tag,cl,txt)=>{const n=document.createElement(tag);n.className=cl;if(txt)n.textContent=txt;return n}
  const dollar=HelpExamples
  let page,book,kind,league,enabled=true
- try{enabled=localStorage.getItem('fightlab-info')!=='off'}catch{}
+ try{enabled=accountStorage.getItem('fightlab-info')!=='off'}catch{}
  document.documentElement.classList.toggle('fh-hidden',!enabled)
  function refresh(){
   const next=main.dataset.page==='sports'?main.dataset.league:'ufc'
@@ -280,6 +280,7 @@ const FightGuide=(()=>{
  ].join(',')
  function decorate(node){
   if(!node.isConnected||near(node,'button,a,option,[contenteditable=true],.fh-tip,#fh-dictionary,svg,[aria-hidden=true]'))return
+  if(near(node,'.irl-filters,.irla-controls,.irla-nav'))return
   if(node.matches('label')&&node.querySelector('label'))return
   if(one(node,':scope > .fh-info,:scope > .fh-label > .fh-info')||node.matches('select')&&trigger(node.nextElementSibling))return
   const def=metricHelp(node)
@@ -376,7 +377,7 @@ const FightGuide=(()=>{
  check.onchange=()=>{
   enabled=check.checked
   document.documentElement.classList.toggle('fh-hidden',!enabled)
-  try{localStorage.setItem('fightlab-info',enabled?'on':'off')}catch{}
+  try{accountStorage.setItem('fightlab-info',enabled?'on':'off')}catch{}
  }
  one(guide,'.fh-dismiss').onclick=()=>guide.close()
  guide.addEventListener('click',ev=>{

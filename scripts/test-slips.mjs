@@ -62,7 +62,10 @@ for(const c of board.cards){
    }
    assert(!list.some(t=>t.ready))
    const copy=SlipList.copyText(c,list)
-   assert(copy.includes('WAIT FOR PRICE')&&copy.includes('Target')&&!copy.includes('READY TO CHECK'))
+   assert(!copy.includes('READY TO CHECK'))
+   if(list.some(t=>t.paperOnly))assert(copy.includes('PAPER ONLY')&&copy.includes('No suggested cash stake.'))
+   if(list.some(t=>!t.paperOnly))assert(copy.includes('WAIT FOR PRICE')&&copy.includes('Target'))
+   assert(list.every(t=>!t.paperOnly||!t.ready&&!t.stake))
   }
  }
  const cutoff=Conformal.data(90).q

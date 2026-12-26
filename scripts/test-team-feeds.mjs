@@ -55,6 +55,88 @@ try{
  await assert.rejects(teamGame(league,'../'))
  await assert.rejects(teamBoard(league,'2026&invalid'))
 }finally{globalThis.fetch=live}
+// Conflicting day, week and month scoreboards. Synthetic scores only.
+const actualNow=Date.now,clock=Date.parse('2026-12-25T21:27:00Z')
+const nfl=leagues.find(x=>x.id==='nfl'),cfl=leagues.find(x=>x.id==='cfl')
+const kickoff='2026-12-25T18:00:00Z',next='2026-12-25T21:30:00Z'
+const liveGame=(id,state,at=kickoff,detail='',score=17)=>({id,date:at,competitions:[{
+ status:{type:{state,shortDetail:detail}},odds:[odds],
+ competitors:[{...sides[0],score:{value:score}},{...sides[1],score:{displayValue:'21'}}]
+}]})
+const queried=[]
+const pages=(day,week,month,age=12)=>{
+ globalThis.fetch=async url=>{
+  const date=new URL(url).searchParams.get('dates')
+  queried.push(date)
+  const events=date==='20261225'?day:date?month:week
+  return Response.json({events},{headers:{age:String(date==='20261225'?age:0)}})
+ }
+}
+try{
+ Date.now=()=>clock
+ pages([liveGame('1','in',kickoff,'2:10 - 4th'),liveGame('2','post')],
+       [liveGame('1','pre'),liveGame('2','in')],
+       [liveGame('1','pre'),liveGame('2','pre'),liveGame('3','pre',next)])
+ const board=await teamBoard(nfl)
+ assert(queried.includes('20261225'))
+ assert.equal(board.games.length,3)
+ const [playing,ended,upcoming]=board.games
+ assert.deepEqual([playing.state,playing.status,playing.a.score,playing.b.score],['in','2:10 - 4th',21,17])
+ assert.equal(playing.checked,new Date(clock-12000).toISOString())
+ assert.equal(playing.odds,null)
+ assert.deepEqual([ended.state,ended.odds,board.history.length,board.history[0].id],['post',null,1,'2'])
+ assert.equal(upcoming.odds.asof,upcoming.checked)
+ // No live tag between games. The earlier final and both remaining
+ // kickoffs are visible even when one is after midnight UTC.
+ pages([liveGame('1','post'),liveGame('2','pre',next),liveGame('3','pre','2026-12-26T01:15Z')],[],[liveGame('1','in')])
+ const gap=await teamBoard(nfl,'20261225')
+ assert.deepEqual(gap.games.map(g=>g.state),['post','pre','pre'])
+ assert.equal(gap.games[0].odds,null)
+ assert(gap.games[1].odds)
+ // Same-age rows use the focused date rather than a broader stale score.
+ pages([liveGame('1','in',kickoff,'1:20 - 4th',20)],[],[liveGame('1','in',kickoff,'Halftime',0)],0)
+ assert.equal((await teamBoard(nfl)).games[0].b.score,20)
+ // The week endpoint can be the only source with the matchup in progress.
+ pages([], [liveGame('1','in')],[liveGame('1','pre')])
+ const week=(await teamBoard(nfl,'20261225')).games[0]
+ assert.equal(week.state,'in')
+ assert.equal(week.status,'In progress')
+ // A top-level live status must not be lost to a lagging competition.
+ const layered=liveGame('1','pre')
+ layered.status={type:{state:'in',shortDetail:'Halftime'}}
+ pages([layered],[],[])
+ assert.equal((await teamBoard(nfl)).games[0].status,'Halftime')
+ globalThis.fetch=async()=>Response.json({header:layered})
+ const summary=await teamGame(nfl,'1')
+ assert.deepEqual([summary.game.state,summary.game.odds,summary.game.checked],['in',null,summary.checked])
+ const cancelled=liveGame('4','pre')
+ cancelled.status={type:{state:'post',description:'Canceled'}}
+ pages([liveGame('1','pre'),liveGame('2','pre',next,'Time TBD'),cancelled],[],[liveGame('4','pre')],15000)
+ const waiting=await teamBoard(nfl)
+ assert.deepEqual(waiting.games.map(g=>[g.state,g.odds]),[['pre',null],['pre',null]])
+ assert.equal(waiting.games[0].status,'Awaiting update')
+ assert.equal(waiting.games[0].a.score,null)
+ assert.deepEqual(waiting.cancelled.map(g=>g.id),['4'])
+ // Primetime games can be on the next UTC day. No other game from the week
+ // should leak through, including after the January calendar rollover.
+ queried.length=0
+ globalThis.fetch=async url=>{
+  const key=new URL(url).searchParams.get('dates')
+  queried.push(key)
+  return Response.json({events:key==='20270101'?[liveGame('5','pre','2027-01-01T01:15Z'),liveGame('6','pre','2027-01-01T20:15Z')]:[]})
+ }
+ assert.deepEqual((await teamBoard(nfl,'20261231')).games.map(g=>g.id),['5'])
+ assert(queried.includes('20270101'))
+ await assert.rejects(teamBoard(nfl,'20260230'))
+ // CFL's season page can contain a past start with no status update.
+ const values=[null,'100','200','HOM','VIS','Home','Visitors','FC',kickoff,'Scheduled','In Progress','Finished',7,3,'10','11','12',
+  {ID:1,abbreviation:3,name:7,region_label:5},{ID:2,abbreviation:4,name:7,region_label:6},
+  ...[9,10,11].map((status,i)=>({ID:14+i,start_at:8,home_team_id:1,away_team_id:2,game_status:status,home_team_score:12,away_team_score:13}))]
+ globalThis.fetch=async()=>new Response('<script>'+JSON.stringify(values)+'</script>')
+ const canadian=await teamBoard(cfl)
+ assert.deepEqual(canadian.games.map(g=>[g.state,g.a.score]),[['pre',null],['in',7],['post',7]])
+ assert.equal(canadian.history.length,1)
+}finally{globalThis.fetch=live;Date.now=actualNow}
 let past=0,marketCount=0
 for(const [key,seed] of Object.entries(seeds)){
  const decoded=teamSeed(seed)

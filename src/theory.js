@@ -1,6 +1,7 @@
 
 let preferSherdog=false
 function preData(z){
+ if(z.asOf)return {record:shortRec(z.s),w:z.s.w,l:z.s.l,win:z.s.win.slice(),loss:z.s.loss.slice(),source:'UFC through '+z.asOf,n:z.bouts.length}
  let meta=extras.priors[z.id],manual=importedRows[z.id],xx=manual?.length?manual:externalLogs[z.id||z.fm?.url]
  let sd=sdIndex[z.id]
  const useSD=(preferSherdog||!z.fm&&!meta)&&sd?.record&&(sd?.n||sd?.history?.length)
@@ -16,7 +17,7 @@ function preData(z){
  return {record,w:known?w:null,l:known?l:null,win,loss,source,n}
 }
 function theoretical(f,len,options={}){
- const cfg=typeof options==='object'?options:{}
+ const cfg=typeof options==='object'?{...options}:{}
  const [a,b]=sides(f),min=Math.min(a.s.n,b.s.n)
  const weight=weightSetup(f,cfg.weight),origModel=Model.forecast(a,b,len,weight.div,f.date,weights)
  const mode=min===0?'Record-only scenario':min<3?'Small-sample scenario':'UFC model'
@@ -34,6 +35,7 @@ function theoretical(f,len,options={}){
   m={p,m:shares}
  }
  const base={...m,weight},pair=[a,b].map(z=>Endurance.profile(z,roundDB))
+ if(cfg.scenario&&typeof Octagon!=='undefined')cfg.conditions=Octagon.conditions(f,weight.limit,cfg.scenario)
  const out=Endurance.predict(pair,base,len,roundFit,cfg)
  const effects={}
  if(cfg.effects)for(const k of ['pace','late','durability','weight'])effects[k]=out.p-Endurance.predict(pair,base,len,roundFit,cfg,k).p
@@ -88,13 +90,13 @@ function simView(){
  const f=simulated(),[a,b]=sides(f),thin=Math.min(a.s.n,b.s.n)<3
  return pageTitle('Theoretical fights','Compare three and five rounds at a chosen fight weight.',btn('Pin this matchup','pinMatch()','subtle','save'))+
  `<div class="simlayout theories"><section class="panel controls"><h3>Matchup</h3><div class="selectPair">${[a,b].map((z,j)=>`<button aria-label="Select fighter ${j?'B':'A'} · ${esc(z.name)}" class="choose" onclick="choose('${j}')">${photo(z)}<span><small>Fighter ${j?'B':'A'} ${rankChip(z,f.division)}</small>${esc(z.name)}</span>${icon('search',16)}</button>`).join('')}
- </div><details class="simSettings" ${typeof window==='undefined'||window.innerWidth>900?'open':''}><summary>${icon('tune',18)} Settings &amp; weight</summary>
+ </div><details class="simSettings" ${typeof window==='undefined'||window.innerWidth>900?'open':''}><summary>${icon('tune',18)} Eras &amp; settings</summary>
  <div class="cols"><label>Show<select id="nrounds" onchange="simulate(true)">${opts([[0,'Both'],[3,'3 rounds'],[5,'5 rounds']],0)}</select></label><label>Trials per format<select id="trials" onchange="outdated()">${opts([[1000,'1,000'],[10000,'10,000'],[100000,'100,000'],[1000000,'1,000,000']],10000)}</select></label></div>
- ${weightControls(f)}
+ ${typeof Intelligence!=='undefined'?Intelligence.sim(f):''}<div id="mi-weight">${weightControls(f)}</div>${typeof Octagon!=='undefined'?Octagon.controls(f):''}
  <h4>Scenario adjustments</h4>
  ${[['stand','Striking advantage'],['grap','Grappling advantage'],['pace','Finish likelihood']].map(([id,t])=>`<label>${t}<output id="${id}v">Neutral</output><input type="range" min="-10" max="10" value="0" id="${id}" oninput="adjust(this)"><span class="ends">${id==='pace'?'<span>Decision</span><span>Finish</span>':`<span>${esc(last(a))}</span><span>${esc(last(b))}</span>`}</span></label>`).join('')}
  ${thin&&[a,b].some(z=>sdIndex[z.id]?.record)?`<label class="row experiment"><input type="checkbox" onchange="preferSherdog=this.checked;simulate(true)" ${preferSherdog?'checked':''}> Prefer Sherdog where available</label>`:''}
- ${btn('Reset assumptions','preferSherdog=false;render()','text full')}</details>
+ ${btn('Reset assumptions','resetSimulation()','text full')}</details>
  ${btn('Run simulation','runNow()','primary full','sim')}
  <div class="pins" id="pins">${pinsView()}</div>
  </section><div>${hero(f,true)}<div id="runs"></div></div></div>
@@ -103,21 +105,24 @@ function simView(){
  <p>The starting estimate uses UFC matchup statistics and method tendencies. The model updates stoppage risks by scheduled length, round, opening pace, maintenance of output, late striking and grappling margins, damage absorbed, knockdowns, KO losses and movement between weight classes. Short histories shrink toward neutral. Pace is a proxy for conditioning. Two decimal places help compare formats, though real uncertainty is much larger. Tactics, injuries, opposition and early finishes complicate that estimate.</p>
  <details><summary>Training and accuracy</summary><p>We fitted the round model on ${num(replayData.atRisk)} observed rounds in ${num(replayData.trained)} UFC bouts before 2024, with ${num(replayData.decisions)} decisions. A shared competing-risks regression predicts stoppages. A second regression predicts the decision winner. Both use regularization and earlier UFC information. See the ${btn('backtest',"go('audit')",'text')} for the 2024–26 replay. The model excludes draws, DQs and no contests. It does not simulate individual judges or know who leads on points mid-fight.</p></details>
  <details><summary>What the sliders change</summary><p>Each full advantage shifts the matching KO or submission log weight by 0.45 for each fighter in opposite directions, and the decision log odds by 0.4. Finish likelihood shifts all stoppage log weights by up to 0.65 relative to survival. Extra trials reduce random variation. The underlying estimates retain their uncertainty.</p></details>`)}
- ${roundContext(a,b)}<div class="cols">${styleTable(a,b)}${styleTable(b,a)}</div>${styleKey()}`
+ <div id="mi-context">${simulationContext(a,b)}</div>`
+}
+function resetSimulation(){preferSherdog=false;if(typeof Intelligence!=='undefined')Intelligence.reset();render()}
+function simulationContext(a,b){
+ return roundContext(a,b)+'<div class="cols">'+styleTable(a,b)+styleTable(b,a)+'</div>'+styleKey()
 }
 function priorInfo(f){
  return `<div class="cols">${sides(f).map(z=>{const v=preData(z);return `<div><h4>${esc(z.name)}</h4>${kv('Measured UFC fights',z.s.n)+kv('Pro record',esc(v.record))+kv('Method source',esc(v.source))+kv('Pro timeline entries',v.n)+kv('KO / Sub / Dec wins',v.win.join(' / '))+kv('KO / Sub / Dec losses',v.loss.join(' / '))+btn('Inspect pro history',"profile("+z.i+",'Pro history')",'text')}</div>`}).join('')}</div>`+note('This is an exploratory scenario outside the validated forecast. The smaller measured sample sets the starting UFC model weight to 0, ⅓ or ⅔ for zero, one or two appearances. The balance uses shrunk pro win/loss ratios and UFC Elo. Method estimates mix recorded wins and opponent losses with ten prior outcomes. Prior KO/submission/decision shares are 33/19/48% over three rounds and 40/20/40% over five. Missing records contribute neutral strength. Regional competition quality varies widely. The round model then updates the risks using the available UFC evidence. The odds tracker keeps the original UFC-only estimate.')
 }
 function pinsView(){return lineups.length?`<h4>Pinned matchups</h4>${lineups.map((pair,i)=>`<div class="row btw"><button class="text" onclick="restoreMatch(${i})">${esc(pair.map(z=>z.name).join(' vs '))}</button><button class="sbtn" aria-label="Remove pin" onclick="lineups.splice(${i},1);savePins()">${icon('x')}</button></div>`).join('')}`:''}
-function savePins(){try{localStorage.setItem('fight-pairs',JSON.stringify(lineups))}catch{}el('pins').innerHTML=pinsView()}
+function savePins(){try{accountStorage.setItem('fight-pairs',JSON.stringify(lineups))}catch{}el('pins').innerHTML=pinsView()}
 function pinMatch(){
  let pair=simPair.map(i=>({name:roster[i].name,id:roster[i].id}))
  lineups=[pair,...lineups.filter(q=>q.map(z=>z.name).join('|')!==pair.map(z=>z.name).join('|'))].slice(0,24);savePins();notify('Pair pinned on this browser')
 }
 function restoreMatch(i){const p=lineups[i].map(x=>roster.find(z=>x.id&&z.id===x.id)||resolve(x.name));if(p.some(z=>!z))return notify('One profile is unavailable.');simPair=p.map(z=>z.i);simF=null;render()}
 function runNow(){
- simulate()
- if(window.innerWidth<=900&&!el('runs').querySelector('.error'))main.querySelector('.hero')?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+ if(simulate()&&window.innerWidth<=900)ViewPosition.reveal(main.querySelector('.hero'))
 }
 function outdated(){BellChart.halt();const tag=el('main')?.querySelector?.('.hero .probLabel');if(tag){tag.textContent='Last run';tag.title='Settings changed'};el('runs').innerHTML=note('Settings changed. Run the simulation for new results.')}
 function adjust(e){let n=+e.value;el(e.id+'v').textContent=n?pos(n)+n:'Neutral';outdated()}
@@ -137,10 +142,13 @@ function showFormat(i){
  // Retain each fighter’s actual ranking division, even at catchweight or open weight.
  el('main').querySelectorAll?.('.hero .heroPerson').forEach((node,j)=>{
   const z=clockSides[j],division=out.m.weight.div
-  node.querySelector('.heroRank').innerHTML=rankStrip(z,division)
-  node.setAttribute('aria-label',z.name+' profile'+rankAria(z,division))
+  node.querySelector('.heroRank').innerHTML=z.asOf?esc(z.asOf):rankStrip(z,division)
+  const currentRecord=node.querySelector('.name small'),markers=node.querySelector('.name .form')
+  if(currentRecord)currentRecord.textContent=z.asOf?shortRec(z.s)+' UFC':recordOf(z)
+  if(markers)markers.innerHTML=form(z.bouts)
+  node.setAttribute('aria-label',z.name+' profile'+(z.asOf?' · '+z.asOf:rankAria(z,division)))
   const picker=el('main').querySelectorAll('.selectPair .choose small')[j]
-  if(picker)picker.innerHTML='Fighter '+(j?'B':'A')+' '+rankChip(z,division)
+  if(picker)picker.innerHTML='Fighter '+(j?'B':'A')+' '+(z.asOf?esc(z.asOf):rankChip(z,division))
  })
 }
 function simReport(results){
@@ -153,20 +161,29 @@ function simReport(results){
 }
 function simulate(keepSeed=false){
  BellChart.halt()
- const f=simulated(),[a,b]=sides(f)
+ const f=typeof Intelligence!=='undefined'?Intelligence.scenario(simulated()):simulated(),[a,b]=sides(f)
  if(a===b){el('runs').innerHTML=note('Choose two different fighters.');return}
  if(!roundDB){el('runs').innerHTML=note('Round history unavailable. Retry to run the model with complete inputs.')+btn('Retry','retryRounds()','subtle','sync');return}
  const weight=weightSettings(f)
  if(weight.error){outdated();el('runs').innerHTML=note(weight.error);return}
- const cfg={count:+el('trials').value,u:+el('stand').value/10,v:+el('grap').value/10,t:+el('pace').value/10,weight}
- if(el('priorInputs')){el('priorInputs').innerHTML=priorInfo(f);prepareProspects([a,b])}
+ const cfg={scenario:typeof Octagon!=='undefined'?Octagon.settings(f):null,count:+el('trials').value,u:+el('stand').value/10,v:+el('grap').value/10,t:+el('pace').value/10,weight}
+ if(el('priorInputs')){
+  el('priorInputs').innerHTML=f.eraPair?note('Historical scenarios use the UFC record through each selected date. Current professional records are excluded.'):priorInfo(f)
+  if(!f.eraPair)prepareProspects([a,b])
+ }
+ const context=el('mi-context'),eraKey=f.eraPair?.map(z=>z.asOf||'current').join('/')||''
+ if(context?.dataset&&(context.dataset.era||'')!==eraKey){
+  context.dataset.era=eraKey
+  context.innerHTML=simulationContext(a,b)
+  loadPace()
+ }
  const len=+el('nrounds').value,seed=keepSeed&&clockSettings?clockSettings.seed:(Math.random()*4294967296)>>>0
  const outcomes=(len?[len]:[3,5]).map(n=>experiment(f,n,cfg,seed)),q=outcomes[0],p=outcomes[1]
  const leaders=outcomes.map(r=>r.p>=.5?a:b)
  const weightInfo=q.m.weight,warnings=weightWarnings(weightInfo)
- if(q.m.mode!=='UFC model')warnings.push('Limited UFC evidence. This scenario blends in professional records and falls outside the backtest.')
- if([a,b].some(z=>!isListed(z)))warnings.push('Includes an unconfirmed or historical fighter. Hypothetical matchups use age today.')
- if(cfg.u||cfg.v||cfg.t)warnings.push('Manual adjustments are outside the backtest.')
+ if(q.m.mode!=='UFC model')warnings.push(f.eraPair?'Limited UFC evidence. Historical fighters use only the UFC record at the chosen date.':'Limited UFC evidence. This scenario blends in professional records and falls outside the backtest.')
+ if(!f.eraPair&&[a,b].some(z=>!isListed(z)))warnings.push('Includes an unconfirmed or historical fighter. Hypothetical matchups use age today.')
+ if(cfg.u||cfg.v||cfg.t||cfg.scenario)warnings.push('Manual adjustments are outside the backtest.')
  let desc=outcomes.map((r,j)=>'<b>'+r.len+' rounds</b> · '+esc(last(leaders[j]))+' '+pct(Math.max(r.p,1-r.p),2)).join(' &nbsp; / &nbsp; ')
  if(p){
   const d=p.p-q.p
@@ -182,12 +199,14 @@ function simulate(keepSeed=false){
  }
  const clock=clockView(f,outcomes,cfg,seed)
  el('runs').innerHTML=(warnings.length?'<div class="caution topWarn">'+warnings.join(' ')+'</div>':'')+
- weightHeadline(f,outcomes,cfg)+BellChart.view()+panel((weightInfo.open?'Open weight · exploratory':q.m.mode)+' · '+num(cfg.count)+' per format',
+ (typeof Intelligence!=='undefined'?Intelligence.snapshotNotes(f):'')+weightHeadline(f,outcomes,cfg)+BellChart.view()+
+ (typeof Intelligence!=='undefined'?Intelligence.branches(f,outcomes):'')+panel((weightInfo.open?'Open weight · exploratory':q.m.mode)+' · '+num(cfg.count)+' per format',
  '<div>'+desc+'</div>'+simReport(outcomes)+'<div class="'+(p?'outcomes':'')+'">'+outcomes.map(o=>formatSummary(f,o)).join('')+'</div><details><summary>Every finish by winner, round and method</summary>'+outcomes.map(o=>perRound(f,o)).join('')+'</details>')+
- effectPanel(f,outcomes)+weightPanel(f,outcomes,cfg)+reservesPanel(f,outcomes)+clock+StyleMap.view(f)
+ (typeof Octagon!=='undefined'?Octagon.contextPanel(f,q,cfg):'')+effectPanel(f,outcomes)+weightPanel(f,outcomes,cfg)+reservesPanel(f,outcomes)+clock+(f.eraPair?'':StyleMap.view(f))
  const initial=f.id&&p&&rounds(f)===5?1:0
  if(initial&&el('simclock'))clockPick(initial,0)
  else showFormat(0)
+ return true
 }
 async function retryRounds(){
  try{roundDB=await api('rounds');render()}catch{notify('Round data is still unavailable.')}

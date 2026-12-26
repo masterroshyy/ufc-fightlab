@@ -22,21 +22,37 @@ const Sports=(()=>{
  const tabs={board:['card','Scoreboard','Games'],sim:['sim','Simulator','Simulator'],players:['users','Athletes','Players'],teams:['stats','Standings','Ranks'],odds:['odds','Odds tracker','Odds'],bets:['bets','My bets','My bets'],news:['news','News','News'],report:['audit','Model report','Report']}
  const e=esc
  const sid=s=>String(s??'').replace(/[^a-zA-Z0-9_.:-]/g,'')
- const get=(key,d)=>{try{return JSON.parse(localStorage.getItem('fl2-'+key))??d}catch{return d}}
- const save=(key,v)=>{try{localStorage.setItem('fl2-'+key,JSON.stringify(v));return true}catch{return false}}
+ const get=(key,d)=>{try{return JSON.parse(accountStorage.getItem('fl2-'+key))??d}catch{return d}}
+ const save=(key,v)=>{if(key==='favorites'&&typeof Pulse!=='undefined')Pulse.saveFavorites(v);try{accountStorage.setItem('fl2-'+key,JSON.stringify(v));return true}catch{return false}}
  const badge=(t,cl='')=>`<span class="sp-tag ${cl}">${e(t)}</span>`
  const bar=(label,value,cls='')=>`<div class="sp-stat ${cls}"><small>${e(label)}</small><strong>${value}</strong></div>`
  const kpi=items=>`<div class="sp-kpis">${items.join('')}</div>`
  const action=(label,js,cl='',ic='')=>btn(label,'Sports.'+js,cl,ic)
- const switcher=(rows,key,fn)=>`<div class="sp-switch">${rows.map(([v,label])=>`<button class="${v===key?'on':''}" onclick="Sports.${fn}('${v}')">${e(label)}</button>`).join('')}</div>`
+ const switcher=(rows,key,fn)=>`<div class="sp-switch">${rows.map(([v,label])=>`<button class="${v===key?'on':''}" aria-pressed="${v===key}" onclick="Sports.${fn}('${v}')">${e(label)}</button>`).join('')}</div>`
  const smalldate=g=>g.dateOnly?when(g.start,'date'):when(g.start,'stamp')+' ET'
  const textDate=x=>Date.parse(x)?when(x,'stamp')+' ET':'Date pending'
  const label=s=>e(s.abbr||s.name)
  const teamColor=(x,alt)=>/^[0-9a-f]{6}$/i.test(x?.color?.replace('#',''))?'#'+x.color.replace('#',''):alt
+ // A quick score update can omit artwork. Only carry a source across
+ // ticks for the same league, team ID and name. Never carry scores here.
+ const teamArt=new Map(),brokenArt=new Map()
+ function failedLogo(img){
+  const url=img.getAttribute('src')
+  if(brokenArt.size>=256)brokenArt.delete(brokenArt.keys().next().value)
+  brokenArt.set(url,Date.now()+60000)
+  if(img.previousElementSibling)img.previousElementSibling.hidden=false
+  img.remove()
+ }
  const portrait=(x,cl='')=>{
-  const url=x?.photo||x?.logo||''
   const name=x?.name||x?.abbr||'–'
-  return `<span aria-hidden="true" class="sp-avatar ${cl} ${x?.photo?'sp-face':''}" style="--acc:${teamColor(x,'#587aa0')}"><b>${e(x?.abbr||name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</b>${/^https:\/\//.test(url)?`<img loading="lazy" src="${e(url)}" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.hidden=true" onerror="this.remove()" referrerpolicy="no-referrer">`:''}</span>`
+  const key=!x?.photo&&x?.id&&x?.name&&!solo()?JSON.stringify([c.id,x.id,x.name]):''
+  if(key&&/^https:\/\//.test(x.logo)){
+   if(teamArt.size>=512&&!teamArt.has(key))teamArt.delete(teamArt.keys().next().value)
+   teamArt.set(key,x.logo)
+  }
+  const url=x?.photo||x?.logo||teamArt.get(key)||''
+  const show=/^https:\/\//.test(url)&&!(brokenArt.get(url)>Date.now())
+  return `<span aria-hidden="true" class="sp-avatar ${cl} ${x?.photo?'sp-face':''}" style="--acc:${teamColor(x,'#587aa0')}"><b>${e(x?.abbr||name.split(' ').slice(0,2).map(x=>x[0]).join(''))}</b>${show?`<img loading="${cl==='sp-crest'||cl==='sp-big'?'eager':'lazy'}" src="${e(url)}" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)" referrerpolicy="no-referrer">`:''}</span>`
  }
  const empty=(h,p,cta='')=>`<div class="sp-empty">${icon('info',22)}<h3>${e(h)}</h3>${sub(e(p))}${cta}</div>`
  const loading=(name='games')=>`<div class="loading sp-loading"><span></span>Loading ${e(name)}…</div>`
@@ -50,12 +66,18 @@ const Sports=(()=>{
  const inUse=q=>q?.book==='DraftKings'
  const priced=g=>inUse(g.odds)&&['a','b','over','under','spreadA','spreadB','draw'].some(k=>dec(g.odds[k]))
  const priceAge=q=>Math.floor((Date.now()-Date.parse(q?.asof))/60000)
- const currentQuote=g=>future(g)&&priced(g)&&priceAge(g.odds)>=0&&priceAge(g.odds)<3&&data.origin!=='saved'&&!firstError&&!g.saved
+ const currentQuote=g=>future(g)&&priced(g)&&priceAge(g.odds)>=0&&priceAge(g.odds)<3&&['feed','cache'].includes(data?.origin)&&!data.stale&&!firstError&&!g.saved&&!g.dateOnly&&!g.odds?.saved&&!g.odds?.manual
  const activeScore=x=>e(x.scoreText||(x.score??'–'))
  const isResult=g=>g.state==='post'||g.state==='in'
  const scoreOrPrice=(g,j)=>isResult(g)?activeScore(sides(g)[j]):future(g)&&priced(g)?am(g.odds[j?'b':'a']):'—'
  const winner=(g,j)=>g.state==='post'&&(sides(g)[j].winner??(sides(g)[j].score>sides(g)[1-j].score))
- const etDate=x=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(x)
+ const eastern=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'})
+ const etDate=x=>eastern.format(x)
+ const scheduled=g=>future(g)||g?.state==='pre'&&g.dateOnly&&etDate(Date.parse(g.start))===etDate(Date.now())
+ const freshStamp=t=>Date.parse(t)<=Date.now()+5000&&Date.now()-Date.parse(t)<180000
+ const boardDelayed=()=>firstError||data?.origin==='saved'||data?.stale||data?.summaryOnly||!freshStamp(data?.checked)
+ const liveNow=g=>g?.state==='in'&&!firstError&&!g.saved&&!g.stale&&data?.origin!=='saved'&&!data?.stale&&freshStamp(g.checked||data?.checked)
+ let lastBoard=0,lastDirectory=0,lastNews=0,lastProps=0,selectedByUser=false
  const dateShift=(date,n)=>etDate(new Date(Date.parse((date||etDate(Date.now()))+'T16:00Z')+86400000*n))
  const me=()=>state?.games?.find(g=>String(g.id)===selected)
  const getId=x=>String(x?.id||'')
@@ -64,11 +86,12 @@ const Sports=(()=>{
  let sim={one:'',two:'',neutral:false,window:12,bestOf:3,adjust:0,runs:10000,seed:1},newsMode='latest'
  let favorites=get('favorites',[])
  const path=(section,code='')=>'sports/'+c.id+'/'+section+(code?'/'+encodeURIComponent(code):'')
- function leagueBar(){
+ function leagueBar(override){
   const target=el('sportBar')
   if(!target)return
-  const pick=current()?group(c.id):'card'
-  target.innerHTML=`<div class="wrap sp-track"><div id="sp-scroll" aria-label="Sports">${sections.map(([id,name,draw])=>`<button data-pick="${id}" ${pick===id?'aria-current="true"':''} onclick="Sports.open('${id}')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${draw}"/></svg>${name}</button>`).join('')}</div><button class="sp-all" onclick="Sports.allSports()" aria-label="All sports and leagues">${icon('dots',18)}<span>All sports</span></button></div>`
+  const pick=override?group(override):current()?group(c.id):'card'
+  if(target.querySelector?.('[aria-current]')?.dataset.pick===pick)return
+  target.innerHTML=`<div class="wrap sp-track"><button id="ar-home" aria-label="Command center" onclick="Arena.open('home')">${icon('dots',17)}<b>Home</b></button><div id="sp-scroll" aria-label="Sports">${sections.map(([id,name,draw])=>`<button data-pick="${id}" ${pick===id?'aria-current="true"':''} onclick="Sports.open('${id}')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${draw}"/></svg>${name}</button>`).join('')}</div><button type="button" class="sp-all" aria-label="My hub" id="px-launch" onclick="Pulse.show()">${icon('stats',16)}<b>My hub</b></button><button class="sp-all"  onclick="Sports.allSports()" aria-label="All sports and leagues">${icon('dots',18)}<span>All sports</span></button></div>`
   const chosen=target.querySelector?.('[aria-current]')
   if(chosen){const sc=chosen.parentNode;sc.scrollLeft=chosen.offsetLeft+chosen.offsetWidth<=sc.clientWidth-15?0:Math.max(0,chosen.offsetLeft-sc.clientWidth*.5+chosen.offsetWidth/2)}
  }
@@ -76,6 +99,7 @@ const Sports=(()=>{
   popup('All sports',`<div class="sp-allgrid">${sections.map(([id,title,draw])=>`<div><h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${draw}"/></svg>${title}</h3>${(groups[id]||[id]).map(k=>action(k==='card'?'UFC FightLab':leagues.get(k).label,`open('${k}')`,current()&&c.id===k?'primary':'')).join('')}</div>`).join('')}</div>`,true)
  }
  function open(id,t='board',game='',push=true){
+  if(typeof Arena!=='undefined'&&active==='arena')Arena.leave()
   if(id==='card'){
    leave()
    if(roster)go('card')
@@ -87,33 +111,48 @@ const Sports=(()=>{
   const change=!current()||c?.id!==id
   active='sport'
   if(change){
-   uid++;c=leagues.get(id);data=state=directory=articles=props=reportData=null;teamData=new Map();extra=new Map()
+   if(tab==='bets'||t==='bets'){betsMode=slip.length?'slip':'plays';ledgerFilter=ledgerStatus='all'}
+   uid++;selectedByUser=false;c=leagues.get(id);data=state=directory=articles=props=reportData=null;teamData=new Map();extra=new Map()
    loadedDir=loadedNews=loadingProps=fetching=firstError=false;day=selected=pickedEvent=matchSearch=articleSearch=boardSearch=focusTeam='';category=standingsGroup='all';detail='overview';marketMode='lines';newsMode='latest';sortBy='rank';oddsQuery=propType=propNeedle='';compare=[];sim={...sim,one:'',two:'',seed:1,adjust:0,neutral:false,window:12}
    if(typeof ProfitDesk!=='undefined')ProfitDesk.mount(false)
    if(typeof DKCards!=='undefined')DKCards.mount(false)
   }
   tab=Object.hasOwn(tabs,t)?t:'board'
-  if(game)selected=String(game)
+  if(game){selectedByUser=true;selected=String(game);if(field())pickedEvent=selected;category='all';boardSearch=''}
   if(push)storeRoute()
   main.setAttribute('data-page','sports');main.setAttribute('data-league',c.id);document.body.classList.add('sp-mode')
   document.title=c.label+' • FightLab'
   leagueBar();navigation()
   if(change)update(false,true)
-  else renderPage()
+  else{
+   renderPage()
+   if(!fetching&&(tab==='board'||tab==='odds'||tab==='bets'&&betsMode==='plays')&&Date.now()-lastBoard>(fastBoard()?20000:85000))update(false,false,fastBoard())
+  }
   ensureTab()
   clearInterval(timer)
-  timer=setInterval(poll,90000)
+  timer=setInterval(poll,30000)
   window.scrollTo(0,0)
  }
- function poll(){
-  if(!current()||document.hidden||modal.open||fetching)return
-  const optimizer=tab==='bets'&&betsMode==='optimizer'
-  if(!optimizer&&['INPUT','SELECT'].includes(document.activeElement?.tagName))return
-  if(tab==='odds'&&marketMode==='props')loadProps(true)
-  if(tab==='sim'&&wxFrame&&weatherCache.get(wxFrame.key)?.until<=Date.now())renderPage()
-  if(optimizer||['board','odds'].includes(tab)&&(!day||day>=etDate(Date.now())))update()
+ function fastBoard(){
+  if(tab!=='board'||c.kind==='boxing')return false
+  const list=field()?state?.events:state?.games
+  return category==='in'&&(!day||day===etDate(Date.now()))||list?.some(g=>g.state==='in'||
+    g.state==='pre'&&!g.dateOnly&&Date.parse(g.start)-Date.now()<120000&&Date.now()-Date.parse(g.start)<6*3600000)
  }
- if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',()=>{if(!document.hidden&&current()){renderPage();poll()}})
+ function poll(resumed=false){
+  if(!current()||document.hidden||modal.open||fetching)return
+  if(['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)&&document.activeElement.type!=='date')return
+  const optimizer=tab==='bets'&&['plays','optimizer'].includes(betsMode)
+  if(tab==='news'&&Date.now()-lastNews>=900000)loadNews(true)
+  if(['players','teams','sim'].includes(tab)&&!solo()&&Date.now()-lastDirectory>=1800000)loadDirectory(true)
+  if(tab==='odds'&&marketMode==='props'&&Date.now()-lastProps>=90000)loadProps(true)
+  if(tab==='sim'&&wxFrame&&weatherCache.get(wxFrame.key)?.until<=Date.now())renderPage()
+  const fast=fastBoard()
+  const due=resumed||Date.now()-lastBoard>=(fast?25000:85000)
+  if(due&&(optimizer||fast||['board','odds','sim','report'].includes(tab)&&(!day||day>=etDate(Date.now()))||
+    solo()&&['teams','players'].includes(tab)&&Date.now()-lastBoard>300000))update(false,false,fast)
+ }
+ function resume(){if(current()){renderPage();poll(true)}}
  function leave(){
   uid++;clearInterval(timer);clearTimeout(searchTimer);sideModal++
   document.body?.classList?.remove('sp-mode')
@@ -124,10 +163,17 @@ const Sports=(()=>{
   if(location.hash!==hash)window.history.pushState(null,'',hash)
  }
  function route(key){
+  if(typeof Arena!=='undefined'&&Arena.route(key))return true
+  if(active==='arena'&&typeof Arena!=='undefined')Arena.leave()
   const match=/^sport\/([-a-z0-9]+)(?:\/([a-z]+))?(?:\/([\w.:-]+))?$/.exec(key)
   if(match&&leagues.has(match[1])){open(match[1],match[2],match[3],false);return true}
   if(current())leave()
-  return false
+  return IRL.route(key)
+ }
+ function archiveNav(id){
+  document.body?.classList?.[id==='ufc'?'remove':'add']('sp-mode')
+  if(id==='ufc'){leagueBar('card');setNav();return}
+  c=leagues.get(id);tab='report';leagueBar(id);navigation()
  }
  function navigation(){
   const order=['board','sim','players','teams','odds','bets','news','report']
@@ -136,7 +182,7 @@ const Sports=(()=>{
    const title=k==='teams'&&solo()?'Rankings':k==='board'&&field()?'Events':name
    return `<button class="sp-nav-${k} ${k===tab?'active':''}" ${k===tab?'aria-current="page"':''} onclick="Sports.open('${c.id}','${k}')">${icon(ic)}<span>${title}</span><span class="abbrev">${k==='board'&&field()?'Events':small}</span></button>`
   }).join('')+`<button class="sp-nav-more ${['teams','report','news'].includes(tab)?'active':''}" onclick="Sports.more()">${icon('dots')}More</button>`
-  el('tools').innerHTML=`<button class="sbtn" aria-label="Search athletes" onclick="Sports.search() ">${icon('search',21)}</button><button class="sbtn" aria-label="Sources and coverage" onclick="Sports.sources()">${icon('data',20)}</button><button class="sbtn" aria-label="Lock dashboard" onclick="lockDashboard()">${icon('lock',19)}</button>`
+  if(!el('tools').querySelector?.('[aria-label="Search athletes"]'))el('tools').innerHTML=`<button class="sbtn" aria-label="Search athletes" onclick="Sports.search() ">${icon('search',21)}</button><button class="sbtn" aria-label="Sources and coverage" onclick="Sports.sources()">${icon('data',20)}</button>${accountControl()}`
  }
  function more(){
   popup(c.label,`<div class="extraNav">${['teams','news','report'].map(k=>`<button onclick="Sports.open('${c.id}','${k}')">${icon(tabs[k][0])}${k==='teams'&&solo()?'Rankings':tabs[k][1]}${icon('down')}</button>`).join('')}</div>`)
@@ -151,33 +197,51 @@ const Sports=(()=>{
   const games=[...new Map([...(d.games||[])].filter(g=>g.a&&g.b).map(g=>[String(g.id),g])).values()]
   const history=[...(d.history||[]),...games.filter(g=>g.state==='post')]
   const model=M.build(c,history)
+  model.learning=d.learning
   const allGames=day?games:[...new Map([...games,...model.history.slice(-150)].map(x=>[getId(x),x])).values()]
-  const priority=g=>g.state==='in'?0:future(g)?1:g.state==='post'?3:2
+  const priority=g=>liveNow(g)?0:scheduled(g)?1:g.state==='post'?3:2
   allGames.sort((a,b)=>priority(a)-priority(b)||(priority(a)===3?-1:1)*(Date.parse(a.start)-Date.parse(b.start)))
   const events=[...(d.events||[])].sort((a,b)=>priority(a)-priority(b)||(priority(a)===3?-1:1)*(Date.parse(a.start)-Date.parse(b.start)))
   state={games:allGames,events,model,fieldPlayers:field()?M.fieldForm(events,d.players||[]):[]}
   reportData=null
-  if(!me())selected=getId(allGames.find(g=>favoriteGame(g)&&future(g))||allGames.find(g=>future(g)&&priced(g))||allGames.find(g=>g.state==='in'||future(g))||allGames.find(g=>g.state==='post')||allGames[0])
-  if(!events.some(x=>getId(x)===pickedEvent))pickedEvent=getId(events.find(x=>x.state==='in')||events.find(x=>x.state==='pre'&&x.field?.length)||events.find(x=>x.field?.length)||events[0])
+  if(!me())selected=getId(allGames.find(liveNow)||allGames.find(g=>favoriteGame(g)&&scheduled(g))||allGames.find(g=>future(g)&&priced(g))||allGames[0])
+  if(!events.some(x=>getId(x)===pickedEvent))pickedEvent=getId(events.find(liveNow)||events.find(scheduled)||events.find(x=>x.field?.length)||events[0])
  }
- async function update(force=false,first=false){
+ async function update(force=false,first=false,fast=false){
+  lastBoard=Date.now()
   const seq=++requestId,job=uid
-  fetching=true;firstError=false
-  const apply=d=>{
+  const entrance=first&&el('fl-arrival')?.finished
+  fetching=true
+  const apply=(d,preview=false)=>{
    if(job!==uid||seq!==requestId||!current())return
-   const old=me()
-   if(old&&(old.state!=='post'||extra.get('game'+old.id)===false))extra.delete('game'+old.id)
+   // Fetch new reports without dropping the table a reader is using.
+   for(const [key,entry] of extra)if(key.startsWith('game')&&(force||entry?.game?.state!=='post'))invalidateGame(key)
+   if(!preview&&data&&first&&detail==='overview'&&!selectedByUser){
+    selected=''
+    if(field())pickedEvent=''
+   }
    setData(d);renderPage()
   }
-  const url=path('board')+'?day='+day.replaceAll('-','')
+  const url=path('board')+'?day='+day.replaceAll('-','')+(fast?'&live=1':'')
   if(first||!data)renderPage()
-  if(first&&!day)api(url+'&cached=1').then(d=>{if(!data&&fetching)apply(d)}).catch(()=>{})
+  // Start both requests immediately. Avoid rendering hundreds of rows twice
+  // during login if the network already caught up with the cached board.
+  let received=false
+  if(first&&!day)api(url+'&cached=1').then(async d=>{
+   if(entrance)await entrance
+   if(!received&&!data&&(fetching||firstError))apply(d,true)
+  }).catch(()=>{})
   try{
    const d=await api(url+(force?'&sync=1':''))
+   received=true
+   if(entrance)await entrance
+   const idle=data&&ViewPosition.idle()
+   if(idle)await idle
    if(seq!==requestId||job!==uid)return
-   fetching=false;apply(d)
-   if(force)notify(d.origin==='saved'?'Feed unavailable · showing saved data':'Scoreboard checked')
+   fetching=false;firstError=false;apply(d)
+   if(force&&!fast)notify(boardDelayed()?'Showing the last available update':d.partial?'Partial scoreboard update':'Scoreboard checked')
   }catch{
+   if(entrance)await entrance
    if(seq!==requestId||job!==uid)return
    fetching=false;firstError=true
    if(current())renderPage()
@@ -187,80 +251,188 @@ const Sports=(()=>{
   if(tab==='news'){loadedNews=false;loadNews(true)}
   if(['teams','players'].includes(tab)&&!solo()){loadedDir=false;teamData.clear();loadDirectory(true)}
   if(tab==='odds'&&marketMode==='props')loadProps(true)
-  extra.clear();if(me()&&future(me()))wxForecast(me(),true);update(true);renderPage()
+  for(const key of extra.keys())if(!key.startsWith('game')&&key!=='limit')extra.delete(key)
+  if(me()&&future(me()))wxForecast(me(),true)
+  update(true)
+  const status=tab==='board'&&data&&main.querySelector?.('.sp-sync small')
+  if(status?.firstChild)status.firstChild.nodeValue='Checking sources…'
+  else renderPage()
  }
  function changeDate(v){
-  if(v&&!/^20\d\d-\d\d-\d\d$/.test(v))return
-  day=v;data=state=null;category='all';detail='overview';selected=boardSearch='';sim.one=sim.two=''
-  update(true)
+  if(v&&(!/^20\d\d-\d\d-\d\d$/.test(v)||!Number.isFinite(Date.parse(v))||etDate(Date.parse(v+'T16:00Z'))!==v))return
+  day=v;selectedByUser=false;data=state=null;firstError=false;category='all';detail='overview';selected=boardSearch='';sim.one=sim.two=''
+  storeRoute();update(true)
  }
  function title(){
   const options=groups[group(c.id)]
   const headerLabel=tab==='teams'&&solo()?'Rankings':tab==='board'&&field()?'Events':tabs[tab][1]
   const chooser=options?`<select class="sp-league" aria-label="League" onchange="Sports.open(this.value,'${tab}')">${opts(options.map(id=>[id,leagues.get(id).label]),c.id)}</select>`:`<span class="sp-leagueword">${e(c.label)}</span>`
-  const stamp=tab==='news'?articles:tab==='odds'&&marketMode==='props'?props:tab==='teams'&&!solo()?directory:data
-  return `<div class="sp-title"><div>${chooser}<h1>${headerLabel}</h1></div><div class="sp-sync"><small>${fetching?'Checking sources…':firstError||stamp?.origin==='saved'||stamp?.stale?'Saved snapshot':stamp?.checked?'Checked':'League feed'}<b>${stamp?.checked?textDate(stamp.checked):''}</b></small>${action('Refresh','refreshAll()','subtle','sync')}</div></div>`
+  const stamp=tab==='news'?articles:tab==='odds'&&marketMode==='props'?props:['players','teams'].includes(tab)&&!solo()?directory:data
+  return `<div class="sp-title"><div>${chooser}<h1>${headerLabel}</h1></div><div class="sp-sync">${tab==='board'?IRL.archiveLink(c.id,'Results'):''}<small>${fetching?'Checking sources…':firstError||stamp?.origin==='saved'||stamp?.stale?'Saved snapshot':stamp?.partial?'Partial feed':stamp?.checked?'Checked':'League feed'}<b>${stamp?.checked?textDate(stamp.checked):''}</b></small>${action('Refresh','refreshAll()','subtle','sync')}</div></div>`
  }
  function renderPage(){
   if(!current())return
-  const scroll=el('sp-list')?.scrollTop||0,across=el('sp-list')?.scrollLeft||0,old=el('sp-teams')?.scrollTop||0
-  const focused=document.activeElement
-  const input=main.contains(focused)&&focused.tagName==='INPUT'&&focused.id?{id:focused.id,at:focused.selectionStart}:null
-  const body=data||['news','bets'].includes(tab)||(['players','teams'].includes(tab)&&!solo())?({board:boardPage,sim:simPage,players:playersPage,teams:standings,odds:oddsPage,bets:betsPage,news:newsPage,report:reportPage})[tab]():firstError?empty('Feed unavailable','Try the latest slate or reconnect.',action('Latest slate',"changeDate('')",'primary')):loading(c.label)
-  main.innerHTML=title()+`<div class="sp">${body}</div>`
+  const prev=el('sp-list')
+  const hold=prev&&ViewPosition.scroller(prev,'.sp-game')
+  const typing=document.activeElement?.id==='sp-findgame'?document.activeElement:null
+  const body=data||['news','bets'].includes(tab)||(['players','teams'].includes(tab)&&!solo())?({board:boardPage,sim:simPage,players:playersPage,teams:standings,odds:oddsPage,bets:betsPage,news:newsPage,report:reportPage})[tab]():firstError?unavailable():loading(c.label)
+  const part=tab==='board'?[day,category,field()?pickedEvent:selected,detail]:tab==='bets'?betsMode:tab==='odds'?marketMode:tab==='news'?newsMode:''
+  const restore=ViewPosition.capture(main,c.id+'/'+tab+'/'+part)
+  const archive=tab==='report'?'<div class="irla-report"><p>Review predictions recorded before each event.</p>'+IRL.archiveLink(c.id)+'</div>':''
+  ViewPosition.paint(main,title()+(tab==='bets'&&betsMode!=='log'?AccountJournal.account():'')+archive+`<div class="sp">${body}</div>`)
   Studio.restore(main,tab==='board'?c.id+':'+selected:'')
   if(el('sp-list')){
    const list=el('sp-list')
-   list.scrollTop=scroll;list.scrollLeft=across
+   hold?.(list)
    const target=list.querySelector?.('.sp-selected')
-   if(target&&!scroll&&!across){
+   if(target&&!prev){
     const rect=target.getBoundingClientRect(),area=list.getBoundingClientRect()
     if(rect.bottom>area.bottom)list.scrollTop=rect.top-area.top
     if(rect.right>area.right)list.scrollLeft=rect.left-area.left
    }
   }
-  if(el('sp-teams'))el('sp-teams').scrollTop=old
-  if(input&&el(input.id)){el(input.id).focus({preventScroll:true});if(input.at!=null)el(input.id).setSelectionRange(input.at,input.at)}
+  restore?.()
+  if(!restore&&typing){
+   const search=el('sp-findgame')
+   search?.focus({preventScroll:true})
+   search?.setSelectionRange(typing.selectionStart,typing.selectionEnd)
+  }
  }
  function sources(){
-  popup('Coverage · '+e(c.label),`<div class="sp">${kv('Latest board',textDate(data?.checked))}${kv('Completed results',state?.model.history.length||0)}${kv('Athletes in this index',athletes().length)}${kv('DraftKings games',state?.games.filter(g=>future(g)&&priced(g)).length||0)}
+  const available=athletes()
+  const feed=firstError?'Refresh failed':!data?'Loading':data.origin==='saved'||data.stale?'Saved snapshot':data.partial?'Partial update':data.origin==='cache'?'Cached update':'Provider response'
+  popup('Coverage · '+e(c.label),`<div class="sp">${kv('Board source',feed)}${kv('Latest board',textDate(data?.checked))}${kv('Completed results',state?.model.history.length||0)}${kv('Athletes in this index',available.length)}${kv('With stats or logs in this index',available.filter(x=>x.stats?.length||x.logs?.length).length)}${kv('Current DraftKings games',state?.games.filter(currentQuote).length||0)}${kv('Games with listed prices',state?.games.filter(g=>future(g)&&priced(g)).length||0)}
    <p>Schedules, results, roster details and news come from ESPN where available. CFL.ca, school athletics departments and individual competition sources supply additional coverage. The roster index is a dated snapshot. Open a team or search for an athlete to check for updates. Some schools and leagues publish only partial rosters. Dates use Eastern time.</p>
-   <p>Game-hour forecasts come from Open-Meteo or the National Weather Service. Selected outdoor forecasts scale both teams’ scoring using illustrative, uncalibrated assumptions. Fixed roofs and unconfirmed exposure receive no automatic adjustment. Rest and reported absences are context only.</p><p>Lines come from DraftKings via ESPN. Selected player props come from DraftKings via BettingPros. The board checks again every 90 seconds while visible. The tracker keeps price changes observed here and published openers. A saved price can differ from the sportsbook.</p>
+   <p>Game-hour forecasts come from Open-Meteo or the National Weather Service. Selected outdoor forecasts scale both teams’ scoring using illustrative, uncalibrated assumptions. Fixed roofs and unconfirmed exposure receive no automatic adjustment. Short rest can affect projections. Absence scenarios are manual.</p><p>Lines come from DraftKings via ESPN. Selected player props come from DraftKings via BettingPros. The visible scoreboard checks every 30 seconds near game time or with Live selected, and every 90 seconds otherwise. Live requires a recent in-progress report. Boxing has schedules and results only. The tracker keeps price changes observed here and published openers. A saved price can differ from the sportsbook.</p>
    ${action('Model report',`open('${c.id}','report')`,'primary')} ${link('https://sportsbook.draftkings.com/help/general-betting-rules/market-rules','Market rules')}</div>`)
  }
  function favoriteGame(g){return sides(g).some(x=>favorites.includes(c.id+':'+getId(x)))}
+ function unavailable(){
+  const dates=tab==='board'?'<div class="sp-box sp-asidehead">'+datePick()+'</div>':''
+  const message=day?'Could not check the schedule for '+when(day)+'.':'Could not check the latest schedule.'
+  const retry=action('Retry','refreshAll()','primary','sync')
+  return dates+empty('Feed unavailable',message,retry+(day&&tab!=='board'?action('Latest slate',"changeDate('')",'subtle'):''))
+ }
  function datePick(){
   return `<div class="sp-date">${action('Latest',"changeDate('')",day?'':'sp-on')}<button aria-label="Previous day" onclick="Sports.changeDate('${dateShift(day,-1)}')">‹</button><input type="date" aria-label="Select game date" value="${day||etDate(Date.now())}" onchange="Sports.changeDate(this.value)"><button aria-label="Next day" onclick="Sports.changeDate('${dateShift(day,1)}')">›</button></div>`
  }
  function filtered(){
-  return state.games.filter(g=>(category==='all'||category==='dk'&&priced(g)&&future(g)||category==='stars'&&favoriteGame(g)||(category==='pre'?future(g):g.state===category))&&norm([g.a.name,g.b.name,g.name,g.a.abbr,g.b.abbr].join(' ')).includes(norm(boardSearch)))
+  return state.games.filter(g=>(
+   category==='all'||category==='in'&&liveNow(g)||category==='pre'&&scheduled(g)||category==='post'&&g.state==='post'||
+   category==='dk'&&priced(g)&&future(g)||category==='stars'&&favoriteGame(g)
+  )&&norm([g.a.name,g.b.name,g.name,g.a.abbr,g.b.abbr].join(' ')).includes(norm(boardSearch)))
  }
- function gameRows(){
-  const rows=filtered()
-  return rows.map(g=>`<div class="fh-game"><button class="sp-game ${getId(g)===selected?'sp-selected':''}" onclick="Sports.pick('${sid(g.id)}')"><span class="sp-info"><small class="${g.state==='in'?'green':''}">${e(g.state==='pre'?smalldate(g):(g.status||'Final')+' · '+when(g.start))}</small>${favoriteGame(g)?'★ ':''}${future(g)&&priced(g)?'<small>DK</small>':''}</span>${sides(g).map((x,j)=>`<span class="sp-game-team">${portrait(x)}<span>${e(x.name)}</span><b class="${winner(g,j)?'green':''}">${scoreOrPrice(g,j)}</b></span>`).join('')}</button></div>`).join('')||empty('No matches','Try a different date or filter.',action('Reset',"changeDate('')"))
+ function gameStatus(g){
+  if(g.state==='post')return g.status||'Final'
+  if(liveNow(g))return g.status||'In progress'
+  if(g.state==='in')return 'Last score · '+textDate(g.checked||data.checked)
+  if(g.dateOnly)return 'Time pending'
+  return future(g)?smalldate(g):'Awaiting update'
+ }
+ function gameRows(rows){
+  return rows.map(g=>`<div class="fh-game"><button class="sp-game ${getId(g)===selected?'sp-selected':''}" onclick="Sports.pick('${sid(g.id)}',true)"><span class="sp-info"><small class="${liveNow(g)?'green':''}">${e(gameStatus(g)+(g.state==='post'||g.dateOnly?' · '+when(g.start):''))}</small>${favoriteGame(g)?'★ ':''}${future(g)&&priced(g)?'<small>'+(currentQuote(g)?'DK':'Saved DK')+'</small>':''}</span>${sides(g).map((x,j)=>`<span class="sp-game-team">${portrait(x)}<span>${e(x.name)}</span><b class="${winner(g,j)?'green':''}">${scoreOrPrice(g,j)}</b></span>`).join('')}</button></div>`).join('')
+ }
+ function scoreStrip(){
+  const list=field()?state.events:state.games
+  const live=list.filter(liveNow),stale=boardDelayed()
+  const stamp=live.length?live.map(g=>g.checked||data.checked).sort()[0]:data.checked
+  const status=live.length?live.length+' live':fetching?'Checking scores…':c.kind==='boxing'?'Schedule & results':
+   firstError||data.origin==='saved'?'Saved schedule':data.summaryOnly||data.partial?'Partial update':stale?'Update delayed':'Scoreboard'
+  const updated=!stamp?'Time unavailable':freshStamp(stamp)?when(stamp,'time')+' ET':textDate(stamp)
+  return `<div class="sp-feed-line${live.length?' sp-now':''}" role="status"><span>${e(status)}</span><span>${!live.length&&stale?'As of ':''}${e(updated)}${fastBoard()?' · 30s refresh':''}</span></div>`
+ }
+ function noGames(){
+  const games=state.games
+  const recent=games.filter(g=>g.state==='post').sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))[0]
+  const next=games.filter(scheduled).sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))[0]
+  const pending=games.filter(g=>g.state==='in'&&!liveNow(g)||g.state==='pre'&&!g.dateOnly&&!future(g)&&Date.now()-Date.parse(g.start)<12*3600000)
+  const today=etDate(Date.now()),dated=day&&day!==today
+  let title,copy
+  if(boardSearch){
+   title='No matching games'
+   copy='Clear the search to see all matchups for the selected schedule.'
+  }else if(category==='in'){
+   if(c.kind==='boxing'){
+    title='Live scoring unavailable'
+    copy='Boxing coverage includes the schedule and reported results.'
+   }else if(dated){
+    title='Viewing '+when(day)
+    copy='Live shows games in progress. Switch to the current schedule or show all games for this date.'
+   }else if(fetching&&!games.some(liveNow)){
+    title='Checking live scores…'
+    copy='Waiting for the latest game reports.'
+   }else if(boardDelayed()||pending.length||data.partial){
+    title='No live scores confirmed'
+    copy=pending.length?'Waiting for a game update. Scheduled start times alone don’t confirm play.':'Live coverage is incomplete. Check again shortly.'
+   }else{
+    title='No games live right now'
+    copy=next?'Keep Live open. The board will update automatically when play is confirmed.':'No games are currently reported in progress.'
+   }
+  }else if(!games.length){
+   title=boardDelayed()?'Schedule unavailable':day?'No games on '+when(day):'No scheduled games'
+   copy=boardDelayed()?'Refresh to check the provider again.':'Try the latest schedule or a different date.'
+  }else{
+   const messages={
+    pre:['No upcoming games','Check results or choose another date.'],
+    post:['No final scores yet','Completed games will appear here when results are confirmed.'],
+    stars:['No favorites on this schedule','Follow a team or athlete on their profile to see their games here.'],
+    dk:['No DraftKings lines listed','This schedule has no upcoming matchups with listed DraftKings prices.']
+   }
+   const message=messages[category]||['No matching games','Try another date or filter.']
+   title=message[0];copy=message[1]
+  }
+  const snapshot=(g,label)=>g?`<button class="sp-context" onclick="Sports.pick('${sid(g.id)}')"><span class="sp-info"><b>${label}</b><small>${e(g.state==='post'?when(g.start):g.dateOnly?when(g.start)+' · Time pending':smalldate(g))}</small></span>${[g.b,g.a].map(t=>`<span class="sp-game-team">${portrait(t)}<span>${e(t.name)}</span>${g.state==='post'?'<b>'+activeScore(t)+'</b>':''}</span>`).join('')}</button>`:''
+  const cards=!boardSearch&&category==='in'?[
+   snapshot(pending[0],'Awaiting update'),snapshot(next,'Up next'),snapshot(recent,'Last final')
+  ].filter(Boolean).slice(0,2).join(''):''
+  const actions=[
+   games.length?action(boardSearch?'Clear search':'Show all games','clearFilters()','primary'):'',
+   day?action('Latest slate',"changeDate('')",games.length?'subtle':'primary'):'',
+   !games.length||boardDelayed()||pending.length?action('Retry','refreshAll()','subtle','sync'):'',
+   category==='stars'||!games.length?action('Athletes',`open('${c.id}','players')`,'subtle'):''
+  ].join('')
+  return `<div class="sp-standby"><h3>${e(title)}</h3>${sub(e(copy))}${cards?'<div class="sp-contexts">'+cards+'</div>':''}<div class="sp-wrap">${actions}</div></div>`
  }
  function boardPage(){
-  if(field())return fieldPage()
+  if(field())return scoreStrip()+fieldPage()
   const rows=filtered()
-  if(!rows.some(g=>getId(g)===selected))selected=getId(rows[0])
+  const keep=category==='in'&&earlier&&readingRecap(me())&&!boardSearch
+  if(!keep&&!rows.some(g=>getId(g)===selected))selected=getId(rows[0])
   const g=me()
-  return (c.kind==='tennis'?calendarList():'')+`<div class="sp-layout"><aside class="sp-box sp-aside"><div class="sp-asidehead">
+  return (c.kind==='tennis'?calendarList():'')+`<div class="sp-layout${g?'':' sp-no-selection'}"><aside class="sp-box sp-aside"><div class="sp-asidehead">
    ${datePick().replace('</div>',`<button class="sp-searchicon" aria-label="Search matchups" onclick="Sports.findToggle()">${icon('search',17)}</button></div>`)}
    <div class="sp-input ${boardSearch?'sp-expanded':''}">${icon('search',17)}<input id="sp-findgame" type="search" value="${e(boardSearch)}" placeholder="Find a matchup" oninput="Sports.findGame(this.value)"></div>
    ${switcher([['all','All'],['in','Live'],['pre','Next'],['post','Final'],['dk','DK'],['stars','★']],category,'filter')}</div>
-   <div id="sp-list">${gameRows()}</div></aside>
-   <div class="sp-stage" id="sp-stage">${g?matchPage(g):empty(day?'No games on this date':'No listed games','Check the season results, roster or upcoming events.',action('Latest slate',"changeDate('')",'primary')+' '+action('Athletes',`open('${c.id}','players')`))}</div></div>`
+   ${scoreStrip()}${rows.length?'<div id="sp-list">'+gameRows(rows)+'</div>':noGames()}</aside>
+   ${g?'<div class="sp-stage" id="sp-stage">'+matchPage(g)+'</div>':''}</div>`
  }
- function filter(v){category=v;detail='overview';renderPage();if(el('sp-list'))el('sp-list').scrollLeft=el('sp-list').scrollTop=0}
+ function clearFilters(){boardSearch='';filter('all')}
+ function filter(v,typing=false){
+  selectedByUser=true
+  category=v;detail='overview'
+  if(v==='in'&&!typing&&!fetching&&c.kind!=='boxing'&&(!day||day===etDate(Date.now())))update(true,false,true)
+  renderPage()
+  if(el('sp-list'))el('sp-list').scrollLeft=el('sp-list').scrollTop=0
+ }
  function findToggle(){
   const node=el('sp-findgame')
   if(node.parentElement.classList.toggle('sp-expanded'))node.focus()
   else if(boardSearch)findGame('')
  }
- function findGame(s){boardSearch=s;filter(category)}
- function pick(id){
-  tab='board';category='all';selected=id;detail='overview';boardSearch='';modal.close();navigation();renderPage();storeRoute()
-  if(window.innerWidth<930)el('sp-stage')?.scrollIntoView({behavior:'smooth',block:'start'})
+ function findGame(s){boardSearch=s;filter(category,true)}
+ function pick(id,keep=false){
+  selectedByUser=true
+  const local=tab==='board'&&keep&&el('sp-list')?.querySelector?.('.sp-selected')
+  if(!keep){category='all';boardSearch=''}
+  tab='board';selected=id;detail='overview';modal.close()
+  const chosen=local&&Array.from(el('sp-list').querySelectorAll('.sp-game')).find(n=>n.getAttribute('onclick')===`Sports.pick('${sid(id)}',true)`)
+  if(chosen&&me()){
+   local.classList.remove('sp-selected');chosen.classList.add('sp-selected')
+   ViewPosition.remember(main,c.id+'/board/'+[day,category,selected,detail])
+   refreshMatch(me(),false)
+  }else{navigation();renderPage()}
+  storeRoute()
+  ViewPosition.reveal(el('sp-stage'))
  }
  function formChips(f){
   return `<span class="sp-form">${f.slice(0,5).reverse().map(r=>`<i class="${r.win===1?'w':r.win===0?'l':'d'}" title="${e(when(r.date)+' · '+r.opp.name+' '+(r.scoreText||r.for+'–'+r.against))}">${r.win===1?'W':r.win===0?'L':'D'}</i>`).join('')}</span>`
@@ -269,7 +441,7 @@ const Sports=(()=>{
  function stage(g,model,simulated=false){
   const play=isResult(g)&&!simulated
   return `<div class="sp-hero" style="--left:${teamColor(g.a,'#1e70a5')};--right:${teamColor(g.b,'#7e4eba')}">
-    ${venueArt(c.kind)}<div class="sp-hero-date">${badge(simulated?'Simulation':play?g.status||'Final':g.dateOnly?'Time pending':when(g.start,'full'),g.state==='in'?'sp-lime':'')} ${e(simulated?(solo()?'Head to head':g.neutral?'Neutral site':'First team at home'):solo()?[g.dateOnly&&when(g.start),g.name,g.venue].filter(Boolean).join(' · '):g.venue||g.name||c.label)}</div>
+    ${venueArt(c.kind)}<div class="sp-hero-date">${badge(simulated?'Simulation':play||g.dateOnly||!future(g)?gameStatus(g):when(g.start,'full'),liveNow(g)?'sp-lime':'')} ${e(simulated?(solo()?'Head to head':g.neutral?'Neutral site':'First team at home'):solo()?[g.dateOnly&&when(g.start),g.name,g.venue].filter(Boolean).join(' · '):g.venue||g.name||c.label)}</div>
     <div class="sp-match">${[g.a,null,g.b].map((x,j)=>x?`<button class="sp-club" onclick="Sports.${teamAction(x)}">${portrait(x,'sp-crest')}<strong>${e(x.name)}</strong><small>${e([x.rank?'#'+x.rank:'',typeof x.record==='string'?x.record:'',home()&&!g.neutral?(j?'Away':'Home'):''].filter(Boolean).join(' · '))}</small>${formChips((model?.[j?'b':'a']||M.stat(state.model,x)).form)}</button>`:`<div class="sp-mid">${play?`<strong>${activeScore(g.a)} <i>–</i> ${activeScore(g.b)}</strong><small>${e(when(g.start))}</small>`:`<em>VS</em>${simulated||g.dateOnly?'':`<small>${e(when(g.start,'time'))} ET</small>`}`}</div>`).join('')}</div>
    ${model?(Studio.teamProb(g,model,simulated)||modelStrip(g,model)):play?'':sub(!simulated&&!future(g)?'Waiting for updated event status.':'Insufficient history for an independent forecast.')}</div>`
  }
@@ -279,15 +451,52 @@ const Sports=(()=>{
  }
  function matchPage(g){
   const {m:forecast,widget}=future(g)?wxProjection(g):{m:null,widget:''}
-  return stage(g,forecast)+widget+`${c.kind==='tennis'&&g.a.sets?.length&&g.b.sets?.length?panel('Set scores',table(['Player',...g.a.sets.map((_,i)=>'Set '+(i+1))],sides(g).map(x=>[e(x.name),...x.sets.map(e)]))):''}<div class="sp-sub">${switcher([['overview','Overview'],['form','Head to head'],...home()?[['box','Game data']]:[],['prices','Lines']],detail,'focusView')}${action('Simulate',`simulateGame('${sid(g.id)}')`,'primary','sim')}</div>`+
-   (detail==='form'?matchHistory(g):detail==='box'?boxView(g):detail==='prices'?linePanel(g):
-   (future(g)&&priced(g)?quickMarkets(g):'')+(forecast?modelDetails(g,forecast)+teamTrend(g):matchHistory(g))+(isResult(g)&&home()?boxView(g):''))+
-   `<div class="sp-credit">${g.link?link(g.link,'Event source'):''} ${data.origin==='saved'||g.saved?'Saved schedule · ':''}${textDate(data.checked)}</div>`
+  return stage(g,forecast)+(typeof Pulse!=='undefined'?Pulse.tools(c.id,g):'')+liveRecap(g)+IRL.finalButton(c,g)+widget+`${c.kind==='tennis'&&g.a.sets?.length&&g.b.sets?.length?panel('Set scores',table(['Player',...g.a.sets.map((_,i)=>'Set '+(i+1))],sides(g).map(x=>[e(x.name),...x.sets.map(e)]))):''}<div class="sp-sub">${switcher([['overview','Overview'],['form','Head to head'],...home()?[['box','Game data']]:[],['prices','Lines']],detail,'focusView')}${action('Simulate',`simulateGame('${sid(g.id)}')`,'primary','sim')}</div>`+
+   '<div id="sp-report">'+matchReport(g,forecast)+'</div>'
  }
- function focusView(v){detail=v;renderPage()}
+ function matchReport(g,forecast){
+  return (detail==='form'?matchHistory(g):detail==='box'?boxView(g):detail==='prices'?linePanel(g):
+   (future(g)&&priced(g)?quickMarkets(g):'')+(forecast?modelDetails(g,forecast)+teamTrend(g):matchHistory(g))+(isResult(g)&&home()?boxView(g):''))+
+   `<div class="sp-credit">${g.link?link(g.link,'Event source'):''} ${data.origin==='saved'||g.saved?'Saved schedule · ':''}${textDate(g.checked||data.checked)}</div>`
+ }
+ // Only the selected game's report changed. Leave the matchup list,
+ // filters and search field mounted (including the mobile keyboard).
+ function refreshMatch(g,retain=true){
+  const stage=el('sp-stage')
+  if(!stage||!main.contains(stage)||!g||field())return renderPage()
+  const restore=retain&&ViewPosition.capture(stage)
+  ViewPosition.paint(stage,matchPage(g))
+  Studio.restore(main,c.id+':'+selected)
+  if(restore)restore()
+ }
+ // These actions do not change the scoreboard, its team crests or the
+ // matchup picker. Keep all of them connected to the document.
+ function updateReport(g){
+  const report=el('sp-report')
+  if(!report||!main.contains(report))return renderPage()
+  const forecast=detail==='overview'&&future(g)?wxProjection(g).m:null
+  ViewPosition.paint(report,matchReport(g,forecast))
+ }
+ function focusView(v){
+  selectedByUser=true;detail=v
+  const g=me()
+  if(!g||!main.contains(el('sp-report')))return renderPage()
+  ViewPosition.remember(main,c.id+'/board/'+[day,category,selected,detail])
+  for(const b of main.querySelectorAll('.sp-sub .sp-switch [aria-pressed]')){
+   const on=b.getAttribute('onclick')===`Sports.focusView('${v}')`
+   b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))
+  }
+  updateReport(g)
+ }
+ /* LIVE RECAP */
  /* WEATHER */
  /* DETAILS */
  /* WAGER */
- return {open,leave,route,current,leagueBar,renderPage,allSports,more,search,sources,refreshAll,filter,pick,changeDate,findGame,findToggle,focusView,
-  ...detailActions,...wagerActions,...weatherActions}
+ function adjacent(dir){
+  if(!current()||field()||tab!=='board')return
+  const list=filtered(),i=list.findIndex(g=>getId(g)===selected)
+  if(i>=0&&list[i+dir])pick(getId(list[i+dir]),true)
+ }
+ return {archiveNav,adjacent,favorites:()=>favorites.slice(),pulseField:()=>current()&&field()?{c,g:state?.events?.find(x=>getId(x)===pickedEvent)}:null,pulseEvent:()=>current()&&me()?{g:me(),c}:null,syncFavorites:v=>{favorites=v;try{accountStorage.setItem('fl2-favorites',JSON.stringify(v))}catch{}},resume,open,toggleRecap,leave,route,current,leagueBar,renderPage,allSports,more,search,sources,refreshAll,clearFilters,filter,pick,changeDate,findGame,findToggle,focusView,
+  failedLogo,...detailActions,...wagerActions,...weatherActions}
 })()

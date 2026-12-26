@@ -1,6 +1,6 @@
 // Prices always remain separate from the statistical estimates. Manual prices are
 // scoped to this tab, fighter identities and a five-minute window, like feed observations.
-let betPage='Card picks',marketPage='Prices'
+let betPage='Top plays',marketPage='Prices'
 const TicketLab=(()=>{
  const state={group:'Singles',rank:'Value',event:'',prob:0,unit:10,book:'Round model',limit:8,manual:{},showThin:false,filters:false}
  const maxAge=300000
@@ -97,7 +97,7 @@ const TicketLab=(()=>{
     <small>${l.j===2?'':'vs '}${esc(l.other)} · ${when(l.date)} · ${l.rounds} RD</small></span></button>
     <span>${l.odds?am(l.odds):'—'}${legs.length>1?'<small>'+pct(l.p)+'</small>':''}</span></div>`
   }).join('')
-  const tag=!d?'Needs a quote':roi<=0?'Below break-even':stress<=0?'Fragile at −5 pp':'Positive at −5 pp'
+  const tag=legs.length>1||legs.some(l=>l.prop)?'Paper only':!d?'Needs a quote':roi<=0?'Below break-even':stress<=0?'Fragile at −5 pp':'Positive at −5 pp'
   const metric=(t,v,c='')=>'<div><small>'+t+'</small><strong class="'+c+'">'+v+'</strong></div>'
   const source=Array.from(new Set(legs.map(l=>l.manual?'DraftKings · entered':l.src))).join(' + ')
   const earliest=legs.reduce((v,l)=>l.at&&(!v||l.at<v)?l.at:v,null)
@@ -199,7 +199,8 @@ const TicketLab=(()=>{
   if(slip.length&&entry.legs.length>1&&!replace){popup('Replace the slip?',sub('Loading this parlay replaces the current unsaved selections.')+btn('Load parlay','TicketLab.load('+i+',true)','primary')+btn('Cancel','modal.close()','text'));return}
   if(entry.legs.length>1)slip=[]
   for(const l of entry.legs)slip=[...slip.filter(z=>z.id!==l.id),{...l}]
-  if(!stake||entry.legs.length>1)stake=state.unit
+  if(slip.length>1||slip.some(l=>l.method>=0))stake=0
+  else if(!stake)stake=state.unit
   quoted='';betPage='Slip';modal.close();render()
  }
  return {state,view,update,set,tab,amount,more,quote,preview,accept,clear,load,valid,measure,candidates,legs,filters}

@@ -1,30 +1,222 @@
-<!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090d14">
-<title>Unlock FightLab</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#09090c">
+<title>Choose an account · FightLab</title>
+<link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">
+<link rel="preload" href="/access/display.woff" as="font" type="font/woff" crossorigin>
 <style>
-*{box-sizing:border-box}html{color-scheme:dark;background:#0a0d12}body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;color:#f6f9fc;padding:20px;background:radial-gradient(ellipse at 48% 8%,#2539297a,transparent 53%),radial-gradient(ellipse at 80% 87%,#25335b44,transparent 56%)}main{width:min(410px,100%);text-align:center}header{display:flex;gap:9px;align-items:center;justify-content:center;margin:0 auto 30px;font-size:1.7rem;font-weight:950;font-style:italic;letter-spacing:-1.7px}svg,header span{color:#baf951}form{border:1px solid #354052;border-radius:24px;padding:34px clamp(18px,6vw,34px) 20px;background:linear-gradient(148deg,#1a2533,#121922 74%);box-shadow:0 30px 90px #0005}h1{font-size:1.6rem;margin:10px 0 6px;letter-spacing:-.04em}label{color:#c4cedd;display:block;margin-bottom:24px}input,button{display:block;width:100%;border:1px solid #495a70;background:#0c121c;border-radius:12px;text-align:center;font:inherit;color:inherit;height:56px}input{font-size:1.7rem;letter-spacing:.5em;text-indent:.5em;font-weight:700}input::placeholder{color:#67748b}button{margin:15px 0 0;cursor:pointer;color:#11190b;background:#baf951;font-weight:770;border:0}button:focus-visible,input:focus{outline:2px solid #baf951;outline-offset:3px}button:disabled{opacity:.65}p{color:#b9c5d6;margin:16px auto 0;font-size:.88rem;min-height:1.5em}#error{color:#ffacac;margin-top:10px}
-</style></head><body><main>
-<header><svg viewBox="0 0 45 40" width="38" fill="currentColor" aria-hidden="true"><path d="M16 2H45L41 10H22L10 37H0ZM23 15H38L34 23H19Z"/></svg><div>FIGHT<span>LAB</span></div></header>
-<form id="login" method="post" autocomplete="off">
-<svg width="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="9" y="20" rx="6" width="30" height="23"/><path d="M15 20v-7a9 9 0 0118 0v7M24 29v6" stroke-linecap="round"/></svg>
-<h1>Unlock dashboard</h1><label for="code">Enter your six-digit passcode.</label>
-<input id="code" type="password" placeholder="••••••" required inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" aria-describedby="error" autofocus>
-<button type="submit">Unlock FightLab</button><p role="alert" id="error"></p></form><p>Access expires after 12 hours.</p>
-</main><script>
-const form=document.querySelector('form'),pin=document.querySelector('input'),err=document.querySelector('#error'),btn=document.querySelector('button')
-pin.oninput=()=>{pin.value=pin.value.replace(/\D/g,'');err.textContent=''}
+/* brand */
+@font-face{font-family:SpaceGrotesk;font-weight:700;src:url('/access/display.woff') format('woff');font-display:swap}
+@font-face{font-family:DMMono;src:url('/access/mono.woff') format('woff');font-display:swap}
+@font-face{font-family:Inter;src:url('/access/text.woff') format('woff');font-display:swap}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:dark;background:#09090c;--accent:#f08d97;--display:SpaceGrotesk,Inter,system-ui,sans-serif}
+[data-account="chris"]{--accent:#d1d5de;}
+[data-account="zach"]{--accent:#ffd173}
+body{
+ margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;isolation:isolate;
+ font:1rem/1.5 Inter,system-ui,sans-serif;color:#f7f6f6;-webkit-font-smoothing:antialiased;
+ padding:max(24px,env(safe-area-inset-top)) clamp(16px,5vw,28px) max(24px,env(safe-area-inset-bottom));
+ background:radial-gradient(ellipse at 50% 0,#36101988,transparent 60%),#09090c;
+}
+body::before,.contours{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none}
+body::before{
+ background:radial-gradient(ellipse at 24% 55%,#a717341b,transparent 40%),radial-gradient(ellipse at 79% 48%,#d1d5de0a,transparent 43%),
+ radial-gradient(#edede918 .72px,transparent .9px) center/24px 24px;
+ mask-image:radial-gradient(ellipse at center,#000 0%,#0009 65%,transparent 98%);
+}
+.contours{width:100%;height:100%;mask-image:linear-gradient(90deg,#000,transparent 42%,transparent 58%,#000)}
+main{width:min(100%,738px);min-width:0;text-align:center;transition:opacity .18s,transform .24s}
+header{margin:0 auto clamp(32px,5.2svh,56px);width:clamp(218px,62vw,294px);max-width:100%}
+h1{font:700 clamp(1.7rem,7.6vw,2.75rem)/1.11 var(--display);letter-spacing:-.054em;margin:0;text-wrap:balance}
+button,input{appearance:none;border:0;padding:0;margin:0;background:transparent;font:inherit;color:inherit;text-align:center;min-width:0}
+button{cursor:pointer;touch-action:manipulation;border-radius:12px;-webkit-tap-highlight-color:transparent}
+button:focus-visible,input:focus{outline:2px solid var(--accent);outline-offset:4px}
+button:disabled,input:disabled{opacity:.7;cursor:wait}
+.profile:disabled{opacity:.45;cursor:not-allowed}
+.profiles{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2.8vw,24px);margin:clamp(26px,4svh,38px) auto 0}
+#fl-relay{position:absolute;display:block;z-index:2;pointer-events:none}
+@media(prefers-reduced-motion:reduce){#fl-relay{display:none}}
+.profile{
+ display:flex;flex-direction:column;align-items:stretch;text-align:left;overflow:hidden;position:relative;
+ border:1px solid #39373e;border-radius:clamp(17px,4vw,24px);
+ background:linear-gradient(160deg,#0b0b0f 57%,#19191e);box-shadow:0 18px 42px #0004;
+ transition:transform .25s,border-color .25s,box-shadow .25s;
+}
+.portrait{display:block;position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1;background:radial-gradient(ellipse at 30% 16%,#420a1670,transparent 68%),#060608}
+[data-account="chris"] .portrait{background:radial-gradient(ellipse at 70% 16%,#65697e2b,transparent 68%),#060608}
+[data-account="zach"] .portrait{background:radial-gradient(ellipse at 70% 16%,#85511835,transparent 68%),#060608}
+.portrait img{display:block;mix-blend-mode:screen;filter:var(--fl-wire);width:100%;height:auto;aspect-ratio:1;transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.portrait::after{
+ content:"";position:absolute;inset:0;pointer-events:none;
+ background:linear-gradient(transparent 42%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 58%);
+ transform:translateY(-62%);opacity:0;transition:transform .58s,opacity .2s;
+}
+.caption{
+ display:grid;grid-template-columns:1fr auto;gap:4px 6px;align-items:center;padding:clamp(14px,3vw,20px);
+ border-top:1px solid #ffffff10;background:linear-gradient(130deg,color-mix(in srgb,var(--accent) 5%,transparent),transparent 65%);
+}
+.caption span{font:700 clamp(1.25rem,5.2vw,1.55rem)/1.12 var(--display);letter-spacing:-.045em}
+.caption small{grid-column:1/-1;letter-spacing:-.015em;font:normal .875rem/1.45 DMMono,monospace;color:var(--accent)}
+.caption svg{width:17px;height:17px;color:#acabb5}
+.profile:focus-visible{border-color:var(--accent)}
+@media(hover:hover){
+ .profile:hover{transform:translateY(-5px);border-color:var(--accent);box-shadow:0 14px 48px color-mix(in srgb,var(--accent) 10%,transparent)}
+ .profile:hover img{transform:scale(1.035)}
+ .profile:hover .portrait::after{transform:translateY(62%);opacity:1}
+ .profile:hover .caption svg,#change:hover{color:var(--accent)}
+}
+.profile:active{transform:scale(.975)}
+form{max-width:354px;margin:auto}
+#selected-picture{display:block;width:100px;height:100px;margin:0 auto 19px;border-radius:23%;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 36%,#222127),0 4px 50px color-mix(in srgb,var(--accent) 9%,transparent)}
+#account-name{font-size:2.125rem}
+#login:not([hidden]){animation:fl-show .24s ease-out}
+@keyframes fl-show{from{opacity:0;transform:translateY(7px)}}
+label{color:#d6d4da;display:block;margin:8px 0 23px}
+input,#submit{display:block;width:100%;height:56px;border-radius:13px}
+input{border:1px solid #55535a;background:#111116;font:normal 1.625rem DMMono,monospace;letter-spacing:.5em;text-indent:.5em;caret-color:var(--accent)}
+input::placeholder{color:#87858e;opacity:1}
+input[aria-invalid=true]{border-color:#ffacac;outline-color:#ffacac}
+#submit{margin-top:18px;color:#fff;background:linear-gradient(120deg,#a41c38,#78152b);box-shadow:inset 0 0 0 1px #ff94ae30;font:700 1.125rem var(--display);letter-spacing:-.02em}
+[data-account="chris"] #submit{background:linear-gradient(120deg,#eeeef1,#c9cad2);color:#141419}
+[data-account="zach"] #submit{background:linear-gradient(120deg,#ffe4a7,#ffc054);color:#1b1306}
+#submit:hover{filter:brightness(1.08)}
+#change{margin:10px auto 0;padding:0 15px;min-height:46px;color:#dedde3;font-size:.9375rem}
+#error{color:#ffacac;font-size:.94rem;margin:14px 0 0}
+#error:empty{margin:0}
+.duration{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.875rem;color:#b2b0b9;margin:clamp(28px,4.75svh,44px) 0 0}
+#login:not([hidden])+.duration{margin-top:20px}
+@media(max-width:559px){
+ .contours{opacity:.62;mask-image:linear-gradient(90deg,#000,transparent 52%,#000)}
+ .profiles{max-width:380px;grid-template-columns:1fr;gap:clamp(10px,1.8svh,16px)}
+ .profile{display:grid;grid-template-columns:clamp(78px,14svh,126px) 1fr;align-items:stretch}
+ .caption{padding:12px clamp(16px,5vw,24px);border:0;border-left:1px solid #ffffff10;align-content:center}
+ .caption span{font-size:1.45rem}
+ .caption svg{grid-column:2;grid-row:1/3}
+ .caption small{grid-column:1}
+}
+@media(max-height:700px){main{max-width:620px}header{margin-bottom:24px;width:min(220px,63vw)}.profiles{margin-top:23px}.duration{margin-top:22px}#selected-picture{width:78px;height:78px;margin-bottom:14px}}
+@media(max-height:530px) and (min-width:560px){
+ body{padding-block:12px}
+ main{max-width:min(570px,125svh)}header{width:174px;margin-bottom:13px}h1,#account-name{font-size:1.75rem}.duration{margin-top:16px}
+ .profiles{margin-top:16px;gap:12px}
+ .caption{border:0;padding:10px}.caption span{font-size:1.15rem}.caption svg{display:none}
+ #selected-picture{display:none}input,#submit{height:46px}label{margin:5px 0 15px}#submit{margin-top:13px}#change{margin-top:2px}#login:not([hidden])+.duration{margin-top:0}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}.profile,.profile img{transform:none!important}.portrait::after{display:none}}
+</style>
+</head>
+<body>
+<svg class="contours" aria-hidden="true" viewBox="0 0 1440 960" preserveAspectRatio="none" fill="none">
+ <defs><linearGradient id="tone"><stop stop-color="#cc2b49"/><stop offset=".48" stop-color="#72263e"/><stop offset="1" stop-color="#c2c5d2"/></linearGradient></defs>
+ <g id="lines" stroke="url(#tone)" stroke-width=".9" opacity=".25"></g>
+</svg>
+<main>
+<header><!-- logo --></header>
+<section id="picker" aria-labelledby="choose">
+ <h1 id="choose">Choose an account</h1>
+ <div class="profiles">
+  <canvas id="fl-relay" width="1" height="1" hidden aria-hidden="true"></canvas>
+  <button type="button" class="profile" data-account="triage">
+   <fl-avatar class="portrait"><img alt="" width="232" height="232" src="/avatars/triage.webp?v=3"></fl-avatar>
+   <div class="caption"><span>SysAdmin</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><small>Stable build</small></div>
+  </button>
+  <button type="button" class="profile" data-account="chris">
+   <fl-avatar class="portrait"><img alt="" width="232" height="232" src="/avatars/chris.webp?v=2"></fl-avatar>
+   <div class="caption"><span>Chris</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><small>Beta build</small></div>
+  </button>
+  <button type="button" class="profile" data-account="zach">
+   <fl-avatar class="portrait"><img alt="" width="232" height="232" src="/avatars/zach.webp?v=2"></fl-avatar>
+   <div class="caption"><span>Zach</span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><small>Beta build</small></div>
+  </button>
+ </div>
+</section>
+<form id="login" method="post" autocomplete="off" hidden>
+ <fl-avatar id="selected-picture"><img id="selected-still" alt="" width="84" height="84"></fl-avatar>
+ <h1 id="account-name"></h1>
+ <label for="code" id="instruction">Enter your six-digit passcode</label>
+ <input id="code" type="password" placeholder="••••••" required inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" aria-labelledby="account-name instruction" aria-describedby="error" enterkeyhint="go">
+ <p role="alert" id="error"></p>
+ <button type="submit" id="submit">Unlock FightLab</button>
+ <button type="button" id="change">Change account</button>
+</form>
+<p class="duration"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>Access expires after 12 hours</p>
+</main>
+<script>
+const byId=id=>document.getElementById(id)
+const picker=byId('picker'),form=byId('login'),pin=byId('code'),error=byId('error')
+const submit=byId('submit'),change=byId('change'),pickerTitle=document.title
+let selected
+// Fine contour lines behind the account picker.
+byId('lines').innerHTML=Array.from({length:30},(_,i)=>{
+ const y=i*9
+ return '<path d="M-20 '+(360+y)+' C200 '+(780-y*1.8)+' 300 '+(275+y*1.8)+' 654 558 S1110 '+(775-y*2.25)+' 1460 '+(290+y*1.35)+'"/>'
+}).join('')
+function clearError(){
+ error.textContent=''
+ pin.removeAttribute('aria-invalid')
+}
+function choose(profile){
+ selected=profile
+ form.dataset.account=profile.dataset.account
+ const name=profile.querySelector('span').textContent
+ byId('account-name').textContent=name
+ byId('selected-still').src=profile.querySelector('img').src
+ document.title='Unlock '+name+' · FightLab'
+ picker.hidden=true
+ form.hidden=false
+ pin.value=''
+ clearError()
+ pin.focus()
+}
+function back(){
+ if(form.hidden||submit.disabled)return
+ pin.value=''
+ clearError()
+ form.hidden=true
+ picker.hidden=false
+ document.title=pickerTitle
+ selected.focus()
+ selected=null
+}
+for(const button of picker.querySelectorAll('button'))button.onclick=()=>choose(button)
+change.onclick=back
+document.addEventListener('keydown',e=>{if(e.key==='Escape')back()})
+pin.oninput=()=>{pin.value=pin.value.replace(/\D/g,'');clearError()}
 form.onsubmit=async e=>{
- e.preventDefault();if(btn.disabled)return
- btn.disabled=true;btn.textContent='Checking…';err.textContent=''
+ e.preventDefault()
+ if(submit.disabled||!selected)return
+ const account=selected.dataset.account
+ const body=JSON.stringify({account,pin:pin.value})
+ pin.value=''
+ submit.disabled=change.disabled=pin.disabled=true
+ submit.textContent='Checking…'
+ clearError()
  try{
-  const res=await fetch('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:pin.value})})
-  pin.value=''
+  const res=await fetch('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body})
   if(res.ok){
    const check=await fetch('/api/session',{cache:'no-store'})
-   if(check.ok){location.reload();return}
-   err.textContent='Allow cookies and open the link in your browser.'
-  }else err.textContent=(await res.json()).error
- }catch{err.textContent='Could not connect. Please try again.'}
- btn.disabled=false;btn.textContent='Unlock FightLab';pin.focus()
+   if(check.ok&&(await check.json()).account===account){
+    // Discard any route left by the previous profile. The signed-in app selects its home.
+    history.replaceState({arrival:account,at:Date.now()},'',location.pathname+location.search)
+    try{new BroadcastChannel('fightlab-lock').postMessage('login')}catch{}
+    location.reload()
+    return
+   }
+   error.textContent='Allow cookies and open the link in your browser.'
+  }else{
+   error.textContent=(await res.json()).error||'Could not unlock FightLab. Try again.'
+   if(res.status===401)pin.setAttribute('aria-invalid','true')
+  }
+ }catch{error.textContent='Could not connect. Please try again.'}
+ submit.disabled=change.disabled=pin.disabled=false
+ submit.textContent='Unlock FightLab'
+ pin.focus()
 }
-</script></body></html>
+</script>
+</body>
+</html>

@@ -103,19 +103,20 @@ const Endurance=(()=>{
   // Mass sensitivity is reserved for explicit unequal-weight scenarios.
   // It is never part of the equal-limit historical replay.
   const mass=omit==='weight'||road?0:(base.weight?.massEffect||0)
-  const hazards=data.rows.map(row=>{
-   let w=row.map(({x,offset},j)=>Math.exp(clip(offset+dot(x,fit.stop[j%2])+(j<2?1:-1)*mass*(j%2?.38:.55)+.65*t+(j<2?-1:1)*.45*(j%2?v:u),14)))
+  const {tilt:scenarioShift=0,rate=0,late=0}=cfg.conditions||{}
+  const hazards=data.rows.map((row,i)=>{
+   let w=row.map(({x,offset},j)=>Math.exp(clip(offset+dot(x,fit.stop[j%2])+(j<2?1:-1)*mass*(j%2?.38:.55)+.65*t+rate+(j<2?1:-1)*late*i/(n-1)+(j<2?-1:1)*.45*(j%2?v:u),14)))
    w.push(1)
    const total=sum(w);return w.map(v=>v/total)
   })
-  let decision=sig(data.decision.offset+dot(data.decision.x,fit.decision)+mass-.4*(u+v))
+  let decision=sig(data.decision.offset+dot(data.decision.x,fit.decision)+mass-.4*(u+v)+late)
   // Reweight all paths finishing with fighter A by exp(shift), once.
   // The backward normalizer of a continuation is the expected terminal
   // weight of the next round. This keeps P(method,round | winner) fixed.
   // The external study gives no time-specific UFC hazards. Simulating
   // these transformed hazards reproduces the adjusted outcome exactly.
-  if(road&&omit!=='weight'){
-   const tilt=Math.exp(road.shift)
+  if(road&&omit!=='weight'||scenarioShift){
+   const tilt=Math.exp((road&&omit!=='weight'?road.shift:0)+scenarioShift)
    let z=tilt*decision+1-decision
    decision=decision*tilt/z
    for(let i=n-1;i>=0;i--){

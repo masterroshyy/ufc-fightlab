@@ -1,14 +1,75 @@
 
 // Display preferences are local and do not modify the model or the saved journal.
 const Studio=(()=>{
- const schemes=[
-  ['volt','Volt','Midnight · Lime · Violet','#bdfa64','#bca2ff','#77ceff','#111926'],
-  ['ice','Glacier','Deep blue · Ice · Coral','#79e8ff','#ff9e9b','#ffaf9b','#0b2135'],
-  ['gold','Ringside','Graphite · Gold · Aqua','#ffd173','#64ebd8','#73deff','#1d1c22']
- ]
+ // The swatch and the dashboard share the same palette in studio.css.
+ const collections={
+  classic:[
+   ['oxblood','Oxblood','Graphite · Burgundy · Silver'],
+   ['slate','Slate','Slate blue · Aqua · Gold'],
+   ['volt','Volt','Midnight · Lime · Violet'],
+   ['ice','Glacier','Deep blue · Ice · Coral'],
+   ['gold','Ringside','Graphite · Gold · Aqua'],
+   ['afterglow','Afterglow','Berry · Fuchsia · Peach'],
+   ['canopy','Canopy','Pine · Jade · Linen'],
+   ['foundry','Foundry','Umber · Copper · Denim'],
+   ['prism','Prism','Indigo · Lilac · Cyan'],
+   ['noir','Noir','Black · Pearl · Steel']
+  ],
+  vivid:[
+   ['miami','Miami','Teal · Aqua · Hot pink'],
+   ['solar','Solar','Cobalt · Sun · Periwinkle'],
+   ['nitro','Nitro','Carbon · Orange · Ice'],
+   ['sakura','Sakura','Plum · Blush · Mint'],
+   ['arcade','Arcade','Purple · Lime · Orchid'],
+   ['regatta','Regatta','Navy · Coral · Sky'],
+   ['dune','Dune','Sand · Ivory · Turquoise'],
+   ['ultraviolet','Ultraviolet','Ink · Lavender · Citron'],
+   ['racing','Racing','Green · Lemon · Blue'],
+   ['inferno','Inferno','Wine · Scarlet · Gold']
+  ],
+  cyber:[
+   ['ghostwire','Ghostwire','Ink · Cyan · Neon pink'],
+   ['terminal','Terminal','Pine · Neon · Amber'],
+   ['overdrive','Overdrive','Onyx · Red · Lime'],
+   ['ionstorm','Ion Storm','Navy · Cobalt · Lime'],
+   ['hologram','Hologram','Iris · Mint · Violet'],
+   ['synthwave','Synthwave','Plum · Mango · Pink'],
+   ['reactor','Reactor','Teal · Lemon · Blue'],
+   ['lasergrid','Laser Grid','Carbon · Pink · Jade'],
+   ['mainframe','Mainframe','Pitch · Iris · Ember'],
+   ['cryo','Cryo','Abyss · Frost · Blue']
+  ],
+  gothic:[
+   ['bloodrose','Bloodrose','Wine · Ruby · Gilt'],
+   ['cathedral','Cathedral','Violet · Lilac · Amber'],
+   ['gargoyle','Gargoyle','Iron · Silver · Rust'],
+   ['absinthe','Absinthe','Yew · Jade · Mauve'],
+   ['reliquary','Reliquary','Oak · Brass · Sapphire'],
+   ['widow','Widow','Damson · Rose · Ice'],
+   ['vespers','Vespers','Lapis · Blue · Apricot'],
+   ['ossuary','Ossuary','Soot · Bone · Garnet'],
+   ['nightshade','Nightshade','Plum · Orchid · Moss'],
+   ['candlelit','Candlelit','Claret · Copper · Opal']
+  ],
+  terra:[
+   ['aurora','Aurora','Fjord · Mint · Lilac'],
+   ['alpenglow','Alpenglow','Dusk · Peach · Sky'],
+   ['tidepool','Tidepool','Lagoon · Aqua · Melon'],
+   ['redwood','Redwood','Bark · Fern · Clay'],
+   ['bluehour','Blue Hour','Denim · Sky · Wheat'],
+   ['firefly','Firefly','Olive · Citron · Blue'],
+   ['lotus','Lotus','Fig · Blush · Willow'],
+   ['mesa','Mesa','Clay · Saffron · Teal'],
+   ['alpine','Alpine','Fir · Ice · Honey'],
+   ['saltflats','Salt Flats','Shale · Pearl · Coral']
+  ]
+ }
+ const groups=Object.keys(collections).map(id=>[id,id[0].toUpperCase()+id.slice(1)])
+ const schemes=Object.values(collections).flat()
  const root=typeof document!=='undefined'?document.documentElement:null
- let current='volt',compact=false
- try{const prefs=JSON.parse(localStorage.getItem('fightlab-appearance')||'{}')
+ const defaultScheme=({chris:'slate',zach:'gold'})[root?.dataset?.account]||'oxblood'
+ let current=defaultScheme,compact=false
+ try{const prefs=JSON.parse(accountStorage.getItem('fightlab-appearance')||'{}')
   if(schemes.some(x=>x[0]===prefs.key))current=prefs.key
   compact=prefs.compact===true
  }catch{}
@@ -16,24 +77,43 @@ const Studio=(()=>{
   if(!root?.dataset)return
   root.dataset.scheme=current
   root.dataset.density=compact?'compact':'normal'
+  const bar=document.querySelector?.('meta[name="theme-color"]')
+  if(bar&&typeof getComputedStyle==='function')bar.content=getComputedStyle(root).getPropertyValue('--bg').trim()||'#09090c'
  }
  apply()
+ const collection=key=>Object.keys(collections).find(group=>collections[group].some(s=>s[0]===key))
+ const schemeTitle=()=>schemes.find(s=>s[0]===current)[1]
+ function showCollection(group){
+  if(!groups.some(([id])=>id===group))return
+  for(const n of modal.querySelectorAll('[data-collection]'))n.setAttribute('aria-pressed',String(n.dataset.collection===group))
+  for(const n of modal.querySelectorAll('.ds-choices'))n.hidden=n.dataset.group!==group
+ }
  function choose(key){
   if(schemes.some(s=>s[0]===key))current=key
   if(key==='compact')compact=true
   if(key==='normal')compact=false
   apply()
-  try{localStorage.setItem('fightlab-appearance',JSON.stringify({key:current,compact}))}catch{}
+  try{accountStorage.setItem('fightlab-appearance',JSON.stringify({key:current,compact}))}catch{}
   for(const n of modal.querySelectorAll('[data-pref]'))n.setAttribute('aria-pressed',String([current,compact?'compact':'normal'].includes(n.dataset.pref)))
+  const name=modal.querySelector?.('.ds-active-name')
+  if(name)name.textContent=schemeTitle()
  }
  function settings(){
-  const tile=([key,title,subtitle,a,b,c,base])=>`<button class="ds-scheme" aria-pressed="${current===key}" style="--sa:${a};--sb:${b};--sc:${c};--base:${base}" data-pref="${key}" onclick="Studio.choose('${key}')">
-   <span class="ds-preview" aria-hidden="true"><svg viewBox="0 0 92 45" fill="none">
-   <path d="M0 14H92M0 28H92M0 42H92" stroke="#ffffff12"/><path d="M0 35 17 26 30 32 50 17 63 20 79 8 92 12" stroke="var(--sa)" stroke-width="2.5"/><path d="M0 10 17 14 30 11 50 27 63 25 79 37 92 33" stroke="var(--sb)" stroke-width="2.5"/></svg></span>
-   <span><b>${title}</b><small>${subtitle}</small></span><i></i></button>`
-  popup('Appearance',`<div class="ds-choices">${schemes.map(tile).join('')}</div>
+  const tile=([key,title,subtitle])=>`<button type="button" class="ds-scheme" aria-pressed="${current===key}" data-pref="${key}" onclick="Studio.choose('${key}')">
+   <span class="ds-preview" aria-hidden="true"><svg viewBox="0 0 104 32" preserveAspectRatio="none" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M0 8H104M0 16H104M0 24H104M20 0V32M52 0V32M84 0V32" stroke="#ffffff12"/>
+    <path d="M0 26 13 19 25 22 38 14 48 17 63 9 73 12 87 4 99 8" stroke="var(--g)" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+    <path d="M0 6 13 9 25 5 38 10 48 8 63 19 73 17 87 27 99 23" stroke="var(--second)" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
+   </svg></span>
+   <span class="ds-name"><b>${title}</b><small>${subtitle}</small></span><i aria-hidden="true"></i></button>`
+  const active=collection(current)
+  popup('Appearance',`<div class="ds-picker-bar">
+   <div class="ds-collections" role="group" aria-label="Color collections">${groups.map(([id,name])=>
+    `<button type="button" aria-pressed="${active===id}" data-collection="${id}" onclick="Studio.showCollection('${id}')">${name}</button>`).join('')}</div>
+   </div>
+   ${groups.map(([id,name])=>`<div class="ds-choices" role="group" data-group="${id}" aria-label="${name} colors"${id===active?'':' hidden'}>${collections[id].map(tile).join('')}</div>`).join('')}
    <div class="ds-spacing"><b>Layout</b><div>${['normal','compact'].map((key,i)=>`<button data-pref="${key}" aria-pressed="${compact===!!i}" onclick="Studio.choose('${key}')">${i?'Compact':'Standard'}</button>`).join('')}</div></div>
-   <div class="ds-end"><small>Saved on this device</small>${btn('Done','modal.close()','primary')}</div>`)
+   <div class="ds-end"><div class="ds-selection"><span class="ds-active-name" aria-live="polite">${schemeTitle()}</span><small>Saved on this device</small></div>${btn('Done','modal.close()','primary')}</div>`)
  }
  // Compare probabilities after removing the book's overround. Missing, conflicting
  // and partial outcome sets stay in model-only mode. The underlying quotes never change.
@@ -117,5 +197,5 @@ const Studio=(()=>{
   center.querySelector('b').textContent=n.dataset.percent
   center.querySelector('small').textContent=n.dataset.name
  }
- return {choose,settings,restore,switchBasis,moneyline,teamProb,methodsDisplay,method}
+ return {choose,settings,showCollection,restore,switchBasis,moneyline,teamProb,methodsDisplay,method}
 })()

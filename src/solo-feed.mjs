@@ -11,6 +11,11 @@ const validDate=t=>Number.isFinite(Date.parse(t))
 const day=t=>iso(t).slice(0,10).replace(/-/g,'')
 const easternDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'})
 const calendarDay=t=>easternDay.format(new Date(t)).replace(/-/g,'')
+function eventOnDay(event,date){
+ if(!date)return true
+ if(event.sessions?.some(s=>calendarDay(s.start)===date))return true
+ return calendarDay(event.start)<=date&&calendarDay(event.end||event.start)>=date
+}
 function gamesForDay(games,history,date){
  if(!date)return games.sort(ascending)
  const onDay=g=>calendarDay(g.start)===date
@@ -30,12 +35,17 @@ const numericRank=n=>Number.isInteger(+n)&&+n>0&&+n<5000?+n:null
 function validateConfig(cfg){
  if(!['tennis','racing','golf','boxing'].includes(cfg.kind)||cfg.kind!==cfg.sport||!/^[a-z0-9-]+$/.test(cfg.league))throw Error('Unknown circuit')
 }
-async function request(url,html=false){
+async function request(url,html=false,obs=null){
  const controller=new AbortController()
  const timer=setTimeout(()=>controller.abort(),8500)
  try{
   const reply=await fetch(url,{signal:controller.signal,headers:{Accept:html?'text/html':'application/json'}})
   if(!reply.ok)throw Error('Feed unavailable')
+  if(obs){
+   const age=Number(reply.headers.get('age')||0),date=Date.parse(reply.headers.get('date'))
+   if(!Number.isFinite(age)||age<0||obs.at-age*1000<=0)throw Error('Unknown feed age')
+   obs.at=Math.min(obs.at-age*1000,Number.isFinite(date)?date:obs.at)
+  }
   return html?await reply.text():await reply.json()
  }finally{clearTimeout(timer)}
 }
@@ -78,6 +88,7 @@ function rankPlayers(cfg,table){
 }
 function getEntry(players,cfg,row){
  const id=String(row.id??row.athlete?.id??'')
+ if(row.athlete?.id!=null&&String(row.athlete.id)!==id)return
  if(!players.has(id)&&row.athlete){
   const player=athleteCard(cfg,row.athlete,id)
   if(player)players.set(id,player)
@@ -86,16 +97,26 @@ function getEntry(players,cfg,row){
 }
 function raceSession(e){
  const sessions=e.competitions||[]
- return sessions.find(c=>c.type?.abbreviation==='Race')||(sessions.length===1?sessions[0]:undefined)
+ // A lone practice or qualifying session is not the race result.
+ const main=sessions.find(c=>[c.type?.abbreviation,c.type?.name].some(v=>/^race$/i.test(v)))
+ if(main||sessions.length!==1)return main
+ const type=sessions[0].type
+ if(!/practice|qual|sprint|warm.?up|\b(?:FP\d+|SR|SS)\b/i.test([type?.name,type?.abbreviation].join(' ')))return sessions[0]
 }
-function eventDetails(e,cfg){
- const race=cfg.kind==='racing'?raceSession(e):null
- const status=race?.status?.type||e.status?.type
+const description=status=>[status?.name,status?.description,status?.detail,status?.shortDetail].join(' ')
+function eventStatus(e,cfg,race){
+ const stage=cfg.kind==='golf'?e.competitions?.[0]:race
+ const outer=e.status?.type,inner=stage?.status?.type
+ if(/CANCEL|POSTPON|SUSPEND|ABANDON|VOID/i.test(description(outer)))return outer
+ if(cfg.kind==='golf'&&['in','post'].includes(outer?.state)&&inner?.state==='pre')return outer
+ return inner?.state?inner:outer
+}
+function eventDetails(e,cfg,race,status){
  const start=race?.date||e.date
- if(!validDate(start)||!e.name||!['pre','in','post'].includes(status?.state)||/CANCEL|POSTPON/.test(status.name))return
+ if(!str(e.id)||!validDate(start)||!e.name||!['pre','in','post'].includes(status?.state)||/CANCEL|POSTPON|SUSPEND|ABANDON|VOID/i.test(description(status)))return
  const loc=e.circuit?.address||e.venue?.address||{}
  return {id:str(e.id),name:str(e.name),start:iso(start),end:validDate(e.endDate)?iso(e.endDate):null,state:status.state,
-  status:str(status.description),city:str(loc.city),country:str(loc.country),region:str(loc.state),venue:str(e.venue?.displayName||[e.circuit?.fullName,loc.city,loc.country].filter(Boolean).join(', ')),
+  status:str(status.state==='in'&&(status.shortDetail||status.detail)||status.description),city:str(loc.city),country:str(loc.country),region:str(loc.state),venue:str(e.venue?.displayName||[e.circuit?.fullName,loc.city,loc.country].filter(Boolean).join(', ')),
   link:linkFor(e)||ESPN_WEB+(cfg.kind==='racing'?'racing/':cfg.sport+'/'),field:[],dateOnly:cfg.kind!=='racing'||race?.timeValid===false}
 }
 // Reject every price without explicit side identities and a single, active DK market.
@@ -106,39 +127,54 @@ function tennisMarket(c,now){
  const q=books[0], open=o=>o&&!o.suspended&&!o.isSuspended&&o.active!==false&&!o.closed&&o.available!==false
  const line=s=>s==='home'?q.homeAthleteOdds:s==='away'?q.awayAthleteOdds:null
  const sides=c.competitors.map(p=>line(p.homeAway))
- if(!open(q)||sides.some((s,i)=>!open(s)||String(s.athlete?.id)!==String(c.competitors[i].id)))return null
+ if(!open(c)||!open(q)||sides.some((s,i)=>!open(s)||String(s.athlete?.id)!==String(c.competitors[i].id)))return null
  const [a,b]=sides.map(s=>Number(s.moneyLine))
  if([a,b].some(o=>!Number.isInteger(o)||Math.abs(o)<100||Math.abs(o)>100000))return null
  return {a,b,book:'DraftKings',asof:iso(now)}
 }
-function matchRows(cfg,e,event,players,now){
+function matchRows(cfg,e,event,players,now,cancelled,seen){
  const matches=[],field=new Map()
  for(const g of e.groupings||[]){
   if(g.grouping?.slug!==(cfg.league==='atp'?'mens-singles':'womens-singles'))continue
   for(const c of g.competitions||[]){
    const status=c.status?.type
-   if(c.competitors?.length!==2||!validDate(c.date)||!digits(c.id)||!['pre','in','post'].includes(status?.state))continue
-   if(/CANCEL|WALKOVER|POSTPON|SUSPEND/.test(status.name)||(status.state==='post'&&Date.parse(c.date)>now))continue
+   if(!validDate(c.date)||!digits(c.id)||seen.has(str(c.id))||!['pre','in','post'].includes(status?.state))continue
+   const desc=description(status)
+   if(/CANCEL|WALK[ _-]?OVER|ABANDON|RETIR|NO[ _]CONTEST/i.test(desc)){
+    const names=(c.competitors||[]).map(x=>str(x?.athlete?.displayName||x?.athlete?.fullName))
+    cancelled.push({id:str(c.id),name:names.length===2&&names.every(Boolean)?names.join(' vs '):event.name,start:iso(c.date),state:'cancelled',status:str(status.description)||'Canceled'})
+    seen.add(str(c.id))
+    // Preserve retirement information in player logs. It is not a completed
+    // scored match and must not enter the set model.
+    if(!/RETIR/i.test(desc)||status.state!=='post')continue
+   }
+   if(c.competitors?.length!==2||/POSTPON|SUSPEND/i.test(desc)||(status.state==='post'&&Date.parse(c.date)>now))continue
    const sides=c.competitors.map(p=>getEntry(players,cfg,p))
    if(!sides[0]||!sides[1]||sides[0].id===sides[1].id)continue
+   seen.add(str(c.id))
    const [a,b]=c.competitors.map((p,i)=>{
-    const z=sides[i],sets=p.linescores||[]
+    const z=sides[i],sets=status.state==='pre'?[]:(p.linescores||[])
     if(!field.has(z.id))field.set(z.id,{id:z.id,name:z.name,photo:z.photo,country:z.country,rank:null,seed:numericRank(p.curatedRank?.current),score:null})
     return {id:z.id,name:z.name,abbr:shortName(z.name),logo:z.photo,country:z.country,rank:z.rank,record:'',score:sets.length?sets.filter(q=>q.winner===true).length:null,
      sets:sets.map(q=>q.value),winner:p.winner===true,seed:numericRank(p.curatedRank?.current)}
    })
    const start=iso(c.date),round=str(c.round?.displayName)
    if(status.state==='post'){
-    if(a.winner===b.winner)continue
+    if(a.winner===b.winner||a.sets.length!==b.sets.length)continue
     for(const [i,side] of [a,b].entries()){
      const rival=i?a:b
      sides[i].logs.push({date:start,opponent:rival.name,opponentId:rival.id,result:side.winner?'W':'L',score:side.sets.map((v,j)=>v+'–'+rival.sets[j]).join(' '),
       stats:[stat('Event',event.name),stat('Round',round),stat('Status',status.description)]})
     }
     // Retirements are real results, but raw sets won can indicate a different victor.
-    if(status.name!=='STATUS_FINAL'||a.score==null||b.score==null||a.score===b.score||(a.score>b.score)!==a.winner)continue
+    if(/RETIR/i.test(desc)||status.name!=='STATUS_FINAL'||a.score==null||b.score==null||a.score===b.score||![2,3].includes(Math.max(a.score,b.score))||a.score+b.score!==a.sets.length||(a.score>b.score)!==a.winner)continue
    }
-   matches.push({id:str(c.id),name:event.name+(round?' · '+round:''),start,state:status.state,status:str(status.description),round,
+   const surface=str(c.surface?.displayName||c.surface?.name||e.surface?.name||c.venue?.surface||'')
+   // Use published match format first. No outcome data is used to infer it.
+   const listed=Number(c.bestOf??c.format?.bestOf??c.format?.regulation?.periods)
+   const major=cfg.id==='atp'&&/Australian Open|Roland.Garros|French Open|Wimbledon|US Open|Next Gen ATP Finals/i.test(event.name)&&!/qualif/i.test(round+' '+event.name)
+   const bestOf=[3,5].includes(listed)?listed:major?5:3
+   matches.push({id:str(c.id),surface,bestOf,formatSource:[3,5].includes(listed)?'listed':'event default',name:event.name+(round?' · '+round:''),start,state:status.state,status:str(status.state==='in'&&(status.shortDetail||status.detail)||status.description),round,
     dateOnly:c.timeValid===false,city:str(c.venue?.address?.city||event.city),country:str(c.venue?.address?.country||event.country),indoor:typeof c.venue?.indoor==='boolean'?c.venue.indoor:null,venue:str(c.venue?.fullName||event.venue),a,b,event:event.id,odds:tennisMarket(c,now),link:event.link})
   }
  }
@@ -152,12 +188,20 @@ function populateField(cfg,e,event,players){
  if(racing&&e.competitions.length>1){
   event.sessions=e.competitions.filter(c=>c.type?.abbreviation&&validDate(c.date)).map(c=>({name:c.type.abbreviation,start:iso(c.date),state:c.status?.type?.state}))
  }
- const rows=comp.competitors||[]
+ const rows=comp.competitors||[],seen=new Set()
+ const qual=racing&&e.competitions.find(v=>/^qual(?:ifying)?$/i.test(v.type?.abbreviation||v.type?.name||'')&&v.status?.type?.state==='post'&&Date.parse(v.date)<Date.parse(event.start))
+ const qualifying=new Map()
+ for(const q of qual?.competitors||[]){
+  const key=str(q.id||q.athlete?.id),rank=numericRank(q.order)
+  if(!digits(key)||q.athlete?.id&&str(q.athlete.id)!==key||!rank)continue
+  qualifying.set(key,qualifying.has(key)?null:rank)
+ }
  const maxRounds=Math.min(4,Math.max(0,...rows.map(c=>c.linescores?.length||0)))
  let prev
  for(const row of rows){
   const p=getEntry(players,cfg,row)
-  if(!p)continue
+  if(!p||seen.has(p.id))continue
+  seen.add(p.id)
   const rounds=racing?[]:(row.linescores||[]).filter(q=>q.period<=4&&q.value>0).map(q=>q.value)
   const short=event.state==='post'&&!racing&&rounds.length<maxRounds
   const raw=row.score==='E'?0:/^[+-]?\d+$/.test(row.score)?+row.score:null
@@ -165,6 +209,16 @@ function populateField(cfg,e,event,players){
   let rank=event.state==='pre'||short?null:numericRank(row.order)
   if(!racing&&rank&&score!==null&&prev?.score===score&&prev.rank&&!(prev.rank===1&&event.state==='post'))rank=prev.rank
   const rec={id:p.id,name:p.name,rank,score,rounds,photo:p.photo,country:p.country}
+  if(racing&&qualifying.get(p.id))rec.qualifying=qualifying.get(p.id)
+  if(!racing){
+   const holes=(row.linescores||[]).filter(r=>r.period>=1&&r.period<=4).map(r=>{
+    const vals=(r.linescores||[]).filter(h=>h.period>0&&h.period<=18&&Number.isInteger(h.value)&&h.value>0&&h.value<=25)
+    if(!vals.length||new Set(vals.map(x=>x.period)).size!==vals.length)return null
+    const delta=vals.map(v=>v.scoreType?.displayValue==='E'?0:/^[+-]?\d+$/.test(v.scoreType?.displayValue)?Number(v.scoreType.displayValue):null)
+    return {round:r.period,holes:vals.length,strokes:vals.reduce((a,h)=>a+h.value,0),birdies:delta.every(Number.isFinite)?delta.filter(v=>v<0).length:null,bogeys:delta.every(Number.isFinite)?delta.filter(v=>v>0).length:null}
+   }).filter(Boolean)
+   if(holes.length)rec.cards=holes
+  }
   if(short)rec.status='Incomplete'
   event.field.push(rec)
   prev=rec
@@ -192,6 +246,66 @@ function finalizePlayer(p,kind){
  return p
 }
 
+// Timed enrichment, independent of the main scoreboard. Never overwrite a
+// position or infer a retirement. Resolve one race and one exact driver name.
+const f1Sessions=new Map()
+let f1Schedule
+function f1Calendar(now){
+ const year=iso(now).slice(0,4)
+ if(f1Schedule?.year===year&&f1Schedule.until>now)return f1Schedule.task
+ const task=request('https://api.openf1.org/v1/sessions?session_name=Race&year='+year).catch(()=>[])
+ f1Schedule={task,year,until:now+3600000}
+ return task
+}
+async function enrichF1(events,now,sessions){
+ const races=events.filter(e=>['post','in'].includes(e.state)&&e.field?.length&&Date.parse(e.start)<=now&&now-Date.parse(e.start)<35*DAY).sort(descending)
+ const ev=races.find(e=>e.state==='in')||races[0]
+ if(!ev)return
+ const cacheKey=ev.id+'/'+ev.start+'/'+ev.state
+ let entry=f1Sessions.get(cacheKey)
+ const key=s=>str(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
+ if(!entry||entry.until<=now){
+  const root='https://api.openf1.org/v1/'
+  const signal=new AbortController()
+  const timer=setTimeout(()=>signal.abort(),8500)
+  const get=async(tab,param)=>{
+   try{
+    const r=await fetch(root+tab+'?'+param,{signal:signal.signal,headers:{Accept:'application/json'}})
+    if(!r.ok)return []
+    const body=await r.json()
+    return Array.isArray(body)?body:[]
+   }catch{return []}
+  }
+  try{
+   const rows=ev.start.slice(0,4)===iso(now).slice(0,4)?await sessions:await get('sessions','session_name=Race&year='+ev.start.slice(0,4))
+   const eligible=rows.filter(v=>v.session_name==='Race'&&!v.is_cancelled&&digits(v.session_key)&&Math.abs(Date.parse(v.date_start)-Date.parse(ev.start))<2*3600000)
+   if(eligible.length!==1)return
+   const session=eligible[0],query='session_key='+session.session_key
+   const table=tab=>get(tab,query).then(rs=>rs.filter(r=>r.session_key===session.session_key&&r.meeting_key===session.meeting_key))
+   const [drivers,stints,pit,laps]=await Promise.all(['drivers','stints','pit','laps'].map(table))
+   if(!drivers.length||!stints.length&&!pit.length&&!laps.length)return
+
+   const byName=new Map()
+   for(const driver of drivers){
+    const name=key(driver.full_name),number=driver.driver_number
+    if(!name||!digits(number))continue
+    if(byName.has(name)){byName.set(name,null);continue}
+    const sequence=stints.filter(x=>x.driver_number===number&&numericRank(x.stint_number)&&x.compound).sort((l,r)=>l.stint_number-r.stint_number).map(x=>[x.lap_start,str(x.compound)])
+    const stops=pit.filter(x=>x.driver_number===number&&numericRank(x.lap_number)&&Date.parse(x.date)<=now).map(x=>x.lap_number)
+    const times=laps.filter(x=>x.driver_number===number&&numericRank(x.lap_number)&&Date.parse(x.date_start)<=now&&Number.isFinite(x.lap_duration)&&x.lap_duration>15&&x.lap_duration<600&&!x.is_pit_out_lap&&!stops.includes(x.lap_number))
+     .sort((a,b)=>a.lap_number-b.lap_number).map(x=>[x.lap_number,x.lap_duration])
+    byName.set(name,{team:str(driver.team_name),stints:sequence,pits:stops,times})
+   }
+   entry={until:now+(ev.state==='in'?60*1000:3600*1000),checked:iso(now),byName,session:session.session_key}
+   if(f1Sessions.size>=5)f1Sessions.delete(f1Sessions.keys().next().value)
+   f1Sessions.set(cacheKey,entry)
+  }finally{clearTimeout(timer)}
+ }
+ const matching=ev.field.filter(p=>entry.byName.has(key(p.name))&&entry.byName.get(key(p.name)))
+ if(matching.length<Math.max(3,.7*ev.field.length))return
+ ev.telemetry={checked:entry.checked,session:entry.session,source:'OpenF1'}
+ for(const athlete of matching)athlete.telemetry=entry.byName.get(key(athlete.name))
+}
 const textOf=html=>str(String(html||'').replace(/<[^>]+>/g,' ').replace(/&(?:nbsp|emsp);/gi,' ').replace(/&amp;/gi,'&').replace(/&#(?:x27|39);|&rsquo;/gi,"'").replace(/&quot;/gi,'"'))
 const boxerKey=name=>name.replace(/"[^"]+"/g,'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'').replace(/jr$/,'')
 function boxingId(value){
@@ -207,7 +321,7 @@ function addBoxer(roster,name){
  return roster.get(id)
 }
 function boxSide(p,score){
- return {id:p.id,name:p.name,logo:p.photo,abbr:shortName(p.name),rank:p.rank,record:p.record,score,scoreText:score==null?undefined:score?'W':'L'}
+ return {id:p.id,name:p.name,logo:p.photo,abbr:shortName(p.name),rank:p.rank,record:p.record,stats:score==null?(p.stats||[]).filter(x=>x.label==='Knockouts'):[],score,scoreText:score==null?undefined:score?'W':'L'}
 }
 function publication(html){
  const stamp=/name="DC\.date\.issued" content="([^"]+)"/i.exec(html)?.[1]||/"datePublished":"([^"]+)"/.exec(html)?.[1]
@@ -254,7 +368,8 @@ function rankedBoxers(roster,html,link,women=false){
  }
 }
 async function boxingBoard(date,now){
- const [schedule,ranking]=await Promise.all([request(BOX_SCHEDULE,true),request(BOX_RANK,true).catch(()=>'')])
+ const observed={at:now}
+ const [schedule,ranking]=await Promise.all([request(BOX_SCHEDULE,true,observed),request(BOX_RANK,true).catch(()=>'')])
  const published=publication(schedule)
  if(!published||!schedule.match(/full schedule/i))throw Error('Schedule format unavailable')
  const roster=new Map(),games=[],history=[],seen=new Set()
@@ -310,40 +425,61 @@ async function boxingBoard(date,now){
    link:p.link,a:boxSide(p,points[0]),b:boxSide(rival,points[1]),odds:null})
  }
  if(!roster.size&&!date)throw Error('Boxing data unavailable')
- return {checked:iso(now),source:BOX_SCHEDULE,rankSource:BOX_RANK,published:iso(published),games:gamesForDay(games,history,date),history:history.sort(descending),
+ // Match the article's date-only listings to reported results, regardless
+ // of athlete order. A schedule listing alone does not establish live status.
+ const resultKey=g=>[calendarDay(g.start),...[g.a.id,g.b.id].sort()].join('/')
+ const finished=new Set(history.map(resultKey))
+ return {checked:iso(observed.at),source:BOX_SCHEDULE,rankSource:BOX_RANK,published:iso(published),games:gamesForDay(games.filter(g=>!finished.has(resultKey(g))),history,date),history:history.sort(descending),
   events:[],players:[...roster.values()].sort(rankOrder)}
 }
 function rankOrder(a,b){return (a.rank||9999)-(b.rank||9999)||a.name.localeCompare(b.name)}
 function dateRange(cfg,date,now){
- if(date)return date
+ // A late Eastern match can start on the next UTC day. Include both dates
+ // and filter normalized rows back to the requested Eastern day.
+ if(date)return date+'-'+day(Date.parse(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6)+'T00:00Z')+DAY)
  const [past,next]=cfg.kind==='racing'?[190,165]:cfg.league==='liv'?[230,125]:cfg.kind==='tennis'?[120,60]:[82,105]
  return day(now-past*DAY)+'-'+day(now+next*DAY)
 }
 export async function soloBoard(cfg,date='',now=Date.now()){
  validateConfig(cfg)
- if(date&&!/^\d{8}$/.test(date))throw Error('Invalid date')
+ if(date){
+  const stamp=Date.parse(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6)+'T00:00Z')
+  if(!/^20\d{6}$/.test(date)||!Number.isFinite(stamp)||day(stamp)!==date)throw Error('Invalid date')
+ }
  if(cfg.kind==='boxing')return boxingBoard(date,now)
  const source=ESPN_SITE+cfg.sport+'/'+cfg.league+'/scoreboard?dates='+dateRange(cfg,date,now)
  const ranks=rankURL(cfg)
- const [board,ranking]=await Promise.all([request(source),ranks?request(ranks).catch(()=>null):null])
+ const sessions=cfg.id==='f1'?f1Calendar(now):null
+ const observed={at:now}
+ const [board,ranking]=await Promise.all([request(source,false,observed),ranks?request(ranks).catch(()=>null):null])
  if(!Array.isArray(board?.events))throw Error('Invalid event feed')
  const players=rankPlayers(cfg,ranking)
- const games=[],history=[],events=[],seen=new Set()
+ const games=[],history=[],events=[],cancelled=[],seen=new Set()
  for(const e of board.events){
-  const event=eventDetails(e,cfg)
+  const race=cfg.kind==='racing'?raceSession(e):null
+  if(cfg.kind==='racing'&&e.competitions?.length&&!race)continue
+  const status=eventStatus(e,cfg,race)
+  if(cfg.kind!=='tennis'&&validDate(race?.date||e.date)&&e.id&&/CANCEL|ABANDON|VOID/i.test(description(status))){
+   cancelled.push({id:str(e.id),name:str(e.name),start:iso(race?.date||e.date),state:'cancelled',status:str(status.description)||'Canceled'})
+   continue
+  }
+  const event=eventDetails(e,cfg,race,status)
   if(!event||event.state==='post'&&Date.parse(event.start)>now)continue
-  if(event.state!=='post'&&Date.parse(event.end||event.start)+DAY<now)continue
+  // A multi-day tournament may omit its end time. Let the individual
+  // matches determine liveness instead of expiring the entire draw on day 2.
+  const end=event.end||(['golf','tennis'].includes(cfg.kind)?null:event.start)
+  if(event.state!=='post'&&end&&Date.parse(end)+DAY<now)continue
   if(cfg.kind==='tennis'){
-   for(const g of matchRows(cfg,e,event,players,now)){
-    if(seen.has(g.id))continue
-    seen.add(g.id)
+   for(const g of matchRows(cfg,e,event,players,now,cancelled,seen)){
+    if(g.odds)g.odds.asof=iso(observed.at)
     if(g.state==='post')history.push(g)
     else if(g.state==='in'||Date.parse(g.start)>now||g.dateOnly&&calendarDay(g.start)===calendarDay(now))games.push(g)
    }
   }else populateField(cfg,e,event,players)
-  events.push(event)
+  if(eventOnDay(event,date))events.push(event)
  }
- if(!date&&!events.length&&!players.size)throw Error('Circuit calendar unavailable')
+ if(cfg.id==='f1')await enrichF1(events,now,sessions).catch(()=>{})
+ if(!date&&!events.length&&!players.size&&!cancelled.length)throw Error('Circuit calendar unavailable')
  const sorted=[...players.values()].map(p=>finalizePlayer(p,cfg.kind)).sort(rankOrder)
  for(const match of [...games,...history]){
   for(const side of [match.a,match.b])side.record=players.get(side.id)?.record||''
@@ -351,7 +487,7 @@ export async function soloBoard(cfg,date='',now=Date.now()){
  const directory=cfg.kind==='golf'&&cfg.league!=='pga'?sorted.sort((p,q)=>(q.logs.length-p.logs.length)||rankOrder(p,q)):sorted
  const slate=events.filter(e=>e.state!=='post').sort(ascending).sort((a,b)=>(b.state==='in')-(a.state==='in'))
  const finals=events.filter(e=>e.state==='post').sort(descending)
- return {checked:iso(now),source,rankSource:ranks,rankingDate:ranking?.rankings?.[0]?.update,events:[...slate,...finals],players:directory,
+ return {checked:iso(observed.at),source,rankSource:ranks,rankingDate:ranking?.rankings?.[0]?.update,cancelled,events:[...slate,...finals],players:directory,
   games:gamesForDay(games,history,date),history:history.sort(descending).slice(0,1300)}
 }
 

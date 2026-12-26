@@ -128,7 +128,7 @@ const RosterDisplay=(()=>{
     </span>
    </button>
    <div class="rf-foot"><span class="form" aria-label="Last five UFC results">${form(z.bouts)||'<small>No UFC bouts</small>'}</span>
-   <button type="button" class="rf-pin" aria-pressed="${activePin}" aria-label="${activePin?'Unpin':'Pin'} ${esc(z.name)}" onclick="pinFighter(${z.i})">${icon(activePin?'save':'pin',17)}<span>${activePin?'Pinned':'Pin'}</span></button></div>
+   ${pinControl(z,true)}</div>
   </article>`
  }
  // Keep the original sort order for the whole visit, even if the odds feed
@@ -197,17 +197,50 @@ function drawRoster(){
  const list=filterRoster(c.search).filter(z=>({['Current roster']:isListed(z),Suspended:z.current?.status==='Suspended',['Check status']:z.current?.conflict,Archive:true}[currentTab])&&(!c.div||divname(z)===c.div||z.current?.ranks?.some(r=>r.div===c.div))&&(!c.style||z.style===c.style)&&(!c.scope||({up:!!z.upcoming,champ:z.current?.rank===0,rank:z.current?.rank!=null,signed:z.current?.status==='Signed',debut:!z.bouts.length,thin:z.s.n<3,sample:z.s.n>=5}[c.scope])))
  const value=z=>({champion:ufcRank(z,c.div)?.rank??100,booking:z.upcoming?events.indexOf(z.upcoming)-events.length-1:(z.fm?.rank||1000),elo:z.s.n?-z.elo:0,rank:z.fm?.rank||9999,count:-z.bouts.length,sl:-(z.s.sl||0),td:-(z.s.td||0)})[c.sort]
  list.sort((a,b)=>c.sort==='az'?a.name.localeCompare(b.name):value(a)-value(b)||b.bouts.length-a.bouts.length)
- el('roster').innerHTML=RosterDisplay.view(list,['Fighter','Matchup','Status','Division','UFC','FM','Pro record','UFC record','Style','Elo','Last 5'],z=>[person(z,c.div),btn(pinned.includes(z.i)?'Pinned':'Pin','pinFighter('+z.i+')','tiny',pinned.includes(z.i)?'save':'plus'),esc(z.current?.status||'Archive'),esc(divname(z)),rankName(z,c.div),z.fm?.rank?'#'+z.fm.rank:'—',esc(recordOf(z)),z.bouts.length?rec(z.s):'—',z.style,z.bouts.length?Math.round(z.elo):'—',`<div class="form">${form(z.bouts)}</div>`])+(pinned.length?`<div class="pinbar rf-pinbar"><b>${pinned.map(i=>esc(roster[i].name)).join(' vs ')}</b>${btn(pinned.length===2?'Simulate both formats':'Choose opponent','pinnedMatch()','primary','sim')+btn('Clear','pinned=[];drawRoster()','text')}</div>`:'')
+ ViewPosition.paint(el('roster'),RosterDisplay.view(list,['Fighter','Matchup','Status','Division','UFC','FM','Pro record','UFC record','Style','Elo','Last 5'],z=>[person(z,c.div),pinControl(z),esc(z.current?.status||'Archive'),esc(divname(z)),rankName(z,c.div),z.fm?.rank?'#'+z.fm.rank:'—',esc(recordOf(z)),z.bouts.length?rec(z.s):'—',z.style,z.bouts.length?Math.round(z.elo):'—',`<div class="form">${form(z.bouts)}</div>`])+
+ `<div id="rfPins" class="pinbar rf-pinbar" role="group" aria-label="Pinned fighters" hidden>
+  <b role="status"></b><button class="btn primary" type="button" onclick="pinnedMatch()">${icon('sim')}<span></span></button>${btn('Clear','updatePins([])','text')}
+ </div>`)
+ if(pinned.length)syncPinBar()
 }
 let pinned=[]
+function pinContents(selected,card){
+ return icon(selected?'save':card?'pin':'plus',card?17:18)+'<span>'+(selected?'Pinned':'Pin')+'</span>'
+}
+function pinControl(z,card=false){
+ const selected=pinned.includes(z.i)
+ return `<button type="button" class="${card?'rf-pin':'btn tiny rf-table-pin'}" data-rf-pin="${z.i}" aria-controls="rfPins" aria-pressed="${selected}" aria-label="${selected?'Unpin':'Pin'} ${esc(z.name)}" onclick="pinFighter(${z.i})">${pinContents(selected,card)}</button>`
+}
+function syncPinBar(){
+ const bar=el('rfPins')
+ bar.hidden=!pinned.length
+ bar.querySelector('b').textContent=pinned.map(i=>roster[i].name).join(' vs ')
+ bar.querySelector('.primary span').textContent=pinned.length===2?'Simulate both formats':'Choose opponent'
+}
+function updatePins(next){
+ // Keep the existing rows, paging cursor and horizontal table position intact.
+ const root=el('roster'),previous=pinned,fromBar=el('rfPins').contains(document.activeElement)
+ let lastButton
+ pinned=next
+ for(const i of new Set([...previous,...pinned])){
+  const button=root.querySelector(`[data-rf-pin="${i}"]`),selected=pinned.includes(i)
+  if(!button||previous.includes(i)===selected)continue
+  const card=button.closest('.rf-card')
+  card?.classList.toggle('rf-pinned',selected)
+  button.setAttribute('aria-pressed',String(selected))
+  button.setAttribute('aria-label',(selected?'Unpin ':'Pin ')+roster[i].name)
+  button.innerHTML=pinContents(selected,!!card)
+  lastButton=button
+ }
+ if(fromBar&&!pinned.length)(lastButton||root.querySelector('.rf-toggle [aria-pressed=true]'))?.focus({preventScroll:true})
+ syncPinBar()
+}
 function pinFighter(i){
- if(pinned.includes(i))pinned=pinned.filter(v=>v!==i)
- else pinned=[...pinned.slice(-1),i]
- drawRoster()
- if(pinned.length===2)pinnedMatch()
+ updatePins(pinned.includes(i)?pinned.filter(v=>v!==i):[...pinned.slice(-1),i])
 }
 function pinnedMatch(){
  if(pinned.length===1)return setOpponent(pinned[0])
+ if(pinned.length!==2)return
  simPair=pinned.slice();simF=null;go('sim')
 }
 async function refreshRoster(){

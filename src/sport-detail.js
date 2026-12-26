@@ -11,6 +11,121 @@
   const share=a+b>0?a/(a+b):.5
   return `<div class="sp-track-row"><div class="sp-info"><b>${left}</b><small>${e(title)}</small><b>${right}</b></div><div class="sp-split"><i style="width:${share*100}%"></i><i style="width:${100-share*100}%"></i></div></div>`
  }
+
+ // Simulator edits are in-memory and keyed to one ordered pairing.
+ let scenarioKey='',engOpen='',playerChoice={},inputJob=0
+ function resetScenario(){
+  sim.scenario={};sim.loss=[0,0];playerChoice={};inputJob++
+ }
+ function scenarioInput(k,v){
+  if(k==='reset')resetScenario()
+  else{
+   const spec=SportEngines.specs(c).find(([name,,,,,,both])=>k===name+'0'||k===name+'1'||both&&k===name)
+   if(!spec)return
+   if(k==='cut'&&v!==''&&(+v>=state.fieldPlayers.filter(p=>p.finishes?.length).length||sim.scenario.rounds===2)){
+    notify('Choose three or four rounds and a cut smaller than the projected field.');renderPage();return
+   }
+   if(k==='rounds'&&+v===2)delete sim.scenario.cut
+   if(v==='')delete sim.scenario[k]
+   else if(!Number.isFinite(+v)||+v<spec[3]||+v>spec[4]||spec[5]===1&&!Number.isInteger(+v)){notify('Enter a value from '+spec[3]+' to '+spec[4]+'.');renderPage();return}
+   else sim.scenario[k]=+v
+  }
+  engOpen=scenarioKey;renderPage()
+  el('eng-'+k)?.focus?.({preventScroll:true})
+ }
+ function toggleEngine(on){engOpen=on?scenarioKey:''}
+ function engineControls(g){
+  const specs=SportEngines.specs(c)
+  if(!specs.length)return ''
+  const fields=specs.map(([key,name,unit,lo,hi,step,both])=>{
+   const input=i=>{
+    const k=key+i
+    return '<input '+(both?'class="eng-wide" ':'')+'type="number" inputmode="decimal" aria-label="'+e((i===''?'':sides(g)[i].name+' · ')+name+' '+unit)+'" id="eng-'+k+'" min="'+lo+'" max="'+hi+'" step="'+step+'" placeholder="Auto" value="'+(sim.scenario?.[k]??'')+'" onchange="Sports.scenarioInput(\''+k+'\',this.value)">'
+   }
+   return '<span>'+e(name)+(unit?'<br><small>'+e(unit)+'</small>':'')+'</span>'+(both?input(''):input(0)+input(1))
+  })
+  return `<details ${engOpen===scenarioKey?'open':''} ontoggle="if(this.isConnected) Sports.toggleEngine(this.open)"><summary>Change matchup inputs</summary>
+   <p class="eng-meta">Blank inputs use the model. Adjustments apply only in this simulator. Rates, counts and percentages here are what-if assumptions. Changes in pp use percentage points.</p>
+   <div class="eng-form"><b>Factor</b>${sides(g).map(x=>'<b>'+label(x)+'</b>').join('')}${fields.join('')}</div>
+   ${lineupControls(g)}
+   ${action('Reset changes',"scenarioInput('reset')",'subtle','sync')}</details>`
+ }
+ async function lineup(i,kind,id){
+  if(![0,1].includes(i)||!['out','in'].includes(kind))return
+  const side=i?sim.two:sim.one,k=i+kind,job=uid,token=++inputJob
+  const info=playerChoice[k]={id,token}
+  if(kind==='out')sim.loss[i]=0
+  engOpen=scenarioKey
+  const athlete=athletes().find(p=>getId(p)===id&&String(p.teamId)===side)
+  if(!athlete||!id){renderPage();return}
+  info.loading=true;renderPage()
+  const p=await profileData(athlete)
+  if(job!==uid||playerChoice[k]?.token!==token||!current())return
+  info.loading=false
+  if(getId(p)!==id||p.teamId&&String(p.teamId)!==side)info.error=true
+  else{
+   const rows=SportEngines.player(c,p)
+   const metric=name=>rows.find(x=>x.label===name)?.mean
+   Object.assign(info,{pts:metric('points'),mins:metric('minutes'),reb:metric('rebounds'),ast:metric('assists'),stale:p.stale,at:rows[0]?.at})
+   if(kind==='out'&&Number.isFinite(info.pts))sim.loss[i]=Math.min(14,info.pts*.23)
+  }
+  if(tab==='sim')renderPage()
+ }
+ function lineupControls(g){
+  if(c.kind!=='basketball')return ''
+  const all=athletes()
+  const blocks=sides(g).map((t,i)=>{
+   const team=all.filter(p=>String(p.teamId)===getId(t))
+   if(!team.length)return ''
+   const chosen=playerChoice[i+'out'],replacement=playerChoice[i+'in']
+   const select=(kind,other,what)=>'<span>'+e(what)+'</span><select class="eng-wide" aria-label="'+e(t.name+' '+what)+'" onchange="Sports.lineup('+i+',\''+kind+'\',this.value)">'+opts([['','Select player'],...team.filter(x=>getId(x)!==other?.id).map(x=>[x.id,x.name]).sort((x,y)=>x[1].localeCompare(y[1]))],playerChoice[i+kind]?.id||'')+'</select>'
+   let summary=''
+   if(chosen?.loading||replacement?.loading)summary='Checking game logs…'
+   else if(chosen?.id){
+    if(!Number.isFinite(chosen.pts))summary='Too few recorded appearances with points. No adjustment applied.'
+    else{
+     summary='Scoring change −'+N(sim.loss[i],1)+' points. '+(chosen.stale?'Saved logs':'Last appearance')+' · '+when(chosen.at)+'.'
+     if(replacement?.id){
+      if([chosen.mins,replacement.mins,replacement.pts].every(v=>Number.isFinite(v)&&v>0)){
+       const extra=Math.max(0,Math.min((c.id==='nba'?48:40)-replacement.mins,chosen.mins*.35))
+       const factor=1+extra/replacement.mins
+       const est=(v,k)=>Number.isFinite(v)?' · '+N(v*factor,1)+' '+k:''
+       summary+=' Replacement · '+N(replacement.mins+extra,1)+' min'+est(replacement.pts,'PTS')+est(replacement.reb,'REB')+est(replacement.ast,'AST')+'.'
+      }else summary+=' No estimate for replacement minutes.'
+     }
+    }
+   }
+   return '<h4>'+e(t.name)+'</h4><div class="eng-form">'+select('out',replacement,'Unavailable')+select('in',chosen,'More minutes')+'</div>'+(summary?'<p class="eng-meta">'+e(summary)+'</p>':'')
+  }).join('')
+  return blocks?'<h4>Rotation test</h4><p class="eng-meta">An absent player costs 23% of their recent points in this scenario. A replacement absorbs up to 35% of the vacated minutes at their usual rates. This is an illustration, separate from archived forecasts.</p>'+blocks:''
+ }
+ function playerProjection(x){
+  if(typeof SportEngines==='undefined'||!x.logs?.length)return ''
+  const rows=SportEngines.player(c,x)
+  if(!rows.length)return ''
+  const fmt=x=>x.charAt(0).toUpperCase()+x.slice(1)
+  const values=rows.map(r=>{
+   const line=/^(anytime touchdown|double double|triple double|home runs|goals)$/.test(r.label)?.5:Math.floor(r.mean)+.5
+   return [e(fmt(r.label)),r.n,N(r.mean,2),N(line,1),pct(SportEngines.over(r,line).p)]
+  })
+  return '<details class="eng-player" open><summary>Player projections</summary>'+table(['Metric','Games','Mean','Test line','Over'],values)+
+   sub('Through '+e(when(rows[0].at))+'. Last 5–20 available appearances per stat. Each older result has 6% less weight. Over rates include one neutral observation. Test lines are illustrative. Role, minutes and opponents can change.'+(c.kind==='football'?' An anytime TD counts recorded rushing and receiving scores.':''))+'</details>'
+ }
+ function enginePanel(g,m){
+  const x=m.engine
+  if(!x)return m.rollback?note('The previous model is active after the accuracy review.')+(tab==='sim'?engineControls(g):''):''
+  const scenario=x.scenario||tab==='sim'&&!!sim.loss?.some(Boolean)
+  const cards=x.readings.map(([name,v,unit])=>'<div><small>'+e(name)+'</small><strong>'+(unit==='probability'?pct(v):N(v,1)+' '+e(unit))+'</strong></div>')
+  const actionBtn=tab==='sim'?badge(scenario?'Scenario':'Baseline',scenario?'sp-lime':''):action('Test matchup',`simulateGame('${sid(g.id)}')`,'text','sim')
+  const max=Math.max(.001,...x.series.map(z=>z[1]))
+  const chart=x.series.length?'<div class="eng-series">'+x.series.map(([k,v])=>'<div title="'+e(k)+' · '+pct(v)+'"><div><i style="height:'+v*100/max+'%"></i></div><small>'+e(k)+'</small></div>').join('')+'</div>':''
+  return `<section class="sp-box eng-panel"><div class="eng-tag"><h3>${e(x.title)}</h3>${actionBtn}</div>
+   <div class="eng-statgrid">${cards.join('')}</div>${chart}
+   ${x.detail?.length?table(x.detail[0],x.detail.slice(1).map(row=>row.map(e))):''}
+   <div class="eng-notes">${x.notes.map(t=>'<p>'+e(t)+'</p>').join('')}</div>
+   <p class="eng-meta">${e(x.version)} · ${num(m.runs)} trials. These are simulated outcomes. Secondary markets are uncalibrated.</p>
+   ${tab==='sim'?engineControls(g):''}</section>`
+ }
  function modelDetails(g,m){
   const [a,b]=[m.a,m.b]
   const f=m.single&&m.kind!=='tennis'
@@ -18,7 +133,7 @@
   const win=m.probs[0]>m.probs[1]?g.a:g.b
   const margin=m.scores[0]-m.scores[1]
   const band=[...m.margins].sort((a,b)=>a-b)
-  const noteLine=m.kind==='tennis'?'Set wins are sampled until one player wins the match.':m.kind==='boxing'?'The win model uses available bout results and records. It does not estimate round or finish.':m.kind==='cricket'?'Win estimates use results, including the declared winner in rain-adjusted games.':m.draws?'Draws are modeled as a separate result.':'Tied simulations use a tiebreak. Two-way projections assume a decisive result.'
+  const noteLine=m.kind==='tennis'?'Set wins are sampled until one player wins the match.':m.kind==='boxing'?'The win model uses reported results and records. Stoppage and scorecard probabilities are estimates.':m.kind==='cricket'?'Win estimates use results, including the declared winner in rain-adjusted games.':m.draws?'Draws are modeled as a separate result.':'Tied simulations use a tiebreak. Two-way projections assume a decisive result.'
   const side=s=>`<div class="sp-mini-title">${portrait(s)}${label(s)}</div>`
   const summary=f?bar('Model lean',m.probs[0]===m.probs[1]?'Even':label(win)):bar('Mean '+unit,N(m.scores[0],1)+' – '+N(m.scores[1],1))
   const mainStats=kpi([summary,bar('Fair ML · '+(g.a.abbr||'Side 1'),am(american(1/m.probs[0]))),bar('Fair ML · '+(g.b.abbr||'Side 2'),am(american(1/m.probs[1]))),bar('Sample sizes',a.n+' / '+b.n)])
@@ -32,7 +147,7 @@
   if(m.home)reasons.push('Home advantage shifts the projected margin by '+N(m.home,2)+' '+unit+' toward '+e(g.a.name)+'.')
   if(m.ranked)reasons.push('The comparison includes the listed rankings.')
   if(Math.min(a.n,b.n)<5)reasons.push('At least one side has fewer than five prior results. Treat this as a low-data scenario.')
-  return body+(f?'':scoreMap(g,m))+panel('How to read this matchup',sub(reasons.join(' ')+' '+noteLine)+(!f&&['soccer','baseball','hockey','tennis'].includes(c.kind)?`<h4>Most frequent scores</h4><div class="sp-wrap">${Object.entries(m.dist).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([score,n])=>badge(score+' · '+pct(n/m.runs))).join('')}</div>`:'')+note('Estimates use the available result sample. Check injuries, lineups and settlement rules separately.'),action('Model report',`open('${c.id}','report')`,'text'))
+  return enginePanel(g,m)+body+(f?'':scoreMap(g,m))+panel('How to read this matchup',sub(reasons.join(' ')+' '+noteLine)+(!f&&['soccer','baseball','hockey','tennis'].includes(c.kind)?`<h4>Most frequent scores</h4><div class="sp-wrap">${Object.entries(m.dist).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([score,n])=>badge(score+' · '+pct(m.scoreProbs?.[score]??n/m.runs))).join('')}</div>`:'')+note('Estimates use the available result sample. Check injuries, lineups and settlement rules separately.'),action('Model report',`open('${c.id}','report')`,'text'))
  }
  const plotTones=['var(--g)','var(--sky)','var(--p)']
  const plotPoint=(tip,on=false)=>`tabindex="${on?0:-1}" class="${on?'sp-picked':''}" aria-label="${e(tip)}" data-tip="${e(tip)}" onpointerenter="Sports.tip(this)" onfocus="Sports.tip(this)" onclick="Sports.tip(this)" onkeydown="Sports.pointKey(event,this)"`
@@ -81,15 +196,44 @@
   }).join('')+'</div>'
  }
  const apiGet=(url,version)=>api(url).then(v=>{if(version!==uid)throw Error('Changed league');return v})
+ const gameRequests=new Map()
+ function invalidateGame(key){
+  const old=extra.get(key)
+  gameRequests.delete(key)
+  if(old?.game)extra.set(key,{...old,needsRefresh:true})
+  else extra.delete(key)
+ }
+ function sameGame(g,d){
+  return d?.game&&getId(d.game)===getId(g)&&sides(g).every((side,i)=>getId(side)===getId(sides(d.game)[i]))&&
+   (!g.start||!d.game.start||Date.parse(g.start)===Date.parse(d.game.start))
+ }
  function loadGameInfo(g){
   const key='game'+g.id,job=uid
-  if(!extra.has(key)){
-   extra.set(key,null)
-   apiGet(path('game',g.id),job).catch(()=>false).then(d=>{
-    if(uid!==job)return
-    extra.set(key,d)
-    if(tab==='board'&&me()?.id===g.id&&(detail==='box'||isResult(g)))renderPage()
-    else if(tab==='board'||tab==='sim')wxRedraw()
+  const old=extra.get(key)
+  if(!extra.has(key)||old?.needsRefresh){
+   const interim=sameGame(g,old)?{...old,needsRefresh:false,updating:true}:null
+   extra.set(key,interim)
+   const request=apiGet(path('game',g.id),job).catch(()=>false)
+   gameRequests.set(key,request)
+   request.then(async d=>{
+    const idle=ViewPosition.idle()
+    if(idle)await idle
+    if(gameRequests.get(key)!==request)return
+    gameRequests.delete(key)
+    if(uid!==job||extra.get(key)!==interim||!current())return
+    // A failed refresh may keep the previous box score as a labelled
+    // snapshot. It must never be presented as a live recap.
+    const older=interim&&Date.parse(d?.checked)<Date.parse(interim.checked)
+    extra.set(key,interim&&(!sameGame(g,d)||older)?{...interim,updating:false,origin:'saved'}:d)
+    if(tab==='board'&&me()?.id===g.id){
+     if(isResult(g)&&main.contains(el('sp-report'))){
+      const restore=ViewPosition.capture(el('sp-stage'))
+      if(openRecap)updateRecap(g)
+      if(detail==='box'||detail==='overview'&&home())updateReport(g)
+      restore?.()
+     }else if(detail==='box'||isResult(g))refreshMatch(g)
+     else if(future(g))wxRedraw()
+    }else if(tab==='sim'&&wxFrame?.g?.id===g.id)wxRedraw()
    })
   }
  }
@@ -98,6 +242,9 @@
   const d=extra.get('game'+g.id)
   if(d===null)return loading('game details')
   if(!d)return empty('Event details unavailable','The league has not provided this game’s box score or preview.')
+  const same=sameGame(g,d)
+  if(!same)return note('The game report does not match this fixture. Try refreshing the scoreboard.')
+  const lag=d.origin==='saved'||d.game.state!==g.state||g.state==='in'&&(!freshStamp(d.checked)||sides(g).some((x,i)=>x.score!==sides(d.game)[i].score))
   let html=periodPanel(d.periods)
   const {players=[],injuries=[],leaders=[],stats=[]}=d
   if(stats.length)html+=panel('Team statistics',table([g.a.name,'Metric',g.b.name],stats.map(x=>[e(x.a),e(x.label),e(x.b)])))
@@ -109,7 +256,7 @@
    if(roster.length)html+=panel(e(t.name),table(['Athlete',...heads],roster.map(x=>[face(x),...heads.map(k=>e(x.stats.find(v=>v.label===k)?.value??'—'))])))
   }
   if(!html)html=panel('Team pages',sub('Open a roster to see season statistics and recent results.')+`<div class="sp-wrap">${sides(g).map(x=>face(x,'team')).join('')}</div>`)
-  return html
+  return (lag?note('Last available game report · '+textDate(d.checked)+'. Statistics may trail the score.'):'')+html
  }
  function allTeams(){
   const result=new Map((directory?.teams||[]).map(t=>[getId(t),t]))
@@ -126,8 +273,8 @@
   return [...index.values()]
  }
  async function loadDirectory(force=false){
-  if(loadedDir||solo())return
-  loadedDir=true
+  if(solo()||!force&&loadedDir&&Date.now()-lastDirectory<1800000)return
+  loadedDir=true;lastDirectory=Date.now()
   const job=uid
   const repaint=()=>{if(uid===job&&['players','teams','sim','odds'].includes(tab))renderPage()}
   if(!directory)apiGet(path('directory')+'?cached=1',job).then(d=>{if(!directory){directory=d;repaint()}}).catch(()=>{})
@@ -151,7 +298,7 @@
  }
  function drawNames(){
   const node=el('sp-names')
-  if(node)node.innerHTML=playerResults()
+  if(node)ViewPosition.paint(node,playerResults())
  }
  async function selectTeam(id){
   focusTeam=id;matchSearch='';extra.delete('results')
@@ -184,14 +331,24 @@
   const categories=[...new Set(teams.map(t=>t.group).filter(Boolean))]
   const values=[...new Set(teams.flatMap(t=>(t.stats||[]).map(s=>s.label)))].slice(0,14)
   const stat=(t,key)=>t.stats?.find(s=>s.label===key)?.value
-  const rank=(t)=>sortBy==='rank'?-(t.rank||999):sortBy==='form'?state?.model.ratings.get(getId(t))?.rating||0:parseFloat(stat(t,sortBy))||0
+  const rank=t=>{
+   const v=sortBy==='rank'?(t.rank?-t.rank:null):sortBy==='form'?state?.model.ratings.get(getId(t))?.rating:parseFloat(stat(t,sortBy))
+   return Number.isFinite(v)?v:-Infinity
+  }
   const sorted=teams.filter(t=>standingsGroup==='all'||t.group===standingsGroup).sort((a,b)=>sortBy==='rank'?String(a.group||'').localeCompare(String(b.group||''))||rank(b)-rank(a):rank(b)-rank(a))
   const groups=categories.length?`<select aria-label="Group" onchange="Sports.sortTable(this.value,null)">${opts([['all','All divisions'],...categories],standingsGroup)}</select>`:''
   const toolbar=`<div class="sp-toolbar">${groups}<select aria-label="Sort metric" onchange="Sports.sortTable(null,this.value)">${opts([['rank','League order'],['form','Form rating'],...values],sortBy)}</select>${badge((directory.season||c.label)+' · '+sorted.length+' teams')}</div>`
-  return toolbar+panel('Season table',table(['Rank','Team','Record','Form','Rating',...values,'Group'],sorted.map(t=>{
+  const historyOnly=sorted.length>0&&sorted.every(t=>!t.rank&&!t.record&&!t.stats?.length)
+  const messages=['Form runs from oldest to newest.']
+  if(historyOnly)messages.push('Season standings are unavailable. Records cover completed games in the model sample, which may span multiple seasons.')
+  if(sorted.some(t=>t.partialStats))messages.push('Some season statistics were omitted because the source values conflict.')
+  const labels=historyOnly?['Team','Sample W–L–D','Form','Rating']:['Rank','Team',c.kind==='rugby'?'Record or streak':'Record','Form','Rating',...values,'Group']
+  return toolbar+panel(historyOnly?'Recorded results':'Season table',table(labels,sorted.map(t=>{
    const st=state?.model.ratings.get(getId(t))
-   return [e(t.rank||'—'),face(t,'team'),e(t.record||'—'),st?formChips(st.form):'—',st?Math.round(st.rating):'—',...values.map(k=>e(stat(t,k)??'—')),e(t.group)]
-  })),sub('Form runs from oldest to newest.'))
+   const form=st?.n?formChips(st.form):'—',rating=st?.n?Math.round(st.rating):'—'
+   if(historyOnly)return [face(t,'team'),st?.n?[st.w,st.n-st.w-st.d,st.d].join('–'):'—',form,rating]
+   return [e(t.rank||'—'),face(t,'team'),e(t.record||'—'),form,rating,...values.map(k=>e(stat(t,k)??'—')),e(t.group)]
+  })),sub(messages.join(' ')))
  }
  function sortTable(group,metric){if(group)standingsGroup=group;if(metric)sortBy=metric;renderPage()}
  async function team(id){
@@ -204,11 +361,11 @@
    const follow=favorites.includes(c.id+':'+id)
    const games=(state?.games||[]).filter(g=>future(g)&&sides(g).some(x=>getId(x)===id)).slice(0,5)
    popup(e(club.name||'Team profile'),`<div class="sp"><div class="sp-bio">${portrait(club,'sp-big')}<div><h2>${e(club.name)}</h2>${sub(e([club.record,club.group].filter(Boolean).join(' · ')))}${formChips(r?.form||[])}</div>${action(follow?'★ Following':'☆ Follow',`follow('${sid(id)}')`,follow?'primary':'')}</div>
-   ${statsTable(t?.stats)}${games.length?'<h4>Upcoming</h4>'+games.map(g=>action(g.name+' · '+smalldate(g),`pick('${sid(g.id)}')`,'text')).join('<br>'):''}
+   ${statsTable(t?.stats)}${t?.partialStats||club.partialStats?sub('Conflicting season statistics were omitted.'):''}${games.length?'<h4>Upcoming</h4>'+games.map(g=>action(g.name+' · '+smalldate(g),`pick('${sid(g.id)}')`,'text')).join('<br>'):''}
    ${pending?loading('team statistics'):''}
    ${d?.games?.length?'<h4>Recent results</h4>'+table(['Date','Opponent','Result','Score'],d.games.slice(0,8).map(x=>[e(when(x.date)),e(x.opponent),e(x.result),e(x.score)])):''}
    ${d?.team?.stats?.length?'<details><summary>Team statistics</summary>'+statsTable(d.team.stats,80)+'</details>':''}
-   <h4>Roster · ${members.length}</h4><div class="sp-players">${members.map(p=>face(p)).join('')}</div>${club.link?link(club.link,'Team source'):''}</div>`,true)
+   <h4>Roster · ${members.length}</h4><div class="sp-players">${members.map(p=>face(p)).join('')}</div>${club.link?link(club.link,'Team source'):''}</div>`,true,c.id+'/team/'+id)
   }
   render(teamData.get(id),!teamData.has(id))
   if(teamData.has(id))return
@@ -284,6 +441,9 @@
     return block&&values.filter(t=>t.label===s.label).length>1?{...s,label:block+' '+s.label}:s
    })}
   })}
+  // Preserve numeric zero. Blank source fields should not create empty columns
+  // or count as observations in a player's trend line.
+  if(x.logs)x={...x,logs:x.logs.map(g=>({...g,stats:(g.stats||[]).filter(s=>s.label&&String(s.value??'').trim())}))}
   selectedPlayer=x
   const logs=x.logs||[],headers=[...new Set(logs.flatMap(x=>x.stats?.map(k=>k.label)||[]))].slice(0,22)
   const relevant=props?.rows?.filter(r=>norm(r.name)===norm(x.name))||[]
@@ -291,7 +451,7 @@
   ${(x.injuries||[]).map(v=>note(e(v))).join('')}${x.stats?.length?`<h4>${e(x.season||'Statistics')}</h4>`+statsTable(x.stats,64):''}
   ${pending?loading('profile'):!x.stats?.length&&!logs.length?sub('No detailed statistics returned for this athlete.'):''}
   ${relevant.length?'<h4>DraftKings player lines</h4>'+propsTable(relevant):''}
-  <div id="sp-trend">${logChart(x)}</div>
+  ${playerProjection(x)}<div id="sp-trend">${logChart(x)}</div>
   ${logs.length?'<h4>Recent appearances</h4>'+table(['Date','Opponent / event','Result','Score',...headers],logs.slice(0,45).map(g=>[e(when(g.date)),e(g.opponent),e(g.result),e(g.score),...headers.map(k=>e(g.stats?.find(x=>x.label===k)?.value??'—'))])):''}
   ${x.career?.length?'<details><summary>Career totals</summary>'+statsTable(x.career,80)+'</details>':''}
   ${x.seasons?.length?'<details><summary>Season splits</summary>'+x.seasons.slice(0,22).map(r=>'<h4>'+e(r.label)+'</h4>'+statsTable(r.stats)).join('')+'</details>':''}
@@ -300,9 +460,10 @@
  async function player(id,teamId=''){
   const token=++sideModal
   const x=athletes().find(x=>getId(x)===id)||extra.get('p'+id)||{id,teamId,name:'Athlete'}
-  popup('Athlete profile',profileView(x,true),true)
+  const scope=c.id+'/player/'+id
+  popup('Athlete profile',profileView(x,true),true,scope)
   const detail=await profileData(x)
-  if(token===sideModal&&modal.open)popup('Athlete profile',profileView(detail,false),true)
+  if(token===sideModal&&modal.open)popup('Athlete profile',profileView(detail,false),true,scope)
  }
  function comparePlayer(id,fromModal=false){
   const p=extra.get('p'+id)||athletes().find(x=>getId(x)===id)||selectedPlayer
@@ -337,7 +498,9 @@
   const all=series.flatMap(r=>r.values.filter(Number.isFinite))
   if(!all.length||labels.length<2)return ''
   const floor=Math.min(...all),ceil=Math.max(...all),pad=Math.max((ceil-floor)*.12,.2)
-  const form=/^(Rolling win|Share of each field)/.test(caption),score=caption.startsWith('Cumulative score'),low=form||score?0:Math.max(0,Math.min(99.8,floor-pad)),high=form?100:score?Math.max(1,Math.ceil(ceil+pad)):Math.max(low+.2,Math.min(100,ceil+pad))
+  const form=/^(Rolling win|Share of each field)/.test(caption),score=caption.startsWith('Cumulative score'),timing=caption.startsWith('Lap times')
+  const low=form||score?0:Math.max(0,timing?floor-pad:Math.min(99.8,floor-pad))
+  const high=form?100:score?Math.max(1,Math.ceil(ceil+pad)):Math.max(low+.2,timing?ceil+pad:Math.min(100,ceil+pad))
   const px=i=>56+(i/(labels.length-1))*532,py=v=>18+(high-v)/(high-low)*144
   const chartId='chart'+Math.floor(Math.random()*1e8)
   const mark=series.map((s,j)=>{
@@ -392,34 +555,69 @@
   if(!events.length)return ''
   return `<div class="sp-rail">${events.map(x=>`<a href="${e(/^https:\/\//.test(x.link)?x.link:'#sport/'+c.id+'/board')}" target="_blank" rel="noopener"><small>${e(when(x.start))}</small><strong>${e(x.name)}</strong><small>${e(x.venue||x.status)}</small></a>`).join('')}</div>`
  }
+ function lapGraph(p){
+  const times=p?.telemetry?.times||[]
+  if(times.length<2)return ''
+  const labels=Array.from({length:Math.min(200,times.at(-1)[0])},(_,i)=>'Lap '+(i+1))
+  const values=new Map(times)
+  return lineGraph([{label:p.name,values:labels.map((_,i)=>values.get(i+1))}],labels,t=>N(t,2)+'s','Lap times in seconds. Gaps indicate missing timing or reported pit laps.')
+ }
+ function lapDriver(index){
+  const ev=state.events.find(x=>getId(x)===pickedEvent)
+  const panel=el('eng-laps')
+  if(panel&&ev?.field?.[index])panel.innerHTML=lapGraph(ev.field[index])
+ }
+ function fieldExtras(ev){
+  const rows=ev.field||[],racing=c.kind==='racing'
+  if(racing){
+   const drivers=rows.map((p,i)=>[p,i]).filter(([p])=>p.telemetry?.times?.length>=2)
+   const selector=drivers.length?'<label>Compare lap times<select onchange="Sports.lapDriver(this.value)">'+opts(drivers.map(([p,i])=>[i,p.name]),drivers[0][1])+'</select></label><div id="eng-laps">'+lapGraph(drivers[0][0])+'</div>':''
+   const hasQ=rows.some(p=>p.qualifying)
+   if(!hasQ&&!ev.telemetry)return ''
+   const telemetry=ev.telemetry?sub('OpenF1 · '+e(when(ev.telemetry.checked,'full'))+'. Timed laps exclude reported stops and pit exits. Stints start on the lap shown. Missing reports are left blank.')+selector:''
+   const tableRows=rows.map(p=>{
+    const t=p.telemetry
+    return [face(p),e(p.qualifying||'—'),e(p.rank||'—'),...(ev.telemetry?[e(t?.team||'—'),e(t?.stints?.map(([n,tyre])=>(n??'—')+' '+tyre).join(' · ')||'—'),e(t?.pits?.join(', ')||'—'),t?.times?.length?N(Math.min(...t.times.map(x=>x[1])),3)+' s':'—']:[])]
+   })
+   return panel(ev.telemetry?'Race timing & strategy':'Qualifying order',telemetry+table(['Driver','Qualifying','Position',...(ev.telemetry?['Team','Tire stints','Stops','Fastest timed lap']:[])],tableRows))
+  }
+  const cards=rows.filter(x=>x.cards?.length)
+  if(!cards.length)return ''
+  const totals=cards.map(p=>{
+   const count=key=>p.cards.every(x=>Number.isFinite(x[key]))?p.cards.reduce((s,x)=>s+x[key],0):'—'
+   return [face(p),count('holes'),count('strokes'),count('birdies'),count('bogeys')]
+  })
+  return panel('Scorecards',sub('Totals use reported holes only. Birdie or better and bogey or worse require a score relative to par on every reported hole.')+table(['Golfer','Holes','Strokes','Under par holes','Over par holes'],totals))
+ }
  function fieldPage(){
   const ev=state.events.find(x=>getId(x)===pickedEvent)
   if(!ev)return empty('No listed events','Check the athlete rankings or run a comparison.',action('Rankings',`open('${c.id}','teams')`))
   const fieldRows=ev.field||[]
-  const row=(r,i)=>`<button class="sp-game ${getId(r)===pickedEvent?'sp-selected':''}" onclick="Sports.chooseEvent('${sid(r.id)}')"><small>${e(when(r.start))} · ${e(r.status||r.state)}</small><strong>${e(r.name)}</strong><small>${e(r.venue)}</small></button>`
+  const eventStatus=r=>r.state==='in'&&!liveNow(r)?'Last report · '+textDate(r.checked||data.checked):r.status||r.state
+  const row=(r,i)=>`<button class="sp-game ${getId(r)===pickedEvent?'sp-selected':''}" onclick="Sports.chooseEvent('${sid(r.id)}')"><small>${e(when(r.start))} · ${e(eventStatus(r))}</small><strong>${e(r.name)}</strong><small>${e(r.venue)}</small></button>`
   const leaders=fieldRows.filter(x=>x.rank).slice(0,3)
   const listing=fieldRows.length?panel(ev.state==='pre'?'Entry list':'Leaderboard',table(['Rank','Athlete','Score','Rounds'],fieldRows.map(p=>[e(p.rank||'—'),face(p),e(p.score??'—'),e(p.rounds?.join('  /  ')||'—')]))):empty('Entry list pending','Compare athletes using previous finishes while the official field is pending.',action('Open simulator',`open('${c.id}','sim')`,'primary','sim'))
   return `<div class="sp-layout"><aside class="sp-box sp-aside"><h3 class="sp-asidehead">Calendar</h3><div id="sp-list">${state.events.map(row).join('')}</div></aside><div class="sp-stage" id="sp-stage">
-   <div class="sp-field-hero">${venueArt(c.kind)}${badge(ev.status||ev.state)}<h1>${e(ev.name)}</h1><p>${e([when(ev.start),ev.venue].filter(Boolean).join(' · '))}</p>
+   <div class="sp-field-hero">${venueArt(c.kind)}${badge(eventStatus(ev))}<h1>${e(ev.name)}</h1><p>${e([when(ev.start),ev.venue].filter(Boolean).join(' · '))}</p>
     <div class="sp-podium">${leaders.map(p=>`<button onclick="Sports.player('${sid(p.id)}')">${portrait(p,'sp-big')}<strong>${e(p.rank)} · ${e(p.name)}</strong><small>${e(p.score??'')}</small></button>`).join('')}</div>
-    ${link(ev.link,'Event coverage')}</div>${future(ev)?weatherWidget(ev,null,wxContext(ev)):''}${listing}</div></div>`
+    ${link(ev.link,'Event coverage')}</div>${typeof Pulse!=='undefined'?Pulse.fieldTools(ev):''}${liveRecap(ev)}${IRL.finalButton(c,ev)}${future(ev)?weatherWidget(ev,null,wxContext(ev)):''}${fieldProjector(ev)}${fieldExtras(ev)}${listing}</div></div>`
  }
- function chooseEvent(id){pickedEvent=id;renderPage();if(window.innerWidth<930)el('sp-stage')?.scrollIntoView({behavior:'smooth'})}
+ function chooseEvent(id){selectedByUser=true;pickedEvent=id;renderPage();ViewPosition.reveal(el('sp-stage'))}
  function duel(a,b){
   sim.one=a;sim.two=b||'';sim.adjust=0;sim.neutral=true;open(c.id,'sim')
  }
  function simulateGame(id){
   const g=state.games.find(x=>getId(x)===id)
-  sim.one=getId(g.a);sim.two=getId(g.b);sim.neutral=!!g.neutral||solo();sim.adjust=0;sim.seed=1;sim.runs=10000;sim.window=12;sim.bestOf=3;open(c.id,'sim')
+  sim.one=getId(g.a);sim.two=getId(g.b);sim.neutral=!!g.neutral||solo();sim.adjust=0;sim.seed=1;sim.runs=10000;sim.window=12;sim.bestOf=0;sim.surface='';open(c.id,'sim')
  }
  function updateSim(key,value){
-  if(key==='one'||key==='two')sim[key]=value
+  if(key==='one'||key==='two'||key==='surface')sim[key]=value
   else if(key==='neutral')sim[key]=!!Number(value)
   else if(key==='swap')[sim.one,sim.two]=[sim.two,sim.one]
   else if(key==='run')sim.seed++
   else sim[key]=Number(value)
   renderPage()
-  if(key==='run'&&el('sp-simstage')?.querySelector('.sp-probs')){notify(num(sim.runs)+' new simulations complete');if(innerWidth<930)el('sp-simstage')?.scrollIntoView({behavior:'smooth'})}
+  if(key==='run'&&el('sp-simstage')?.querySelector('.sp-probs')){notify(num(sim.runs)+' new simulations complete');ViewPosition.reveal(el('sp-simstage'))}
  }
  function simPage(){
   const teams=home()?new Map(state.games.flatMap(g=>sides(g).map(t=>[getId(t),t])).reverse()):null
@@ -434,35 +632,195 @@
   const second=rest.find(x=>getId(x)===sim.two)||rest.find(x=>getId(x)===getId(game?.b))||(field()&&rest.find(x=>x.finishes.length))||rest[0]
   if(!second)return empty('One competitor available','Select another league or circuit.')
   sim.one=getId(first);sim.two=getId(second)
+  if(c.kind==='tennis'&&scenarioKey.split('/').slice(2).join('/')!==[sim.one,sim.two].join('/')){sim.bestOf=0;sim.surface=''}
   const choices=options.map(x=>[x.id,x.name]).sort((a,b)=>a[1].localeCompare(b[1]))
   const choose=(title,k,options)=>`<label>${title}<select onchange="Sports.updateSim('${k}',this.value)">${opts(options,sim[k])}</select></label>`
   const step=solo()||c.kind==='cricket'?.15:['soccer','hockey','baseball'].includes(c.kind)?.25:1
   const fields=choose(solo()?'Athlete 1':'Team 1','one',choices)+action('Swap sides',"updateSim('swap')",'text','sync')+choose(solo()?'Athlete 2':'Team 2','two',choices.filter(([x])=>String(x)!==sim.one))+(home()&&c.kind!=='cricket'?choose('Venue','neutral',[[0,'First team at home'],[1,'Neutral venue']].map(([i,name])=>[i,name])).replace('value="'+Number(sim.neutral)+'" ','value="'+Number(sim.neutral)+'" selected '):'')+
-   (c.kind==='tennis'?choose('Match format','bestOf',[[3,'Best of three'],[5,'Best of five']]):'')+
+   (c.kind==='tennis'?choose('Match format','bestOf',[[0,'Automatic'],[3,'Best of three'],[5,'Best of five']])+choose('Surface','surface',[['','Automatic'],['hard','Hard'],['grass','Grass'],['clay','Clay']]):'')+
    choose('Recent form window','window',[5,10,12,20].map(n=>[n,'Last '+n]))+
-   choose(step===.15?'First side · log-odds adjustment':'First side · margin adjustment','adjust',[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(i=>[+(i*step).toFixed(2),i?pos(i)+N(i*step,step===1?0:2):'Baseline']))+
+   (field()?'':choose(step===.15?'First side · log-odds adjustment':'First side · margin adjustment','adjust',[-5,-4,-3,-2,-1,0,1,2,3,4,5].map(i=>[+(i*step).toFixed(2),i?pos(i)+N(i*step,step===1?0:2):'Baseline'])))+
+   (['cbb','wcbb'].includes(c.id)&&typeof SportEngines!=='undefined'?action('Tournament simulator',"openBracket()",'subtle'):'')+
    choose('Iterations','runs',[[1000,'1,000'],[10000,'10,000'],[50000,'50,000']])+
    action('Run again',"updateSim('run')",'primary','sim')
   const g={a:first,b:second,start:new Date().toISOString(),id:'custom',neutral:solo()||sim.neutral}
   const fits=q=>q&&future(q)&&getId(q.a)===sim.one&&getId(q.b)===sim.two&&(solo()||!!q.neutral===!!sim.neutral)
   const matching=fits(me())?me():state.games.find(fits)
   if(matching){g.a={...first,...matching.a};g.b={...second,...matching.b};Object.assign(g,{...matching,a:g.a,b:g.b,neutral:g.neutral})}
+  const key=[c.id,g.id,sim.one,sim.two].join('/')
+  if(key!==scenarioKey){scenarioKey=key;resetScenario();engOpen=''}
   const {m,widget}=field()?{m:fieldForecast(g),widget:''}:wxProjection(g,sim)
   const out=m?(field()?fieldComparison(g,m):modelDetails(g,m)+teamTrend(g)+matchHistory(g)):empty('Too little matchup data','Choose two ranked competitors or two with completed results in this sample.')
   return `<div class="sp-layout"><div class="sp-box sp-controls"><h3>Matchup settings</h3>${fields}</div><div class="sp-stage" id="sp-simstage">${stage(g,m,true)}${widget}${out}</div></div>`
  }
+ let bracketField=null
+ function openBracket(){
+  if(!['cbb','wcbb'].includes(c.id))return
+  const pool=Array.from(state.model.ratings.values()).filter(t=>t.n>=3).map(t=>({id:String(t.team.id),name:t.team.name,rating:t.rating}))
+   .sort((x,y)=>y.rating-x.rating)
+  if(pool.length<64)return notify('64 teams with three recorded games each are needed.')
+  const order=[1,16,8,9,5,12,4,13,6,11,3,14,7,10,2,15]
+  const field=[0,1,2,3].flatMap(region=>order.map(seed=>({...pool[(seed-1)*4+region],seed,region})))
+  bracketField={id:c.id,pool,field,locked:{},region:0}
+  renderBracket()
+ }
+ function bracketEdit(type,index,value){
+  if(bracketField?.id!==c.id)return
+  const {field,pool,locked}=bracketField
+  if(type==='region')bracketField.region=index
+  if(type==='clear')bracketField.locked={}
+  if(type==='pick'&&index%2===0){
+   if(value==='')delete locked[index]
+   else if([index,index+1].includes(Number(value)))locked[index]=Number(value)
+  }
+  if(type==='team'){
+   const t=pool.find(q=>q.id===value),swap=field.findIndex(q=>q.id===value)
+   if(!t||!field[index])return
+   if(swap===index)return
+   const remap=(x,y)=>({...x,id:y.id,name:y.name,rating:y.rating})
+   if(swap>=0){field[swap]=remap(field[swap],field[index]);delete locked[swap-swap%2]}
+   field[index]=remap(field[index],t)
+   delete locked[index-index%2]
+  }
+  renderBracket(true)
+ }
+ function renderBracket(keep=false){
+  const {pool,field,locked,region}=bracketField
+  const projected=SportEngines.bracket(field,locked)
+  const leaders=[...projected].sort((x,y)=>y.p-x.p).slice(0,4)
+  const ranked=[...pool].sort((a,b)=>a.name.localeCompare(b.name)).map(t=>[t.id,t.name])
+  const roundNames=['32','16','8','4','2','Champion']
+  const regionStart=region*16
+  const switches=[0,1,2,3].map(x=>action('Region '+(x+1),"bracketEdit('region',"+x+")",region===x?'primary':'subtle')).join('')
+  const pairs=Array.from({length:8},(_,i)=>{
+   const off=regionStart+i*2
+   const pair=[field[off],field[off+1]]
+   return '<div class="eng-pair">'+pair.map((t,j)=>`<label>${t.seed}<select aria-label="Seed ${t.seed}" onchange="Sports.bracketEdit('team',${off+j},this.value)">${opts(ranked,t.id)}</select></label>`).join('')+`<label>Win<select aria-label="Opening result ${i+1}" onchange="Sports.bracketEdit('pick',${off},this.value)">${opts([['','Simulate'],...pair.map((t,j)=>[off+j,t.name])],locked[off]??'')}</select></label></div>`
+  }).join('')
+  const body=`<div class="sp" id="eng-bracket">${sub('Hypothetical 64-team field, seeded by recorded form ratings. Edit the teams or lock first-round winners. Neutral-court ratings determine the probability of every route to the title. This is not an official draw.')}
+    ${kpi(leaders.map(x=>bar(x.team.name,pct(x.p,2))))}<div class="sp-wrap">${switches}${action('Unlock picks',"bracketEdit('clear',0)",'text')}</div>
+    ${table(['Team',...roundNames],projected.slice(regionStart,regionStart+16).map(x=>[x.team.seed+' · '+e(x.team.name),...x.advance.map(v=>pct(v,1))]))}
+    <h4>Opening games</h4>${pairs}</div>`
+  const current=el('eng-bracket')
+  if(keep&&current&&modal.contains?.(current))current.outerHTML=body
+  else popup('Tournament simulator',body,true)
+ }
+ function fieldSettings(){
+  const manual={}
+  for(const [key,,,,,,both] of SportEngines.specs(c)){
+   if(both)manual[key]=sim.scenario?.[key]
+   else [sim.one,sim.two].forEach((id,i)=>{
+    if(!manual[id])manual[id]={}
+    manual[id][key]=sim.scenario?.[key+i]
+   })
+  }
+  return {c,manual,window:sim.window,seed:sim.seed,runs:sim.runs,adjust:0}
+ }
  function fieldForecast(g){
   const pair=sides(g).map(x=>state.fieldPlayers.find(p=>p.id===x.id))
   if(pair.some(v=>!v?.finishes.length))return null
-  return M.headToHead(pair,sim)
+  return M.headToHead(pair,fieldSettings())
+ }
+ function fieldMethod(){
+  return 'Finishing strength shrinks toward the field average over three prior starts. '+(c.kind==='racing'?
+   'Race simulations use prior finishes, venue history and reported qualifying order when available. F1 also uses earlier same-lap timing differences when available. Caution periods and major delays are modeled assumptions. A positive pace gain helps. Extra pit time hurts.':
+   'Golf uses reported round scores relative to the field, recent finishes and prior results at the same venue. Positive changes save strokes. Default tournaments have four rounds and no cut. A simulated cut keeps the selected number of players through two rounds. The model omits ties.')
+ }
+ function fieldPool(ev){
+  if(!ev)return state.fieldPlayers.filter(p=>p.finishes.length)
+  const map=new Map(state.fieldPlayers.map(p=>[getId(p),p]))
+  const list=(ev.field||[]).map(p=>map.get(getId(p)))
+  if(list.some(p=>!p)||new Set(list.map(getId)).size!==list.length||list.filter(p=>p.finishes.some(x=>Date.parse(x.date)<Date.parse(ev.start))).length<5)return []
+  return list
+ }
+ function fieldProjector(ev){
+  if(ev&&!future(ev))return ''
+  const all=fieldPool(ev)
+  if(all.length<5)return ''
+  const intro=ev?'The '+all.length+' listed entrants compete using prior results. Players with no previous finishes start at field average.':
+   'All '+all.length+' competitors with a recorded finish compete together. The two selected athletes keep your adjustments. This field is hypothetical.'
+  return panel((ev?'Listed field':'Hypothetical field')+' · 5,000 trials',sub(intro)+'<div id="eng-field">'+action('Project field',"runField()",'primary','sim')+'</div>')
+ }
+ function runField(){
+  const slot=el('eng-field')
+  const ev=tab==='board'?state.events.find(x=>getId(x)===pickedEvent):null
+  if(!field()||!slot||tab!=='sim'&&(!ev||!future(ev)))return
+  const all=fieldPool(ev)
+  if(all.length<5)return
+  const iter=M.fieldTrials(all,5000,ev?{c,g:ev}:fieldSettings())
+  slot.innerHTML='<progress id="eng-field-bar" class="eng-meter" aria-label="Projecting field" max="1" value="0"></progress>'
+  const tick=()=>{
+   if(slot!==el('eng-field')||slot.isConnected===false)return
+   const end=performance.now()+8
+   do{
+    const step=iter.next()
+    if(step.done){
+     const rows=step.value,cut=rows.some(x=>x.cut!==null)
+     slot.innerHTML=table(['Athlete','Prior starts','Win','Top 3','Top 5','Top 10','Top 20',...(cut?['Make cut']:[])],rows.map(x=>[face(x),x.starts,...[x.win,x.podium,x.top,x.ten,x.twenty,...(cut?[x.cut]:[])].map(p=>pct(p,2))]))+
+      sub(fieldMethod()+' These are uncalibrated simulations. A displayed zero means no such finish occurred in this sample.')
+     return
+    }
+    const meter=el('eng-field-bar')
+    if(meter)meter.value=step.value
+   }while(performance.now()<end)
+   setTimeout(tick,0)
+  }
+  tick()
  }
  function fieldComparison(g,m){
+  const racing=c.kind==='racing'
   const metrics=m.pair.map(p=>p.finishes.slice(0,sim.window))
-  const rows=metrics.map(f=>[f.length,N(M.avg(f.map(q=>q.r)),1),f.filter(q=>q.r<=5).length,f.filter(q=>q.r===1).length])
-  const all=state.fieldPlayers.filter(p=>p.finishes.length)
-  const field=all.length?M.fieldRace(all):[]
-  return panel('Finishing form',table([g.a.name,'Recent results',g.b.name],['Starts','Average finish','Top fives','Wins'].map((label,i)=>[rows[0][i],label,rows[1][i]]))+sub('Head-to-head estimates compare field-adjusted finishing positions. The scenario adjustment applies to the first athlete.'))+
-   finishTrend(m.pair)+panel('Hypothetical field · 5,000 runs',sub('All '+all.length+' athletes with recorded finishes compete together. These estimates use up to 12 results per athlete.')+table(['Athlete','Starts','Win','Top 5'],field.slice(0,40).map(x=>[face(x),x.finishes.length,pct(x.win),pct(x.top)])))
+  const rows=metrics.map(f=>{
+   const data=racing?f.map(q=>q.qualifying).filter(Number.isFinite):f.flatMap(q=>q.relative||[])
+   return [f.length,N(M.avg(f.map(q=>q.r)),1),f.filter(q=>q.r<=5).length,f.filter(q=>q.r===1).length,data.length?N(M.avg(data),2):'—']
+  })
+  const labels=['Starts','Average finish','Top fives','Wins',racing?'Average qualifying':'Strokes saved vs. field / round']
+  return '<section class="sp-box eng-panel"><div class="eng-tag"><h3>Finishing form</h3>'+badge(Object.keys(sim.scenario||{}).length?'Scenario':'Baseline')+'</div>'+
+    table([g.a.name,'Recent results',g.b.name],labels.map((label,i)=>[rows[0][i],label,rows[1][i]]))+sub(fieldMethod())+engineControls(g)+'</section>'+
+    finishTrend(m.pair)+fieldProjector(null)
+ }
+
+ const replayCache=new Map()
+ let pendingReplay
+ function replayPage(){
+  const history=state.model.history
+  const key=c.id+':'+history.map(g=>[g.id,g.start,g.a.id,g.b.id,g.a.score,g.b.score,g.a.winner,g.b.winner].join('/')).join(',')
+  if(replayCache.has(key))return replayCache.get(key)
+  if(typeof window.requestAnimationFrame!=='function'||!history.length)return M.build(c,history,Date.now(),'compare')
+  if(pendingReplay?.key!==key){
+   const task={key,job:uid,iter:M.replay(c,history,Date.now(),'compare'),progress:0}
+   pendingReplay=task
+   const tick=()=>{
+    if(task!==pendingReplay)return
+    if(task.job!==uid||!current()||tab!=='report'){pendingReplay=null;return}
+    const end=performance.now()+7
+    do{
+     const step=task.iter.next()
+     if(step.done){
+      if(replayCache.size>=3)replayCache.delete(replayCache.keys().next().value)
+      replayCache.set(key,step.value);pendingReplay=null
+      renderPage();return
+     }
+     task.progress=step.value
+    }while(performance.now()<end)
+    const bar=el('eng-progress')
+    if(bar)bar.value=task.progress
+    setTimeout(tick,0)
+   }
+   window.requestAnimationFrame(tick)
+  }
+  return null
+ }
+ function compareReport(rows){
+  if(!rows.length||typeof SportEngines==='undefined')return ''
+  const k=rows.length,was=rows.filter(x=>x.previous===x.result).length,now=rows.filter(x=>x.correct).length
+  const changed=rows.filter(x=>x.previous!==x.pick)
+  const metrics=table(['Version','Correct','Hit rate','Brier'],[
+   [e(SportEngines.version),num(now),pct(now/k),N(M.avg(rows.map(x=>x.brier)),4)],
+   ['Previous',num(was),pct(was/k),N(M.avg(rows.map(x=>x.previousBrier)),4)]
+  ])
+  const margin=c.kind!=='football'?'':table(['Winning margin','Actual','New','Previous'],[3,7].map((n,i)=>[n+' points',pct(rows.filter(x=>x.actualMargin===n).length/k),pct(M.avg(rows.map(x=>x.margins[i]))),pct(M.avg(rows.map(x=>x.oldMargins[i]))) ]))
+  return panel('Same games, two models',metrics+margin+sub(num(changed.length)+' picks changed. Both versions use the same earlier results. Small changes can reflect random simulation error.'))
  }
  function reportPage(){
   if(field()){
@@ -478,14 +836,15 @@
    }
    return kpi([bar('Completed events',events.length),bar('Athletes indexed',state.fieldPlayers.length),bar('Historical comparisons',rows.length)])+
    panel('Past field comparisons',sub('Each row ranks returning participants with finishes available before the event. New entrants are excluded. The table compares the highest-rated entrant to the actual finish.')+table(['Event','Form leader','Returning field','Finish'],rows.reverse()))+
-   panel('Method',sub('Finishes are converted to a fraction of the field beaten and shrunk toward 50% over three prior starts. The full-field simulation samples a weighted finishing order without replacement. The estimates omit equipment changes, incidents and course-specific details.'))
+   panel('Method',sub('These comparisons track the finishing-form baseline. '+fieldMethod()))
   }
-  if(!reportData)reportData=M.build(c,state.model.history,Date.now(),true)
+  if(!reportData)reportData=replayPage()
+  if(!reportData)return panel('Comparing model versions',sub('Replaying '+num(state.model.history.length)+' completed games using prior results.')+'<progress class="eng-meter" aria-label="Historical replay" id="eng-progress" max="1" value="0"></progress>')
   const r=reportData.tests
   const value=r.length?pct(M.avg(r.map(x=>+x.correct))):'—'
   const bins=Array.from({length:6},(_,i)=>r.filter(x=>Math.min(5,Math.max(0,Math.floor(Math.max(...x.p)*10)-4))===i))
   return kpi([bar('Completed games',num(reportData.history.length)),bar('Walk-forward tests',num(r.length)),bar('Winner accuracy',value,'green'),bar('Brier score',r.length?N(M.avg(r.map(x=>x.brier)),3):'—')])+
-   panel('Forecast calibration',sub('Picks are grouped by model confidence. Draws count in competitions with three outcomes.')+
+   compareReport(r)+panel('Forecast calibration',sub('Picks are grouped by model confidence. Draws count in competitions with three outcomes.')+
    (r.length?`<div class="sp-key sp-cal-key"><span><i style="background:var(--g)"></i>Predicted</span><span><i style="background:var(--sky)"></i>Observed</span></div>`:'')+
     (r.length?bins.map((b,i)=>{
      if(!b.length)return ''
@@ -493,14 +852,14 @@
      return `<div class="sp-cal"><small>${i?40+i*10+'–'+(50+i*10)+'%':'Below 50%'} <b>${num(b.length)} ${b.length===1?'pick':'picks'}</b></small><div><i style="width:${predicted*100}%"></i><i style="width:${actual*100}%"></i></div><b><span aria-label="Predicted ${pct(predicted)}">${pct(predicted)}</span><span aria-label="Observed ${pct(actual)}">${pct(actual)}</span></b></div>`
     }).join(''):note('Too few opponents with three prior results each.'))+note('The closer the two bars, the better the model matched results in that range. Small groups are less reliable. Lower Brier scores mean smaller probability errors.'))+
    panel('Method and limits',sub('Each test uses earlier calendar days only. Both competitors need three previous recorded results. The replay excludes current standings, ranks, weather, manual scenarios and odds. It uses 600 trials per event. Live projections can also use available records and rankings. Results describe this sample. They do not measure betting returns.')+
-    sub(({soccer:'Poisson goal draws include a regulation draw.',hockey:'Poisson scores include a simulated tiebreak.',baseball:'A variable scoring rate allows extra variation in run totals.',boxing:'The model samples a winner using available results and records.',cricket:'Declared match winners account for adjusted totals.',tennis:'The model samples individual sets. The replay uses a best-of-three baseline.'})[c.kind]||'Scoring simulations use regularized offense and defense, a shared pace term and sport-specific scoring variation.')+
+    sub(({soccer:'Poisson goal draws include a regulation draw.',hockey:'Poisson scores include a simulated tiebreak.',baseball:'A variable scoring rate allows extra variation in run totals.',boxing:'The model samples a winner using available results and records.',cricket:'Declared match winners account for adjusted totals.',tennis:'Serve and return rates drive service games. Known match formats and tournament names determine set count.'})[c.kind]||'Scoring simulations use regularized offense and defense, a shared pace term and sport-specific scoring variation.')+
     sub('Ratings start at 1,500 and adjust after each result. Recent performance is weighted toward the latest games. Limited history, absences, unusual rules and venue changes can move actual results away from these estimates.'))+
    (r.length?panel('Most recent tests',table(['Date','Fixture','Pick','Confidence','Actual'],r.slice(-40).reverse().map(x=>{const names=[x.g.a.name,x.g.b.name,'Draw'];return [e(when(x.g.start)),e(x.g.name),e(names[x.pick]),pct(x.p[x.pick]),badge(names[x.result],x.correct?'sp-lime':'')]}))):'')
  }
  async function loadNews(force=false){
-  if(loadedNews)return
-  loadedNews=true;const job=uid
-  try{articles=await apiGet(path('news')+(force?'?sync=1':''),job)}catch{if(job===uid)articles={articles:[]}}
+  if(!force&&loadedNews&&Date.now()-lastNews<900000)return
+  loadedNews=true;lastNews=Date.now();const job=uid
+  try{articles=await apiGet(path('news')+(force?'?sync=1':''),job)}catch{if(job===uid)articles={...articles,articles:articles?.articles||[],origin:'saved',stale:true}}
   if(job===uid&&tab==='news')renderPage()
  }
  function newsPage(){
@@ -512,7 +871,7 @@
     (rows.length?`<div class="sp-stories">${rows.map(story).join('')}</div>`:empty('Coverage unavailable','There are no dated stories in this window.'))
  }
  function changeNews(mode){newsMode=mode;renderPage()}
- const detailActions={tip,pointKey,reline,player,team,selectTeam,metric,filterPlayers,sortTable,follow,showMore,comparePlayer,comparison,clearPair,duel,simulateGame,updateSim,chooseEvent,changeNews}
+ const detailActions={runField,lapDriver,openBracket,bracketEdit,lineup,scenarioInput,toggleEngine,tip,pointKey,reline,player,team,selectTeam,metric,filterPlayers,sortTable,follow,showMore,comparePlayer,comparison,clearPair,duel,simulateGame,updateSim,chooseEvent,changeNews}
 
 
  // Every cell is an exhaustive pair of score ranges, including both tails.
@@ -531,7 +890,7 @@
   const grid=Array(n*n).fill(0)
   for(const [key,count] of Object.entries(m.dist)){
    const [x,y]=key.split('–').map(Number)
-   grid[box(x,0)*n+box(y,1)]+=count
+   grid[box(x,0)*n+box(y,1)]+=(m.scoreProbs?.[key]??count/m.runs)*m.runs
   }
   const high=Math.max(...grid)
   const describe=(i,j,v)=>[g.a.abbr||g.a.name,name(i,0),'·',g.b.abbr||g.b.name,name(j,1),'·',pct(v/m.runs,2)].join(' ')
@@ -545,10 +904,10 @@
   }).join('')+'<i></i>'+Array.from({length:n},(_,i)=>`<small>${name(i,1)}</small>`).join('')
   const top=[...m.totals].sort((a,b)=>a-b)
   const line=Number.isFinite(g.odds?.total)?g.odds.total:top[Math.floor(top.length/2)]
-  const under=top.filter(x=>x<line).length/m.runs,over=top.filter(x=>x>line).length/m.runs
+  const [{p:over},{p:under}]=IRLSports.line(m,'Total',line,state.model.learning)
   const counts=top.length
   const cut=v=>top[Math.floor(counts*v)]
-  const tiles=tennis?Object.entries(m.dist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>kv(k+' sets',pct(v/m.runs))).join(''):
+  const tiles=tennis?Object.entries(m.dist).sort((a,b)=>b[1]-a[1]).map(([k,v])=>kv(k+' sets',pct(m.scoreProbs?.[k]??v/m.runs))).join(''):
    kv('10th percentile',cut(.1))+kv('Median total',cut(.5))+kv('90th percentile',cut(.9))+`<div class="sp-total">${Number.isFinite(g.odds?.total)?currentQuote(g)?'DraftKings total':'Saved DK total':'At the median'} <strong>${line}</strong></div><div class="sp-split"><i style="width:${under*100}%"></i><i style="width:${Math.max(0,1-under-over)*100}%"></i><i style="width:${over*100}%"></i></div><div class="sp-info"><small>Under ${pct(under)}</small>${under+over<.99999?`<small>Exact ${pct(1-under-over)}</small>`:''}<small>Over ${pct(over)}</small></div>`
   return `<div class="sp-two">${panel(tennis?'Set combinations':'Score heatmap',`<div class="sp-plot"><div class="sp-info"><small>↑ ${label(g.a)}</small><span class="sp-scale">Rare <i></i> Frequent</span><small>${label(g.b)} →</small></div><div class="sp-matrix" role="group" aria-label="Simulated score frequencies" style="--n:${n}">${cells}</div><small class="sp-tip" aria-live="polite">${e(describe(Math.floor(best/n),best%n,high))}</small></div>`)}${panel(tennis?'Match outcomes':'Combined score',tiles+sub(tennis?'Numbers show sets won by each player, in displayed order.':'The middle 80% of simulated totals fall between the two outer percentiles.'))}</div>`
  }

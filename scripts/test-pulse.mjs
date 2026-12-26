@@ -1,0 +1,103 @@
+// Exercise the bundled app's real gate and R2 logic with disposable identities.
+import assert from 'node:assert/strict'
+import {mockBucket,config} from './test-client.mjs'
+import worker from '../dist/server/index.js'
+import fs from 'node:fs'
+const env={...config(),BUCKET:mockBucket()}
+async function login(account){
+ const pin=env['FIGHTLAB_'+account.toUpperCase()+'_PIN']
+ const call=(path,headers={},x)=>worker.fetch(new Request('https://test/api/'+path,{headers:{...headers,'content-type':'application/json'},method:x?'POST':'GET',body:x&&JSON.stringify(x)}),env,{})
+ const signed=await call('access',{},{account,pin})
+ const cookie=signed.headers.get('set-cookie').split(';')[0]
+ const {owner}=await (await call('session',{cookie})).json()
+ return async (path,x)=>call('pulse/'+path,{cookie,'X-FightLab-Account':account,'X-FightLab-Owner':owner},x)
+}
+const a=await login('triage'),b=await login('chris'),date=new Date(Date.now()+600000).toISOString(),now=new Date().toISOString()
+const game={id:'321',start:date,state:'pre',a:{name:'A',id:'1'},b:{name:'B',id:'2'},odds:{a:105,b:-110,asof:now,book:'DraftKings'}}
+const put=()=>env.BUCKET.put('sport-v1/nfl/board/latest.json',JSON.stringify({data:{games:[game],checked:now}}))
+await put()
+const event={id:'321',start:date,home:'A',away:'B',league:'nfl',key:'a',target:100}
+assert.equal((await a('watch',event)).status,200)
+assert.equal((await a('watch',{...event,home:'Wrong'})).status,409)
+assert.equal((await a('watch',{...event,key:'over',line:45})).status,409)
+assert.equal((await (await a('me')).json()).watches[0].hit,true)
+assert.deepEqual((await (await b('me')).json()).watches,[])
+assert.equal((await b('health')).status,403)
+assert.equal((await (await a('health')).json()).rows.length,34)
+assert.equal((await a('watch',{...event,target:null})).status,200)
+assert.equal((await (await a('me')).json()).watches.length,2)
+assert.equal((await a('pick',event)).status,200)
+assert.equal((await a('pick',event)).status,400)
+const realNow=Date.now; Date.now=()=>Date.parse(date)+60000; game.state='post';game.a.winner=true
+await put()
+const report=await (await b('league')).json()
+assert.equal(report.rows[0].grade,'a')
+assert.equal(report.rows[0].owner,undefined)
+assert.equal(report.rows[0].target,undefined)
+assert.equal((await b('pick',event)).status,409)
+assert.equal((await a('preferences',{home:'mlb',favorites:['nfl:1','bogus']})).status,200)
+assert.deepEqual((await (await a('me')).json()).prefs,{home:'mlb',favorites:['nfl:1']})
+assert.deepEqual((await (await b('me')).json()).prefs,{})
+const params={id:'123',league:'ufc',home:'A',away:'B',start:new Date(Date.now()+300000).toISOString(),key:'b'}
+await env.BUCKET.put('markets.json',JSON.stringify({cards:[{date:params.start,id:'77',fights:[{id:'123',a:'A',b:'B'}]}]}))
+assert.equal((await a('watch',params)).status,200)
+const flip={id:'123',names:['B','A'],state:'in',r:2,clock:'2:35'}
+const stamp=new Date(Date.parse(params.start)+300000).toISOString()
+Date.now=()=>Date.parse(stamp)
+const writeScore=()=>env.BUCKET.put('octagon/score-v1.json',JSON.stringify({asof:stamp,cards:[{date:params.start,id:'77',fights:[flip]}]}))
+await writeScore()
+assert.equal((await (await a('me')).json()).watches[0].score,'R2 2:35')
+flip.state='post';flip.winner=0;flip.method='SUB'
+await writeScore()
+assert.equal((await (await a('me')).json()).watches[0].winner,'b')
+assert.equal((await (await a('me')).json()).watches[0].score,'B · SUB')
+Date.now=realNow; const V=new Function(fs.readFileSync('src/validation.js','utf8')+';return Validation')()
+const ev={start:date,rows:[{market:'Moneyline',key:'ml-a',pick:'A',p:.4,control:.8,challenger:.4,side:0,status:'hit'}],version:V.version,capturedAt:now,settledAt:date}
+assert.equal(Object.keys(V.record(ev,null,Date.now())).length,3)
+assert.equal(V.paired(Array(120).fill(ev)).rollback,true)
+assert.equal(V.paired(Array(119).fill(ev)).rollback,false)
+assert.equal(V.paired([{...ev,capturedAt:date}]).groups.length,0)
+console.log('Profile isolation, alerts, preferences, verified picks and model reversion passed')
+
+
+// The unattended monitor can read its own status with a signed, scoped request.
+const {createHmac}=await import('node:crypto')
+async function job(path,method='GET',sign=true){
+ const t=String(Math.floor(Date.now()/1000))
+ const proof=createHmac('sha256',env.FIGHTLAB_JOBS).update([t,method,path.split('?')[0]].join('\n')).digest('hex')
+ const req=new Request('https://test'+path,{method,headers:{'Content-Type':'application/json',...(sign?{'X-FightLab-Job':t+'.'+proof}:{})},body:method==='POST'?'{}':undefined})
+ return worker.fetch(req,env,{})
+}
+assert.equal((await job('/api/pulse/monitor/nfl','POST',false)).status,401)
+assert.equal((await job('/api/pulse/me')).status,401)
+assert.equal((await job('/api/journal')).status,401)
+assert.equal((await job('/api/pulse/monitor/fake','POST')).status,404)
+const key='sport-v1/nfl/board/latest.json'
+game.state='pre';game.a.winner=false
+await env.BUCKET.put(key,JSON.stringify({stored:Date.now(),data:{games:[game],checked:now,history:[]}}))
+globalThis.fetch=async()=>{throw Error('No external requests in this suite')}
+const first=await (await job('/api/pulse/monitor/nfl','POST')).json()
+assert.equal(first.ok,true)
+assert.equal(first.newTargets,1)
+assert.equal((await (await job('/api/pulse/monitor/nfl','POST')).json()).newTargets,0)
+const data=await (await job('/api/status?monitor=1')).json()
+assert.equal(Object.keys(data.monitor).length,34)
+assert.equal(data.monitor.nfl.ok,true)
+assert.equal(data.monitor.nfl.stamp,now)
+assert.equal(data.monitor.nfl.owner,undefined)
+console.log('Signed monitor, access boundaries, duplicate alerts and readback passed')
+const race={id:'234',name:'Test Grand Prix',start:date,state:'pre',field:[{id:'11',name:'Driver 1'},{id:'22',name:'Driver 2'}]}
+const storeRace=()=>env.BUCKET.put('sport-v1/f1/board/latest.json',JSON.stringify({data:{events:[race],games:[],checked:now}}))
+await storeRace()
+const follow={id:'234',league:'f1',home:race.name,away:'',start:race.start,key:'a'}
+assert.equal((await b('watch',follow)).status,200)
+assert.equal((await b('pick',{...follow,key:'entrant:99'})).status,400)
+assert.equal((await b('pick',{...follow,key:'entrant:22'})).status,200)
+race.field[1].rank=1;race.state='post';await storeRace()
+Date.now=()=>Date.parse(date)+360000
+const winner=(await (await a('league')).json()).rows.find(r=>r.league==='f1')
+assert.equal(winner.grade,'entrant:22')
+assert.equal(winner.selection,'Driver 2')
+assert.equal((await (await b('me')).json()).watches[0].score,'Driver 2')
+Date.now=realNow
+console.log('Race and tournament entry, leaderboard and score updates passed')

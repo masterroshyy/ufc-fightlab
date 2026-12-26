@@ -1,6 +1,8 @@
 // Short explanations shared by sports, fight cards, calculators and the journal.
 // The host resolves exact labels first, then tests the patterns for variable labels.
 const HelpBetting=(add,match)=>{
+ add('Top plays|Best value','Top plays','Up to three single bets on different matchups. A pick must clear the break-even probability after a margin for model error. Saved odds and manual entries do not qualify.')
+ add('Most backed','Most backed','DraftKings Network reports what percentage of bets and dollars each selection attracted. We show matched markets with over half the wagers on one side. Popularity cannot predict the result.')
  add('Bets|Journal only','Number of bets','How many tickets or simulated selections are in this group. One ticket can include several selections. A journal entry only records a bet here.')
  add('Won|Won / bets','Winning bets','How many of the bets won. When two counts appear, the first is wins and the second is all bets in the group.','7 / 10 means seven bets won out of ten. The net also depends on their prices and sizes.')
  add('Risked|Total risked','Amount at risk','The sum of the stakes in this sample. Each stake is the money that could be lost if its bet loses.')
@@ -100,7 +102,7 @@ const HelpBetting=(add,match)=>{
  add('Available balance|Available cash|Free cash','Available balance','Starting funds plus recorded profits or losses, minus money tied up in open bets. A separate DraftKings limit can further reduce the planning amount.')
  add('Settled balance|Inspect settled balance in ticket order','Settled balance','The starting amount plus gains and losses from completed bets. The chart follows the order tickets were recorded. Open tickets are excluded.')
  add('Open risk|Open stakes','Open stakes','Money committed to tickets still waiting for a result. It could all be lost. A draft is only a plan and does not count.')
- add('Journal|Bet journal|Sports journal · this device|Save to journal|Ticket|Tickets','Bet journal','A record of your tickets, stakes and results. Update each result to keep the totals accurate. Sports journal entries stay on this device.')
+ add('Journal|Bet journal|Sports journal|Save to journal|Ticket|Tickets','Bet journal','A record of your tickets, stakes and results. Update each result to keep the totals accurate. Only tickets recorded under the current account are included. UFC and the other sports have separate journals.')
  add('Ticket status|Settle ticket','Ticket status','Draft means planned. Open means waiting for a result. Won and Lost affect profit. Void means the stake is returned. Check the sportsbook’s result before updating this record.')
  add('Draft|Save draft|Save drafts|Save ready slips as drafts','Draft ticket','A saved idea for later comparison. It does not reserve cash or affect realized results.')
  add('Log open bet','Log an open bet','Record a bet as awaiting a result. The stake is reserved in the journal. Logging it here never sends a wager to DraftKings.')

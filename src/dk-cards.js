@@ -109,7 +109,7 @@ const DKCards=(()=>{
   const net=t.stake>0?dollar(t.win/100):t.minOdds?am(t.minOdds):'—'
   const watch=t.d==null,offer=t.estimated?'Est. '+am(t.odds):t.confirmed?'Entered '+am(t.odds):''
   const sources=t.legs.map(l=>l.source).filter(Boolean)
-  const why=t.estimated?'Enter the combined DK price before a parlay can qualify. Displayed odds multiply individual lines.':watch?'Target price only. Enter the DK offer to compare it with the model.':t.stake?'The win amount excludes the original stake.':t.reason==='Alternative only'?'A higher-ranked ticket takes this place in the plan. Alternatives are excluded from the totals.':''
+  const why=t.paperOnly?'Paper only. A confirmed quote does not validate the probability. This market cannot receive a recommended cash stake.':t.estimated?'Enter the combined DK price before a parlay can qualify. Displayed odds multiply individual lines.':watch?'Target price only. Enter the DK offer to compare it with the model.':t.stake?'The win amount excludes the original stake.':t.reason==='Alternative only'?'A higher-ranked ticket takes this place in the plan. Alternatives are excluded from the totals.':''
   return `<article class="dk-ticket ${chosen?'dk-chosen':''}">
    <div class="dk-row"><span class="dk-eyebrow">${esc(tag)}${offer?' · '+esc(offer):''}</span><span class="dk-decision ${t.stake?'green':''}">${esc(status)}</span></div>
    ${t.legs.map(selectLeg).join('')}
@@ -121,7 +121,7 @@ const DKCards=(()=>{
     ${kv('UFC model',pct(t.raw))}${kv('After stress',pct(t.low))}${kv('Target after stress',am(t.minOdds))}
     ${t.d?kv('Stressed ROI',pct(t.stress)):''}${t.stake?kv('Estimated average net',dollar(t.ev)):''}
     ${par?'<p>Leg probabilities assume independent fights. Verify the combined price and rule on voided legs.</p>':''}
-    <p>${t.calibrated?'Moneylines blend the round model with market odds adjusted for the book’s margin.':'Model only. Both DraftKings prices are needed to size this ticket.'} ${t.legs.some(l=>l.method>=0)?'Props use modeled finish patterns.':''}</p>
+    <p>${t.paperOnly?'The winner model has no independent test for this ticket type.':t.calibrated?'Moneylines blend the round model with market odds adjusted for the book’s margin.':'Model only. Both DraftKings prices are needed to size this ticket.'} ${t.legs.some(l=>l.method>=0)?'Props use modeled finish patterns.':''}</p>
     <p>${t.asof?'Oldest observed price · '+esc(stamp(t.asof))+' · ':''}${sources.length?link(sources[0],'Quote source'):'DraftKings'}</p></details>
    <div class="dk-buttons">${btn(par?'Confirm DK odds':watch?'Enter DK odds':'Edit DK odds','DKCards.edit('+i+')',watch?'subtle':'text')}${!watch?btn('Open calculator','DKCards.load('+i+')','subtle','bets'):''}</div>
   </article>`
@@ -138,8 +138,9 @@ const DKCards=(()=>{
   if(sort==='Chance')rows.sort((a,b)=>b.p-a.p)
   else rows.sort((a,b)=>+(b.d!=null)-+(a.d!=null)||b.growth-a.growth||(b.stress??-2)-(a.stress??-2)||b.p-a.p)
   const empty=tab===0?picks.some(t=>t.legs.length===1&&t.legs[0].method===-1)?'All eligible moneylines are included above.':'No other eligible two-way prices. Enter a current DraftKings line to compare.':tab===1?'No eligible props on this card. Add a current quote or check another matchup.':'A parlay needs eligible prices on at least two separate fights on this card. Enter more DK lines or select another card.'
-  const tip=tab===2? 'Combined prices are estimates until you enter the DraftKings ticket price. Only confirmed prices can receive a stake.':tab===1?'Unpriced props show a target. They require a real DraftKings quote before they can qualify.':'The bar shows win probability. The tick marks the break-even point. Targets include a margin for forecast error.'
+  const tip=tab===2? 'Paper only. Combined prices are estimates unless entered. No cash stake is suggested.':tab===1?'Paper only. Unpriced props show a hypothetical target. No cash stake is suggested.':'The bar shows win probability. The tick marks the break-even point. Targets include a margin for forecast error.'
   return SlipList.view(r,settings)+
+   (typeof Evidence!=='undefined'?Evidence.badge():'')+
    '<details class="sl-compare" data-ticket="compare"><summary>Compare all markets and prices</summary>'+
    (picks.length?'<h3>Ready slips · price details</h3><div class="dk-grid">'+picks.map(t=>ticket(t,true)).join('')+'</div>':'')+
    '<div class="dk-row"><h3>Compare bets</h3><button onclick="DKCards.edit()">Add DK odds '+icon('plus',16)+'</button></div>'+
@@ -147,7 +148,7 @@ const DKCards=(()=>{
    '<p class="dk-note">'+tip+'</p>'+(rows.length?'<div class="dk-grid">'+rows.slice(0,12).map(t=>ticket(t)).join('')+'</div>':note(empty))+
    '</details><details class="panel dk-method" data-ticket="method"><summary>Sources, staking rules and limits</summary>'+
    '<p>Available cash reserves all open stakes and respects your DK limit. The plan ranks up to three tickets by estimated bankroll growth after stress. It skips open fights, overlapping fighters and anyone with fewer than three measured UFC appearances.</p>'+
-   '<p>Win estimates are lowered by at least 5 percentage points per moneyline and 7.5 per prop. Stakes use a fraction of Kelly with a $1 minimum. The caps are 1% on moneylines, 0.5% on props and 0.25% on confirmed parlays. For smaller bankrolls, the prop and parlay caps can rise to $1 only if the risk formula supports it and the stake stays within 1% of available cash. A price target clears the stressed break-even point before stake rounding.</p>'+
+   '<p>Win estimates are lowered by at least 5 percentage points per moneyline and 7.5 per prop. Stakes use a fraction of Kelly with a $1 minimum. Only moneyline singles can receive a suggested cash stake, capped at 1% of available cash. Method, distance, round and parlay projections remain paper-only. A price target clears the stressed break-even point before stake rounding.</p>'+
    '<p>Cash prices only. The fixed caps limit losses. Props and parlays have no verified profitability. The model assumes independent fights and excludes taxes, fees and special offers. Confirm every price and rule.</p>'+
    '<p>DraftKings via ESPN · '+esc(stamp(board.updated))+' · '+(propFeed?.feeds||[]).map(x=>esc(x.name)+' '+(x.ok?x.n+' props':'unavailable')).join(' / ')+' · Quotes expire after five minutes. Your device saves the planning bankroll. Manual offers stay in this tab.</p>'+
    btn('View singles backtest',"ProfitDesk.mode('value');switchBets('Profit Optimizer')",'text')+'</details>'+

@@ -1,6 +1,15 @@
 # FightLab Sports Dashboard
 
-FightLab opens on UFC and includes 33 more leagues and competitions. Use the sport picker to explore matchups, schedules, athlete profiles, model estimates and available DraftKings lines. Open the in-app guide for definitions and worked examples.
+Version 39 covers UFC and 33 other competitions. Choose Home in the sport picker to open the Command Center. Use Customize to arrange widgets, select competitions and set the starting view for your profile.
+
+## What's new since version 17
+
+- Follow teams, fighters and price targets in My hub. Multiview shows up to four pinned matchups with optional score delays, TV mode and floating scores.
+- Use Ringside for UFC round estimates, strike targets, personal scoring and replay. Hide results to reveal one matchup at a time. Full sports boards and news can contain spoilers.
+- Compare earlier and current forecasts in each competition’s Model report. Golf and racing use field simulations and historical finish comparisons. Open Results to review forecasts recorded before an event.
+- Compare the UFC round model with alternative forecasts under Models. The existing round model remains primary. Evidence tracks observed DraftKings prices and model results separately from historical simulations.
+- Select a career year in the UFC simulator, compare Fighter DNA and test round scenarios. The Analyst answers supported questions using loaded data.
+- Explore linked tickets and drawdown scenarios under Risk. Try example uses sample tickets. League supports blind predictions, standings and opt-in challenges.
 
 ## Build and test
 
@@ -14,19 +23,19 @@ node scripts/verify.mjs
 node scripts/verify-lab.mjs
 node scripts/check-matchups.mjs
 for check in scripts/test-*.mjs; do
-  if [ "$check" != scripts/test-client.mjs ]; then
+  if [ "$check" != scripts/test-client.mjs ] && [ "$check" != scripts/test-live-coverage.mjs ]; then
     node "$check"
   fi
 done
 ```
 
-The local preview uses in-memory storage. The repository contains a portable hosting manifest. Keep deployment settings, secrets and user records outside source control.
+The local preview uses demonstration profiles and in-memory storage. The live coverage script contacts external data providers and requires an explicit competition ID or the argument `all`. The repository contains a portable hosting manifest. Keep deployment settings, secrets and user records outside source control.
 
 ## UFC data and models
 
 FightLab combines UFCStats fight facts from Greco1899/scrape_ufc_stats, FightMatrix rankings and linked career histories, and DraftKings data as identified by ESPN. The data panel and model report describe attribution, dates, limitations and sampling. N. Bair UFC Data v0.1.1 (CC BY 4.0, https://doi.org/10.5281/zenodo.23458636) supplies matched and reordered opening prices through October 10, 2026. ESPN DraftKings openings complete the test window. Athlete images from ESPN. Font licenses in assets.
 
-The optional scripts/train.mjs reproduces weights and test rows using Python with scikit-learn and Node. Run node scripts/length.mjs after training for the optional five-round model. Run node scripts/check-matchups.mjs after building to exercise both formats. Keep the validation set chronological and do not use it to tune the model. Prices and FM records are never features in the UFC model.
+The optional scripts/train.mjs reproduces weights and test rows using Python with scikit-learn and Node. Run node scripts/length.mjs after training for the optional five-round model. Run node scripts/check-matchups.mjs after building to exercise both formats. Keep the validation set chronological and do not use it to tune the model. The primary round model excludes sportsbook prices and FightMatrix records. The separate challenger compares a blend of six forecasts with an optional market-informed variant. Run `node scripts/train-intelligence.mjs` to reproduce the fit with the original dataset. The training split ends before 2024, model selection uses 2024, and the holdout starts in 2025.
 
 ## Replaying selections
 
@@ -34,7 +43,7 @@ The optional scripts/train.mjs reproduces weights and test rows using Python wit
 
 ## Multi-sport dashboard
 
-The sport picker keeps UFC as the default and uses routes like `#sport/nba/board` for the other competitions. The catalog lives in `src/leagues.json`. Dashboard requests use the existing session gate. Athlete search, game summaries, schedules and directory data use publicly accessible sports feeds. ESPN supplies named DraftKings game markets. BettingPros supplies selected DraftKings player lines. Unavailable entries are omitted. In the new sports views, local browser storage holds the slip, journal and following list. Their storage is separate from the original UFC journal. Background UFC jobs keep their original scope.
+Each profile has a default sport. The sport picker offers all 34 competitions and uses routes like `#sport/nba/board` for the other competitions. The catalog lives in `src/leagues.json`. Dashboard requests use the existing session gate. Athlete search, game summaries, schedules and directory data use publicly accessible sports feeds. ESPN supplies named DraftKings game markets. BettingPros supplies selected DraftKings player lines. Unavailable entries are omitted. Draft slips use local storage. Journal records and preferences sync by profile when durable storage is configured. UFC and other sports have separate journals. The portfolio view combines open stakes across sports.
 
 Board refreshes run while the corresponding views are open. The worker stores per-league feeds and dated line observations in the existing bucket. The bundled snapshots provide initial views and dated fallbacks. A snapshot is never a current quote for the value screen. Rosters are indexed at build time and supplemented with individual team and athlete lookups on demand. School and CFL roster supplements link to the original public profiles. Some leagues, international events and offseason slates have limited data.
 

@@ -1,5 +1,5 @@
 /* My bets: keep controls reachable before the quote comparison. */
-.op {min-width:0;--glass:#111924;--edge:#354358;--sky:#b9dcff}
+.op {min-width:0;--glass:var(--ds-glass);--edge:var(--line)}
 .op * {min-width:0}
 .op [hidden] {display:none!important}
 .op h2,.op h3 {font-family:var(--title);text-transform:uppercase;font-weight:800;line-height:1.1;letter-spacing:.005em}
@@ -8,7 +8,7 @@
 .opRow,.opNoteLine,.opOrder,.opName,.opVerdict,.opFeed,.opTicketHead,.opLeg,.opBookSetting,.opTools {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .opRow .btn.text,.opTools .btn.text {min-height:36px;display:flex;align-items:center;gap:6px;padding:0}
 .opTop,.opPlan {isolation:isolate;position:relative;border:1px solid var(--edge);border-radius:16px;background-color:var(--glass);padding:20px 22px;overflow:hidden}
-.opTop {background:radial-gradient(ellipse 65% 180% at 100% 0,#44367a50,transparent),linear-gradient(130deg,#182330,#0f1520 85%);margin-bottom:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,44%);gap:12px 30px;align-items:center}
+.opTop {background:radial-gradient(ellipse 65% 180% at 100% 0,color-mix(in srgb,var(--p) 16%,transparent),transparent),linear-gradient(130deg,var(--ds-light),var(--ds-glass) 85%);margin-bottom:16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,44%);gap:12px 30px;align-items:center}
 .opTop:before {position:absolute;inset:0;content:'';pointer-events:none;z-index:-1;background:repeating-linear-gradient(125deg,#cbbcff0c 0 1px,transparent 1px 19px);mask-image:linear-gradient(to right,transparent 45%,#464575)}
 .opTop .opRow {grid-column:1/-1}
 .opCheck,.opBooks,.opModes button {font-size:.9rem;min-height:44px;border-radius:10px;display:inline-flex;justify-content:center;align-items:center;gap:7px}

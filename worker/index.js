@@ -24,7 +24,7 @@ async function snapshot(b,k){
   for(let r of x)if(r.rank==null&&originals.get(r.url)?.date===r.date&&originals.get(r.url)?.rank){Object.assign(r,originals.get(r.url))}
  }
  if(x)return x
- if(k==='markets')return merge(null,seed)
+ if(k==='markets')return {...merge(null,seed),origin:'saved'}
  return base(k)
 }
 const marketKey=f=>f.id+'-'+f.aid+'-'+f.bid
@@ -95,31 +95,39 @@ function merge(old,source){
    history[id]=[...rows,[f.asof,...f.odds]].slice(-300)
   }else if(!history[id])history[id]=[]
  }
- return {...source,history,tracked,daily:writer.finish()}
+ const boutClocks=typeof EvidenceStore!=='undefined'?EvidenceStore.clocks(prev?.boutClocks,source):{}
+ return {...source,history,tracked,daily:writer.finish(),boutClocks}
 }
 async function refresh(b,k){
  if(!b)return json({error:'Cloud storage unavailable'},503)
  const meta=await read(b,'checked-'+k),t=Date.now(),age=t-Date.parse(meta?.checked)
- if(age<(k==='markets'?120000:k==='news'?900000:3600000)&&(k!=='roster'||meta.sources))return json({...meta,cached:true})
+ if(age>=0&&age<(k==='markets'?120000:k==='news'?900000:3600000)&&(k!=='roster'||meta.sources))return json({...meta,cached:true})
  let result
  try{
   if(k==='markets'){
-   let old=await snapshot(b,k),snap=await fetchMarkets()
-   if(!snap.checked&&snap.failed&&!snap.cards.some(c=>c.fights.some(f=>f.odds)))throw Error('Odds provider unavailable')
-   let x=merge(old,snap)
-   await put(b,k,x)
+   const snap=await fetchMarkets()
+   if((!snap.cards?.length&&!snap.remaining?.length)||!snap.checked&&snap.failed&&![...snap.cards||[],...snap.remaining||[]].some(c=>c.fights.some(f=>f.odds)))throw Error('Odds provider unavailable')
+   // A slower poll mustn't overwrite a more recent card or drop its line history.
+   const prior=await b.get('markets.json'),old=prior?await prior.json():merge(null,seed)
+   if(prior&&Date.parse(old.updated)>Date.parse(snap.updated)&&Date.parse(old.updated)<=Date.now())throw Error('Earlier snapshot')
+   const x=merge(old,snap)
+   const written=await b.put('markets.json',JSON.stringify(x),{onlyIf:prior?{etagMatches:prior.etag}:{etagDoesNotMatch:'*'}})
+   if(written===null)return json({cached:true,concurrent:true})
    result={cards:x.cards.length,fights:x.cards.flatMap(c=>c.fights).length,prices:x.cards.flatMap(c=>c.fights).filter(f=>f.odds).length,failed:x.failed}
   }else if(k==='news'){
    const before=await snapshot(b,'news')
    const data=await fetchNews(before)
    const count=data.sources.filter(s=>s.live).length
    if(!count||!data.articles.length)throw Error('No usable feeds')
+   // An available events calendar alone cannot date the saved headlines.
+   if(!data.sources.some(s=>s.live&&!/ · (schedule|results|events)$/.test(s.source)))data.updated=before.updated
    await put(b,k,data)
    result={active:count,feeds:data.sources.length,stories:data.articles.length,events:data.events.length,newest:data.articles[0].date}
   }else if(k==='roster'){
    const prior=await snapshot(b,'roster'),market=await snapshot(b,'markets')
+   market.cards=market.cards.filter(c=>Date.parse(c.date)>t)
    const saved=await read(b,'rosterParts')||await base('rosterSources')
-   const [ro,wa]=await Promise.allSettled([fetchSources({market,prior,saved}),fetch('https://www.roster.watch/',{signal:AbortSignal.timeout(11500)}).then(r=>r.text()).then(getRoster)])
+   const [ro,wa]=await Promise.allSettled([fetchSources({market,prior,saved}),fetch('https://www.roster.watch/',{signal:AbortSignal.timeout(11500)}).then(r=>r.ok?r.text():Promise.reject(Error('Roster Watch unavailable'))).then(getRoster)])
    const valid=wa.value?.length>500&&wa.value.length>=(prior.watchCount||0)*.90&&new Set(wa.value.map(w=>w.profile||w.name)).size>=wa.value.length*.99
    const input=ro.value?.document,info=ro.value?.state||Object.fromEntries(['calendar','media','reference'].map(k=>[k,{live:false,checked:saved[k]?.checked}]))
    info.watch={live:valid,checked:valid?new Date().toISOString():meta?.sources?.watch?.checked||prior.updated}
@@ -136,7 +144,7 @@ async function refresh(b,k){
    await put(b,k,moves);result={changes:moves.length,through:moves[0]?.date}
   }else if(k==='matrix'){
    let old=await snapshot(b,k),rows=await updateMatrix()
-   if(rows.length<450)throw Error('Incomplete update')
+   if(rows.length<450||!rows[0].date||rows[0].date<old[0]?.date||rows.some(r=>r.date!==rows[0].date))throw Error('Incomplete or older rankings')
    let byURL=new Map(old.map(f=>[f.url,f])),now=new Set(rows.map(f=>f.url))
    for(let row of rows)row.uid=byURL.get(row.url)?.uid
    const output=[...rows,...old.filter(x=>!now.has(x.url)).map(x=>x.date===rows[0].date?x:({...x,rank:null,points:null}))]
@@ -192,21 +200,37 @@ async function dkAlert(b,apiKey){
   return json(AlertScan.confirm(initial,AlertScan.scan(again,null)))
  }catch{return json({error:'Recheck unavailable',opportunities:[]},503)}
 }
-export default {async fetch(req,env,ctx){
+export default {async fetch(req,env,ctx,account,owner){
  try{
  const url=new URL(req.url),path=url.pathname,b=env.BUCKET
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json')))return json({error:'Invalid request'},403)
- if(Object.hasOwn(web,path))return response(web[path],path==='/'?'text/html; charset=utf-8':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css')
+ if(path==='/')return response(web[path].replace('data-account=""','data-account="'+account+'" data-owner="'+owner+'" data-identity="'+(req.headers.get('oai-authenticated-user-id')?'user':'pin')+'"'),'text/html; charset=utf-8')
+ if(Object.hasOwn(web,path))return response(web[path],path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css')
  if(Object.hasOwn(files,path))return response(bytes(files[path]),path.endsWith('webp')?'image/webp':path.endsWith('ttf')?'font/ttf':'text/plain',200,'private,max-age=604800')
  if(/^\/portraits\/\d{1,10}\.webp$/.test(path)){
   let r=await fetch('https://a.espncdn.com/i/headshots/mma/players/full/'+path.split('/')[2].split('.')[0]+'.png')
   if(r.ok&&r.headers.get('content-type')?.includes('image/'))return response(r.body,'image/png',200,'private,max-age=86400')
  }
  let key=path.split('/').pop()
+ if(path.startsWith('/api/arena/'))return await ArenaStore.route(req,url,b,account,owner)
+ if(path==='/api/evidence'&&req.method==='GET'&&account)return await EvidenceStore.route(b)
+ if(path.startsWith('/api/pulse/'))return await PulseStore.route(req,url,b,account,owner,ctx)
+ if(path==='/api/octagon'&&req.method==='GET')return await OctagonFeed.route(b,url)
+ if(path.startsWith('/api/irl/'))return await IRLStore.route(b,url,req,ctx)
+ if(path==='/api/markets'){
+  const data=await snapshot(b,key)
+  data.learning=await IRLStore.currentLearning(b,'ufc')
+  IRLStore.background(ctx,'ufc',()=>IRLStore.mma(b))
+  return json(data)
+ }
  if(/^\/api\/(markets|history|matrix|roster|moves|news)$/.test(path))return json(await snapshot(b,key))
- if(path.startsWith('/api/sports/'))return await LeagueService.route(url,b,req)
+ if(path.startsWith('/api/sports/'))return await IRLStore.observe(b,url,await LeagueService.route(url,b,req),ctx)
  if(path==='/api/books'&&req.method==='GET'||path==='/api/refresh/books'&&req.method==='POST')return await sportsbookBoard(b,env.ODDS_API_KEY)
- if(path==='/api/dk-props'&&req.method==='GET')return await propsBoard(b)
+ if(path==='/api/dk-props'&&req.method==='GET'){
+  const data=await (await propsBoard(b)).json()
+  if(data.quotes?.length)IRLStore.background(ctx,'ufc',()=>IRLStore.mma(b,{force:true,feed:data}))
+  return json(data)
+ }
  if(path==='/api/arbitrage'&&req.method==='GET')return await dkAlert(b,env.ODDS_API_KEY)
  if(path==='/api/rounds')return json({...await base('rounds'),...await read(b,'extra')})
  if(path==='/api/results'&&req.method==='GET'){
@@ -216,8 +240,16 @@ export default {async fetch(req,env,ctx){
   if(b)await put(b,'scoreboard-v1',data)
   return json(data)
  }
+ if(path==='/api/status'&&!account&&req.headers.has('X-FightLab-Job')&&url.searchParams.get('monitor')==='1')return PulseStore.status(b)
+ if(path==='/api/status'&&req.headers.has('X-FightLab-Job')&&url.searchParams.get('comparisons')==='1')return json({comparisons:await IRLStore.status(b)})
  if(path==='/api/status')return json(Object.fromEntries(await Promise.all(['markets','history','matrix','roster','moves','news'].map(async k=>[k,await read(b,'checked-'+k)||null]))))
- if(/^\/api\/refresh\/(markets|history|matrix|roster|moves|news)$/.test(path)&&req.method==='POST')return await refresh(b,key)
+ if(/^\/api\/refresh\/(markets|history|matrix|roster|moves|news)$/.test(path)&&req.method==='POST'){
+  const result=await refresh(b,key)
+  if(req.headers.has('X-FightLab-Job'))IRLStore.sweep(ctx,b,key)
+  else if(key==='history')IRLStore.background(ctx,'ufc',()=>IRLStore.mma(b,{gradeOnly:true,refreshResults:true}))
+  else if(key==='markets'&&result.ok)IRLStore.background(ctx,'ufc',()=>IRLStore.mma(b))
+  return result
+ }
  if(/^\/api\/sherdog\/[a-f0-9]{16}$/.test(path)){
   const url=sdUrls[key]; if(!url)return json({rows:[]})
   const cached=await read(b,'sd-'+key)
@@ -238,20 +270,9 @@ export default {async fetch(req,env,ctx){
    if(b)await put(b,'fighter-'+key,result);return json(result)
   }catch{return json(cached||{rows:initial||[],stale:true})}
  }
- if(path==='/api/journal'){
-  const user=req.headers.get('oai-authenticated-user-id')
-  if(!b||!user)return json({error:'Sign in required'},403)
-  const key='journal/'+encodeURIComponent(user)
-  let journal=await read(b,key)||{budget:250,tickets:[],version:0}
-  if(req.method==='POST'){
-   const incoming=await req.text(); if(incoming.length>1100000)return json({error:'Full'},413)
-   let x=JSON.parse(incoming)
-   if(x.version!==journal.version)return json({error:'Newer journal on file. Reload to sync.'},409)
-   if(!Array.isArray(x.tickets)||!Number.isFinite(x.budget)||x.budget<0||x.tickets.some(t=>!Array.isArray(t.legs)||!(t.stake>0)||!['Draft','Open','Won','Lost','Void'].includes(t.status)))return json({error:'Invalid ticket'},400)
-   journal={...x,version:x.version+1};await put(b,key,journal)
-  }
-  return json(journal)
- }
+ if(req.method==='GET'&&/^\/api\/splits\/[a-z0-9-]{2,20}$/.test(path))return json(await PublicSplits.get(b,key))
+ if(path==='/api/feedback'||path==='/api/feedback/status')return await feedbackEndpoint(req,url,b,account)
+ if(path==='/api/journal'||path==='/api/journal/sports')return await JournalStore.serve(req,b,account,owner,path.endsWith('/sports'))
  return json({error:'Unavailable'},404)
  }catch(e){return json({error:'Data temporarily unavailable'},503)}
 }}

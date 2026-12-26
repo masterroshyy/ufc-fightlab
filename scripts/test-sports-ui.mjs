@@ -88,7 +88,12 @@ for(const {id,kind} of sportLeagues){
     const event=board.events?.find(x=>x.field?.length)
     if(event)Sports.chooseEvent(String(event.id))
    }else{
-    for(const mode of ['pre','post','all']){Sports.filter(mode);check(main.innerHTML)}
+    for(const mode of ['in','stars','dk','pre','post','all']){
+     Sports.filter(mode);await flush();check(main.innerHTML)
+     assert(!main.innerHTML.includes('No listed games')&&!main.innerHTML.includes('>No matches<'))
+     assert(main.innerHTML.includes('sp-feed-line')&&main.innerHTML.includes('Sports.filter(\''+mode+'\')'))
+     interactions++
+    }
     const game=board.games?.find(x=>x.a&&x.b)
     if(game){
      Sports.pick(String(game.id))
@@ -155,7 +160,7 @@ for(const {id,kind} of sportLeagues){
    if(id==='nba'){Sports.setMarket('props');await flush();check(main.innerHTML)}
   })
   if(tab==='bets')await test(id,'bet modes',()=>{
-   for(const mode of ['optimizer','hedge','log','slip']){Sports.setBets(mode);check(main.innerHTML)}
+   for(const mode of ['plays','optimizer','hedge','log','slip']){Sports.setBets(mode);check(main.innerHTML);if(mode==='plays')assert(main.innerHTML.includes('id="fl-plays"'))}
    Sports.manual()
    check(modal.innerHTML)
    modal.close()

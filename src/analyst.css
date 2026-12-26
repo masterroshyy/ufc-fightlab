@@ -1,0 +1,8 @@
+.ar-ask form{display:flex;gap:10px;padding-block:8px 16px}
+.ar-ask form input{flex:1;min-width:0;font-size:1rem;padding:16px;background:var(--bg);border-radius:12px;border:1px solid var(--line)}
+.ar-page .ar-ask .ar-controls button{text-align:left;white-space:normal;line-height:1.4;padding-block:8px}
+.ar-ans h3{margin-top:10px}
+.ar-ans .ar-source{border-left:3px solid var(--p);padding:4px 12px;font-size:.92rem}
+.ar-page .ar-bar{background:var(--line);margin-top:5px;min-width:64px}
+.ar-ans tr:is(:hover,:focus-within){background:var(--card)}
+.ar-ans tr:is(:hover,:focus-within) .ar-bar b{background:var(--p)}

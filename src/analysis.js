@@ -1,7 +1,7 @@
 
 function overview(f){
  const [a,b]=sides(f),m=forecast(f)
- return `<div class="ds-topline">${panel('Paths to victory',typeof Studio!=='undefined'?Studio.methodsDisplay(f,m):methods(f,m),icon('oct',19),'ds-method') }${marketCard(f)}</div><div class="ds-basics">${panel('Tale of the tape',tape(a,b,f)+statsCompare(a.s,b.s,0,5),btn('All stats',"switchView('Fight stats')",'text'))}${StyleMap.view(f)}</div>${m?weightPanel(f,[{m}]):''}${extraContext(f)}${interpret(f)}${propTable(f)}`
+ return `${typeof Octagon!=='undefined'?Octagon.movement(f):''}<div class="ds-topline">${panel('Paths to victory',typeof Studio!=='undefined'?Studio.methodsDisplay(f,m):methods(f,m),icon('oct',19),'ds-method') }${marketCard(f)}</div>${typeof Octagon!=='undefined'?Octagon.prices(f,m)+Octagon.humanCard(f,m):''}<div class="ds-basics">${panel('Tale of the tape',tape(a,b,f)+statsCompare(a.s,b.s,0,5),btn('All stats',"switchView('Fight stats')",'text'))}${StyleMap.view(f)}</div>${typeof Intelligence!=='undefined'?Intelligence.card(f):''}${m?weightPanel(f,[{m}]):''}${extraContext(f)}${interpret(f)}${propTable(f)}`
 }
 function tape(a,b,f){
  const val=z=>[rankName(z,f.division),z.s.n?rec(z.s):'—',N(Math.floor(Model.age(z,f.date)??z.stats?.age??NaN),0),z.ht?Math.floor(z.ht/12)+'′ '+z.ht%12+'″':esc(z.stats?.ht||'—'),z.reach?z.reach+'″':esc(z.stats?.rch||'—'),esc(z.stance||z.stats?.stnce||'—'),z.fm?.rank?'#'+z.fm.rank:'—']

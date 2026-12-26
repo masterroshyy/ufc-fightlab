@@ -8,7 +8,7 @@
  function wxRedraw(){
   clearTimeout(wxTimer)
   wxTimer=setTimeout(()=>{
-   if(!current()||!state||!['board','sim'].includes(tab)&&!(tab==='odds'&&marketMode==='edge'||tab==='bets'&&betsMode==='optimizer'))return
+   if(!current()||!state||!['board','sim'].includes(tab)&&!(tab==='odds'&&marketMode==='edge'||tab==='bets'&&['plays','optimizer'].includes(betsMode)))return
    const id=document.activeElement?.id
    renderPage()
    if(id?.startsWith('wx-'))el(id)?.focus({preventScroll:true})
@@ -27,7 +27,7 @@
     if(record.until<=Date.now())throw Error('Expired')
    }).catch(()=>{record.data={reason:'unavailable'};record.until=Date.now()+120000}).finally(()=>{
     wxActive--
-    if(current()&&c.id===key.split('|')[0])wxRedraw()
+    if(current()&&c.id===key.split('|')[0]&&(!['board','sim'].includes(tab)||wxFrame?.key===key))wxRedraw()
     wxNext()
    })
   }
@@ -76,7 +76,7 @@
   const {g}=wxFrame,k=wxFrame.key
   if(key==='reload'){
    wxForecast(g,true)
-   extra.delete('game'+g.id)
+   invalidateGame('game'+g.id)
   }else if(key==='reset')cases.delete(k)
   else if(key==='edit')wxEdit=wxEdit===k?'':k
   else{
@@ -214,7 +214,7 @@
    if(Math.abs(gaps[0]-gaps[1])>1.4)flags.push((gaps[0]>gaps[1]?g.a:g.b).name+' has '+N(Math.abs(gaps[0]-gaps[1]),1)+' more days between starts.')
   }
   const tip=({baseball:'Check starting pitchers and bullpen workload.',football:'Check the starting quarterback, offensive line and kicker.',hockey:'Check the starting goalies.',soccer:'Check the starting XI, suspensions and rotation.',tennis:'Check court surface and recent match length.',cricket:'Check the toss and final XI.',basketball:'Check minutes limits and back-to-backs.'})[c.kind]||'Check lineup changes and travel.'
-  return `<div class="wx-section"><h4>Time since last recorded start</h4><div class="wx-gaps">${days}</div>${flags.length?`<p class="wx-alert">${e(flags.join(' '))}</p>`:''}<small>${e(g.neutral||solo()?'No home advantage.':m?.home?'Home advantage is in the base model.':'')} Rest and injuries are context only. ${e(tip)}</small>${injuries}</div>`
+  return `<div class="wx-section"><h4>Time since last recorded start</h4><div class="wx-gaps">${days}</div>${flags.length?`<p class="wx-alert">${e(flags.join(' '))}</p>`:''}<small>${e(g.neutral||solo()?'No home advantage.':m?.home?'Home advantage is in the base model.':'')} Short rest can adjust sport models. Injuries require manual scenarios. ${e(tip)}</small>${injuries}</div>`
  }
  function wxGameData(id){pick(id);wxOpened='';focusView('box')}
  function wxRank(g){

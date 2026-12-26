@@ -3,7 +3,7 @@ let testSource='All sources',testYear='All years',threshold=5
 function auditView(){
  const s=weights.stats,t=s.total
  return pageTitle('Model report','Historical replay · Jan 1, 2024 through '+when(s.through),btn('Data sources','sources()','subtle','data'))+
- `${replayView()}
+ `<div class="irla-report"><p>Review pre-event forecasts against actual results.</p>${IRL.archiveLink('ufc')}${typeof Intelligence!=='undefined'?btn('Compare models',"Arena.open('models')",'subtle','audit'):''}</div>${replayView()}
  <details class="priorReport"><summary>Original UFC baseline and historical price test</summary>
  ${sub('This earlier model remains the reference for odds and historical price comparisons. The separate round simulator above uses a narrower test sample.')}
  <div class="tiles">${tile('Eligible test bouts',num(t.n))+tile('Winner accuracy',pct(t.acc))+tile('Brier score',N(t.brier,3))+tile('Avg. favorite forecast',pct(t.conf))}</div>

@@ -39,23 +39,32 @@ const LeagueModel=(()=>{
  function update(s,g,outcome){
   const a=stat(s,g.a),b=stat(s,g.b)
   const home=g.neutral?0:s.home
+  const preRatings=[a.rating,b.rating]
   const expect=logistic((a.rating-b.rating)/174+home/s.sigma)
   const delta=(s.c.kind==='football'?29:21)*(outcome-expect)
   for(const [team,opp,record,win,change] of [[g.a,g.b,a,outcome,delta],[g.b,g.a,b,1-outcome,-delta]]){
    record.rating+=change;record.n++;record.w+=+(win===1);record.d+=+(win===.5)
    record.team=team
-   record.form.unshift({date:g.start,opp,for:team.score,against:opp.score,win,scoreText:team.scoreText})
+   record.form.unshift({date:g.start,opp,oppRating:preRatings[record===a?1:0],status:g.status,surface:g.surface,tournament:g.name,sets:team.sets,opponentSets:opp.sets,for:team.score,against:opp.score,win,scoreText:team.scoreText})
    record.form.length=Math.min(record.form.length,24)
    if(num(team.score)){s.totals+=team.score;s.appearances++}
   }
  }
  function build(c,games,cutoff=Date.now(),audit=false){
+  const task=replay(c,games,cutoff,audit)
+  let result=task.next()
+  while(!result.done)result=task.next()
+  return result.value
+ }
+ // Replay yields between games so rendering and taps can run on long schedules.
+ function* replay(c,games,cutoff=Date.now(),audit=true){
   const s=init(c),tests=[]
   const history=[...new Map(games.filter(g=>Date.parse(g.start)<cutoff&&final(g,c)!=null).map(g=>[String(g.id),g])).values()].sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
   for(let i=0;i<history.length;){
    let j=i+1
    while(j<history.length&&history[j].start.slice(0,10)===history[i].start.slice(0,10))j++
    if(audit)for(let k=i;k<j;k++){
+    if(audit==='compare')yield k/history.length
     const g=history[k]
     if(stat(s,g.a).n<3||stat(s,g.b).n<3)continue
     const m=forecast(s,g,{audit:true,runs:600})
@@ -65,7 +74,17 @@ const LeagueModel=(()=>{
     if(!m.draws&&result===2)continue
     const p=m.probs
     const pick=p.indexOf(Math.max(...p))
-    tests.push({g,result,p,pick,correct:pick===result,brier:p.reduce((v,q,ix)=>v+(q-Number(ix===result))**2,0)/2})
+    const row={g,result,p,pick,correct:pick===result,brier:p.reduce((v,q,ix)=>v+(q-Number(ix===result))**2,0)/2}
+    if(audit==='compare'){
+     const old=forecast(s,g,{audit:true,runs:600,legacy:true})
+     row.previous=old.probs.indexOf(Math.max(...old.probs))
+     row.previousBrier=old.probs.reduce((v,q,ix)=>v+(q-Number(ix===result))**2,0)/2
+     if(c.kind==='football'){
+      row.margins=m.keyMargins;row.oldMargins=old.keyMargins
+      row.actualMargin=Math.abs(g.a.score-g.b.score)
+     }
+    }
+    tests.push(row)
    }
    for(;i<j;i++)update(s,history[i],final(history[i],c))
   }
@@ -96,7 +115,7 @@ const LeagueModel=(()=>{
   const ranked=ra>0&&rb>0&&(solo||['cfb','cbb','wcbb','collegebase','lacrosse'].includes(s.c.id))
   if(!(a.n&&b.n)&&!ranked&&!(a.total&&b.total))return null
   const draws=kind==='soccer'||kind==='rugby'
-  const runs=options.runs||10000
+  const runs=Number.isInteger(options.runs)?clamp(options.runs,1,50000):10000
   const stream=random([s.c.id,g.id,g.a.id,g.b.id,options.seed||1].join('|'))
   // Start each paired trial at the same random draw even when a tie or a
   // Poisson count changes how many draws the previous trial consumed.
@@ -104,7 +123,7 @@ const LeagueModel=(()=>{
   const paired=!options.audit&&['football','baseball','soccer','rugby','lacrosse','tennis'].includes(kind)
   const rng=paired?()=>{draw=(Math.imul(1664525,draw)+1013904223)>>>0;return (draw+.5)/4294967296}:stream
   const normal=()=>Math.sqrt(-2*Math.log(rng()))*Math.cos(2*Math.PI*rng())
-  const poisson=lambda=>{let p=1,k=0;const min=Math.exp(-lambda);while(p>min&&k<60){k++;p*=rng()}return k-1}
+  const poisson=lambda=>{if(!(lambda>0))return 0;let p=1,k=0;const min=Math.exp(-lambda);while(p>min&&k<60){k++;p*=rng()}return k-1}
   const home=(g.neutral||solo?0:s.home)*(options.away?-1:1)
   const recent=(a.recent-.5)*Math.min(1,a.form.length/8)-(b.recent-.5)*Math.min(1,b.form.length/8)
   const ranks=ranked?clamp(Math.log(rb/ra),-3,3):0
@@ -119,10 +138,13 @@ const LeagueModel=(()=>{
   const p=logistic(clamp(strength+bias,-3,3))
   const wins=[0,0,0],margins=[],totals=[],diff={},scores=[0,0],dist={}
   const need=options.bestOf===5?3:2
+  const keyMargins=[0,0]
+  const rollback=s.learning?.rollback&&!options.audit&&!options.challenger&&!Object.keys(options.scenario||{}).length&&!options.loss?.some(Boolean)
+  const engine=!rollback&&!options.legacy&&typeof SportEngines!=='undefined'&&SportEngines.prepare({s,g,options,a,b,mu,strength,bias,rng,normal,poisson,runs})
   for(let i=0;i<runs;i++){
    if(paired){draw=(stream()*4294967296)>>>0;draw=Math.imul(draw^(draw>>>16),0x7feb352d);draw=Math.imul(draw^(draw>>>15),0x846ca68b);draw^=draw>>>16}
    let x=0,y=0
-   if(kind==='tennis'){
+   if(engine){[x,y]=engine.draw()}else if(kind==='tennis'){
     while(x<need&&y<need){if(rng()<logistic(logit(p)*.66))x++;else y++}
    }else if(single){x=+(rng()<p);y=1-x}
    else if(['baseball','hockey','soccer'].includes(kind)){
@@ -135,7 +157,14 @@ const LeagueModel=(()=>{
    }
    if(x===y&&!draws){if(rng()<p)x++;else y++}
    wins[x===y?2:x>y?0:1]++
-   if(options.audit)continue
+   if(options.audit){
+    if(kind==='football'){
+     const d=Math.abs(x-y)
+     keyMargins[0]+=+(d===3)
+     keyMargins[1]+=+(d===7)
+    }
+    continue
+   }
    scores[0]+=x;scores[1]+=y
    margins.push(x-y);totals.push(x+y)
    const bin=single?x-y:Math.round((x-y)/Math.max(1,Math.round(s.sigma/3)))
@@ -143,17 +172,39 @@ const LeagueModel=(()=>{
    const score=x+'–'+y
    dist[score]=(dist[score]||0)+1
   }
-  return {a,b,runs,home,mu,draws,kind,single,probs:wins.map(w=>w/runs),diff,dist,bin:single?1:Math.max(1,Math.round(s.sigma/3)),scores:scores.map(x=>x/runs),margins,totals,ranked,adjust:bias}
+  const m={a,b,runs,home,mu,draws,kind,single,probs:wins.map(w=>w/runs),diff,dist,bin:single?1:Math.max(1,Math.round(s.sigma/3)),scores:scores.map(x=>x/runs),margins,totals,ranked,adjust:bias}
+  if(options.audit&&kind==='football')m.keyMargins=keyMargins.map(v=>v/runs)
+  if(engine&&!options.audit)m.engine=engine.finish()
+  if(rollback)m.rollback=true
+  return !options.audit&&s.learning&&typeof IRLSports!=='undefined'?IRLSports.calibrate(m,s.learning):m
  }
  function fieldForm(events,athletes){
   const list=new Map(athletes.map(x=>[String(x.id),{...x,finishes:[]}]))
   for(const ev of events.filter(e=>e.state==='post').sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))){
    const field=ev.field||[]
+   // Match competitors on the same lap. Median differences reduce the impact
+   // of irregular stops, missing laps, stale timing and neutralized laps.
+   const median=a=>a.sort((x,y)=>x-y)[Math.floor(a.length/2)]
+   const timing=new Map()
+   for(const t of field)for(const [i,v] of t.telemetry?.times||[]){
+    if(!timing.has(i))timing.set(i,[])
+    timing.get(i).push(v)
+   }
+   const benchmark=new Map([...timing].filter(([,a])=>a.length>=5).map(([k,a])=>[k,median(a)]))
+   const roundMeans=Array.from({length:4},(_,i)=>{
+    const full=field.flatMap(x=>x.rounds?.[i]>=48&&x.rounds[i]<=110?[x.rounds[i]]:[])
+    return full.length>=5?avg(full):null
+   })
    for(const x of field){
     const k=String(x.id)
     if(!list.has(k))list.set(k,{...x,rank:null,finishes:[]})
     const r=parseInt(String(x.rank).replace(/^T/,''))
-    if(r>0&&r<=field.length&&field.length>1)list.get(k).finishes.push({event:ev.name,date:ev.start,r,n:field.length,score:x.score})
+    if(r>0&&r<=field.length&&field.length>1){
+     const relative=(x.rounds||[]).flatMap((v,i)=>roundMeans[i]!=null&&v>=48&&v<=110?[roundMeans[i]-v]:[])
+     const laps=(x.telemetry?.times||[]).flatMap(([i,v])=>benchmark.has(i)?[100*(1-v/benchmark.get(i))]:[])
+     const lapPace=laps.length>=5?median(laps):null
+     list.get(k).finishes.push({event:ev.name,date:ev.start,r,n:field.length,score:x.score,venue:ev.venue,relative,qualifying:x.qualifying,lapPace})
+    }
    }
   }
   return [...list.values()].map(x=>{
@@ -162,8 +213,12 @@ const LeagueModel=(()=>{
    return {...x,formScore:(strength+1.5)/(f.length+3)}
   })
  }
- function fieldRace(field,runs=5000){
-  const rng=random(field.map(x=>x.id).join(':'))
+ function* fieldTrials(field,runs=5000,settings={}){
+  if(!field.length)return []
+  const rng=random(field.map(x=>x.id).join(':')+(settings.seed?':'+settings.seed:''))
+  if(settings.c&&typeof SportEngines!=='undefined'&&!settings.legacy){
+   return yield* SportEngines.fieldModel(settings.c,field,settings).trials(runs,rng)
+  }
   const scored=field.map((v,i)=>({i,strength:Math.exp(4.5*(v.formScore-.5)),first:0,top:0}))
   for(let k=0;k<runs;k++){
    for(const x of scored)x.time=-Math.log(rng())/x.strength
@@ -173,7 +228,26 @@ const LeagueModel=(()=>{
   }
   return scored.map(x=>({...field[x.i],win:x.first/runs,top:x.top/runs})).sort((a,b)=>b.win-a.win)
  }
+ function fieldRace(field,runs=5000,settings={}){
+  const trials=fieldTrials(field,runs,settings)
+  for(;;){
+   const step=trials.next()
+   if(step.done)return step.value
+  }
+ }
  function headToHead(pair,settings){
+  if(settings.c&&typeof SportEngines!=='undefined'){
+   const manual={...settings.manual}
+   const mod={...manual[pair[0].id]}
+   const shift=Number.isFinite(settings.adjust)?settings.adjust:0
+   for(const [key,v] of Object.entries(settings.c.kind==='golf'?{form:shift}:{pace:shift*5})){
+    mod[key]=clamp((mod[key]||0)+v,key==='form'?-5:-10,key==='form'?5:10)
+   }
+   manual[pair[0].id]=mod
+   const forecast=fieldRace(pair,settings.runs,{...settings,manual})
+   const prob=forecast.find(p=>p.id===pair[0].id).win
+   return {pair,runs:settings.runs,probs:[prob,1-prob,0]}
+  }
   const strengths=pair.map(p=>{
    const finishes=p.finishes.slice(0,settings.window)
    return 4.5*(finishes.reduce((sum,r)=>sum+(r.n-r.r)/(r.n-1),0)+1.5)/(finishes.length+3)
@@ -184,5 +258,5 @@ const LeagueModel=(()=>{
   for(let i=0;i<settings.runs;i++)first+=Number(rng()<chance)
   return {pair,runs:settings.runs,probs:[first/settings.runs,1-first/settings.runs,0]}
  }
- return {build,forecast,fieldForm,fieldRace,sample,stat,avg,final,individual,headToHead}
+ return {build,replay,forecast,fieldForm,fieldRace,fieldTrials,sample,stat,avg,final,individual,headToHead}
 })()

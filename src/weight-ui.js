@@ -36,7 +36,7 @@ function weightControls(f){
 }
 function setWeightMode(){
  const how=el('weightMode').value
- el('massEntry').hidden=!(how==='open'||how==='auto'&&weightSetup(simulated()).defaultOpen)
+ el('massEntry').hidden=!(how==='open'||how==='auto'&&weightSetup(typeof Intelligence!=='undefined'?Intelligence.scenario(simulated()):simulated()).defaultOpen)
  el('catchEntry').hidden=how!=='custom'
  simulate(true)
 }

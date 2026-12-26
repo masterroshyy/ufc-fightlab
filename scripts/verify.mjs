@@ -1,8 +1,17 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import worker from './test-client.mjs'
-let store=new Map(),env={BUCKET:{get:async k=>store.has(k)?{json:()=>JSON.parse(store.get(k))}:null,put:async(k,v)=>store.set(k,v)}}
-const call=(path,body,user='demo')=>worker.fetch(new Request('https://example.org/'+path,{headers:{'oai-authenticated-user-id':user,'content-type':'application/json'},...body?{method:'POST',body:JSON.stringify(body)}:{}}),env,{})
+import worker,{mockBucket} from './test-client.mjs'
+const env={BUCKET:mockBucket()}
+const call=async(path,body,user='demo')=>{
+ const headers={'oai-authenticated-user-id':user,'content-type':'application/json'}
+ if(path==='api/journal'&&user){
+  const res=await worker.fetch(new Request('https://example.org/api/session',{headers}),env,{})
+  const who=await res.json()
+  headers['X-FightLab-Account']=who.account
+  headers['X-FightLab-Owner']=who.owner
+ }
+ return worker.fetch(new Request('https://example.org/'+path,{headers,...body?{method:'POST',body:JSON.stringify(body)}:{}}),env,{})
+}
 let get=async k=>(await call('api/'+k)).json()
 let j=await get('journal');j.budget=420
 assert.equal((await call('api/journal',j)).status,200)

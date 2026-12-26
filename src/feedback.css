@@ -1,0 +1,124 @@
+/* A persistent control above the phone's tab bar. The extra scroll room keeps
+   even the last sticky action reachable on a small screen. */
+html:has(#fl-feedback:not([hidden])){scroll-padding-bottom:calc(var(--dock,0px) + 74px)}
+body:has(#fl-feedback:not([hidden]))>footer{padding-bottom:80px}
+body:has(#fl-feedback:not([hidden])) .rf-pinbar{bottom:calc(var(--dock,0px) + 67px)}
+#fl-feedback:not([hidden]){
+ position:fixed;z-index:43;right:max(18px,env(safe-area-inset-right));bottom:calc(var(--dock,0px) + 18px);
+ display:flex;align-items:center;gap:9px;min-height:44px;padding:0 16px;border-radius:23px;
+ font-size:.9rem;line-height:1.15;letter-spacing:-.012em;color:var(--fg);
+ background:linear-gradient(120deg,var(--ds-light),var(--ds-glass));border:1px solid color-mix(in srgb,var(--g) 36%,var(--line));
+ box-shadow:0 6px 24px #0005,0 1px 0 #ffffff0a inset
+}
+#fl-feedback svg,.fb-shortcut svg{color:var(--g)}
+#fl-feedback:not([hidden]):hover{border-color:var(--g)}
+#fl-feedback b{border-radius:11px;min-width:21px;padding:3px 6px;font-size:.8125rem;line-height:1.2;background:var(--g);color:#0b1520}
+body:has(dialog[open]) #fl-feedback{visibility:hidden}
+.fb-shortcut{display:grid;place-items:center;width:38px;height:40px;flex:none;margin-left:auto;border-radius:10px}
+.fb-shortcut:hover{background:var(--ds-wash)}
+:is(#modal .sticky,#fh-dictionary .fh-flex):has(.fb-shortcut)>:first-child{min-width:0;flex:1;overflow-wrap:anywhere}
+#fl-feedback-dialog{
+ --fb-pad:24px;
+ background:var(--panel);color:var(--fg);width:min(520px,94vw);border:1px solid var(--line);border-radius:20px;
+ max-height:88dvh;overflow:auto;overscroll-behavior:contain;padding:0;margin:auto;font:400 1rem/1.5 var(--body);
+ box-shadow:0 20px 86px #0009;scroll-padding-block:14px
+}
+#fl-feedback-dialog::backdrop{background:#020711b8;backdrop-filter:blur(5px)}
+#fl-feedback-dialog h2{font:700 1.375rem/1.25 var(--body);letter-spacing:-.045em;color:var(--fg)}
+#fl-feedback-dialog :is(p,fieldset,label){margin:0}
+#fl-feedback-dialog :is(input[type=search],select,textarea){
+ padding:10px 12px;border:1px solid var(--line);border-radius:10px;min-width:0;color:var(--fg);background-color:var(--ds-glass);
+ font:400 1rem/1.45 var(--body);width:100%;min-height:44px
+}
+#fl-feedback-dialog :is(input,textarea)::placeholder{color:var(--m);opacity:1}
+#fl-feedback-dialog select{padding-right:30px;font-size:.9rem;font-weight:500;letter-spacing:-.012em}
+#fl-feedback-dialog :is(input[type=search],select,textarea):focus{outline:2px solid var(--g);outline-offset:1px}
+#fl-feedback-dialog :is(input,textarea,select):disabled{opacity:.7}
+#fl-feedback-dialog .btn.primary{padding-inline:19px;font-size:.95rem;font-weight:650}
+.fb-head,.fb-actions,.fb-row,.fb-meta,.fb-caption,.fb-context,.fb-kind{display:flex;align-items:center;gap:10px}
+.fb-head{padding:16px var(--fb-pad) 0;gap:4px}
+.fb-head h2{flex:1}
+.fb-icon{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;color:var(--soft);flex:none}
+.fb-icon:last-child{margin-right:-7px}
+.fb-icon:hover{background:var(--card);color:var(--fg)}
+.fb-compose{padding:0 var(--fb-pad) var(--fb-pad)}
+.fb-context{font-size:.9rem;color:var(--soft);gap:6px;margin:1px 0 22px;overflow-wrap:anywhere}
+.fb-context svg{color:var(--sky)}
+.fb-compose fieldset{border:0;padding:0;min-inline-size:0}
+.fb-compose legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.fb-types{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#fl-feedback-dialog .fb-types label{
+ position:relative;display:flex;gap:8px;align-items:center;justify-content:center;min-height:48px;
+ border:1px solid var(--line);border-radius:11px;color:var(--soft);font-size:.95rem;font-weight:600;
+ cursor:pointer;background:var(--ds-glass)
+}
+.fb-types input{position:absolute;width:1px;height:1px;opacity:0}
+#fl-feedback-dialog .fb-types label:has(:checked){background:var(--ds-wash);border-color:var(--g);color:var(--g)}
+.fb-types label:has(:focus-visible){outline:2px solid var(--g);outline-offset:3px}
+#fl-feedback-dialog .fb-caption{justify-content:space-between;margin:21px 0 8px;font-weight:600;font-size:.95rem;color:var(--fg)}
+#fb-count{color:var(--m);font-size:.8125rem;font-weight:500;font-variant-numeric:tabular-nums}
+#fl-feedback-dialog #fb-message{display:block;min-height:116px;max-height:45dvh;resize:vertical;line-height:1.55;box-sizing:border-box}
+#fl-feedback-dialog #fb-hint{color:var(--soft);font-size:.875rem;line-height:1.45;margin-top:10px}
+#fl-feedback-dialog .fb-error:empty{display:none}
+#fl-feedback-dialog .fb-error{margin-top:14px;color:var(--red);font-size:.925rem}
+.fb-actions{justify-content:flex-end;margin-top:22px;gap:18px}
+.fb-clear,.fb-empty button{color:var(--soft);font-size:.9375rem;min-height:44px;padding-inline:8px}
+.fb-clear:hover,.fb-empty button{color:var(--g)}
+.fb-confirm,.fb-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:38px 20px;color:var(--soft)}
+.fb-confirm span{display:grid;place-items:center;width:52px;height:52px;background:var(--ds-wash);color:var(--g);border-radius:50%;margin-bottom:7px}
+.fb-confirm svg{width:28px;height:28px}
+.fb-confirm .btn{margin-top:15px;min-width:124px}
+#fl-feedback-dialog.fb-inbox{width:min(690px,94vw);height:min(760px,86dvh);scroll-padding-top:162px}
+.fb-toolbar{position:sticky;top:0;z-index:1;border-bottom:1px solid var(--line);padding-bottom:18px;background:var(--panel)}
+.fb-counts,.fb-toolbar .fb-error{padding-inline:var(--fb-pad);font-size:.9rem;color:var(--soft)}
+.fb-filters{display:grid;grid-template-columns:minmax(0,1fr) 152px 145px;gap:9px;margin:16px var(--fb-pad) 0}
+.fb-filters label{position:relative;min-width:0}
+.fb-filters label svg{position:absolute;top:50%;left:12px;transform:translateY(-50%);pointer-events:none;color:var(--m)}
+#fl-feedback-dialog .fb-filters input[type=search]{padding-left:37px}
+.fb-item{padding:17px var(--fb-pad) 19px;border-bottom:1px solid var(--line)}
+.fb-item:last-child{border-bottom:0}
+.fb-row,.fb-meta{justify-content:space-between;flex-wrap:wrap}
+.fb-kind{font-size:.95rem;gap:7px;font-weight:600;color:var(--sky)}
+.fb-bug{color:var(--red)}
+#fl-feedback-dialog .fb-row select{width:132px;min-height:40px;padding-block:7px}
+#fl-feedback-dialog [data-status=new]{color:var(--g);background-color:var(--ds-wash);border-color:var(--ds-edge)}
+#fl-feedback-dialog [data-status=reviewing]{color:var(--p)}
+#fl-feedback-dialog select option{background:var(--panel);color:var(--fg)}
+#fl-feedback-dialog .fb-content{margin:11px 0 14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.58}
+.fb-meta{color:var(--m);font-size:.875rem;gap:5px 12px;overflow-wrap:anywhere}
+.fb-meta a{color:var(--soft);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.fb-meta a:hover{color:var(--g)}
+.fb-empty svg{color:var(--m);width:30px;height:30px;margin-bottom:5px}
+.fb-empty strong{font-size:1.125rem;color:var(--fg)}
+@media(max-width:680px){
+ #fl-feedback:not([hidden]){bottom:calc(var(--dock) + 10px);right:max(12px,env(safe-area-inset-right));font-size:.875rem;gap:7px;padding-inline:13px}
+ body:has(#notice.show) #fl-feedback{visibility:hidden}
+ #fl-feedback-dialog,#fl-feedback-dialog.fb-inbox{
+  --fb-pad:18px;border-radius:20px 20px 0 0;width:100%;margin:auto 0 0;max-height:94dvh;
+  padding-bottom:env(safe-area-inset-bottom);border-bottom:0;scroll-padding-top:212px
+ }
+ #fl-feedback-dialog.fb-inbox{height:91dvh}
+ #fl-feedback-dialog select{font-size:1rem}
+ .fb-head{padding-top:12px}
+ .fb-filters{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px;gap:8px}
+ .fb-filters label{grid-column:1/-1}
+ .fb-toolbar{padding-bottom:13px}
+ .fb-meta{font-size:.8125rem}
+}
+@media(max-width:365px){
+ #fl-feedback-dialog,#fl-feedback-dialog.fb-inbox{--fb-pad:13px}
+ #fl-feedback-dialog .fb-types label{font-size:.875rem;gap:5px}
+ #fl-feedback-dialog .fb-row select{width:125px}
+}
+@media(max-height:510px){.fb-toolbar{position:static}}
+@media(prefers-reduced-motion:no-preference){
+ #fl-feedback-dialog[open]{animation:fb-in .18s ease-out}
+ @keyframes fb-in{from{opacity:0;transform:translateY(8px)}}
+}
+@media print{#fl-feedback:not([hidden]),.fb-shortcut{display:none}}
+/* Leave room for the scoreboard controls on narrow devices. */
+@media(max-width:680px){
+ body.sp-mode #fl-feedback:not([hidden]){padding:0 12px;min-width:44px;justify-content:center;font-size:0;gap:0}
+ body.sp-mode #fl-feedback>span{display:none}
+ body.sp-mode #fl-feedback>b:not([hidden]){margin-left:5px}
+}

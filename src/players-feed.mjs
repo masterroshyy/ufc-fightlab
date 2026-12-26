@@ -32,7 +32,7 @@ async function getData(url, type='json') {
   finally {clearTimeout(timer)}
 }
 function compactStats(items) {
-  return items.filter(s=>s.label && s.value!=null && s.value!=='' && s.value!=='-' && s.value!=='--').map(s=>({...s,value:String(s.value)}))
+  return items.filter(s=>s.label && s.value!=null && !/^(?:-+|nan|undefined|null)?$/i.test(String(s.value).trim())).map(s=>({...s,value:String(s.value).trim()}))
 }
 function basicTeam(t) {
   return {
@@ -53,12 +53,13 @@ function standingTeam(cfg, row, group) {
   const parts = String(record||'').split('-').map(Number)
   const played = +(val('gamesPlayed') || val('matchesPlayed') || (parts.length>1 && parts.every(Number.isFinite) ? parts.reduce((a,b)=>a+b,0) : 0))
   const rank = Number(val('rank') || val('playoffSeed'))
-  const perGame = key => played>0 && Number.isFinite(Number(val(key))) ? (Number(val(key))/played).toFixed(2) : null
+  const numeric = key => val(key)!=null && String(val(key)).trim()!=='' && Number.isFinite(+val(key))
+  const perGame = key => played>0 && numeric(key) ? (+val(key)/played).toFixed(2) : null
   const averageFor = val('avgPointsFor') ?? perGame('pointsFor')
   const averageAgainst = val('avgPointsAgainst') ?? perGame('pointsAgainst')
   const stats = compactStats([
     {label:'GP',value:played||null},
-    {label:'Win %',value:val('winPercent')!=null && Number.isFinite(+val('winPercent')) ? (100*Number(val('winPercent'))).toFixed(1)+'%' : null},
+    {label:'Win %',value:numeric('winPercent') && +val('winPercent')>=0 && +val('winPercent')<=1 ? (100*Number(val('winPercent'))).toFixed(1)+'%' : null},
     {label:'Points',value:leaguePoints ? val('matchPoints') || val('points') : null},
     {label:'PF/G',value:averageFor}, {label:'PA/G',value:averageAgainst},
     {label:'Diff',value:val('pointDifferential') ?? val('pointsDifference')},
@@ -200,7 +201,13 @@ export async function sportTeam(config, publicId, seed) {
   const id=config.id==='cfl' ? cflIds[publicId] : publicId
   if(!validId(id))throw Error('Unknown club')
   const url=siteRoot+sportPath(config)+'/teams/'+id
-  const [roster,calendar,numbers,detail]=await Promise.all(['/roster','/schedule','/statistics',''].map(part=>getData(url+part)))
+  // Separate endpoints can occasionally return a different club. Never mix
+  // that roster, schedule or stat block into a valid response for this team.
+  const forTeam=async part=>{
+    const data=await getData(url+part)
+    return data?.team?.id!=null && String(data.team.id)!==String(id) ? null:data
+  }
+  const [roster,calendar,numbers,detail]=await Promise.all(['/roster','/schedule','/statistics',''].map(forTeam))
   const raw=roster?.team || detail?.team || calendar?.team || numbers?.team
   if(!raw?.id || String(raw.id)!==String(id)) {
     if(saved)return {team:saved,players:list(seed.players).filter(p=>p.teamId===saved.id),games:[],season:seed.season,checked:seed.checked,stale:true}
@@ -214,12 +221,12 @@ export async function sportTeam(config, publicId, seed) {
   let gameSeason=calendar?.season?.displayName
   let num=numbers
   if(config.kind==='football' && calendar?.season?.type===3){
-    const regular=await getData(url+'/schedule?seasontype=2')
+    const regular=await forTeam('/schedule?seasontype=2')
     games=uniq([...games,...teamSchedule(id,regular)],'id').sort((a,b)=>Date.parse(b.date)-Date.parse(a.date))
   }
   if (!games.length && calendar?.season?.year && +calendar.season.year>=new Date().getUTCFullYear()) {
     const year=Number(calendar.season.year)-1
-    const [last,lastStats]=await Promise.all([getData(url+'/schedule?season='+year),getData(url+'/statistics?season='+year)])
+    const [last,lastStats]=await Promise.all([forTeam('/schedule?season='+year),forTeam('/statistics?season='+year)])
     if(teamSchedule(id,last).length) {
       games=teamSchedule(id,last)
       gameSeason=last.season?.displayName||String(year)
@@ -306,7 +313,10 @@ export async function sportPlayer(config,id,teamId,seed) {
   if(!validId(id))throw Error('Unknown player')
   const root=webRoot+sportPath(config)+'/athletes/'+id
   const [profile,overview,log,stats]=await Promise.all(['','/overview','/gamelog','/stats'].map(path=>
-    config.kind==='soccer' && path==='/stats' ? null : getData(root+path)))
+    config.kind==='soccer' && path==='/stats' ? null : getData(root+path).then(data=>{
+      const owner=data?.athlete?.id??data?.athleteId
+      return owner!=null && String(owner)!==String(id) ? null:data
+    })))
   let raw=profile?.athlete
   let member
   if(!raw && validId(teamId)) {

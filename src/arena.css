@@ -14,8 +14,6 @@ button svg,.eventname svg {flex:none}
 .nav-more,.mobileRoster,.abbrev {display:none}
 header {background:linear-gradient(90deg,#101722,#0d121b 52%,#131424);border-bottom-color:#ffffff12}
 .head {gap:22px;height:74px}
-.logo {letter-spacing:-.025em}
-.logo svg {filter:drop-shadow(0 0 12px #baf95125)}
 .head nav {flex:1;justify-content:center;gap:clamp(12px,1.85vw,35px);min-width:0}
 .head nav button {gap:7px}
 .head .tools {gap:6px}
@@ -165,8 +163,6 @@ dialog .bio {border-radius:13px;background:radial-gradient(ellipse at 0 60%,#7eb
  :root {--dock:calc(65px + env(safe-area-inset-bottom))}
  .wrap {width:min(95%,calc(100% - 28px - env(safe-area-inset-left) - env(safe-area-inset-right)))}
  .head {height:59px;display:flex;justify-content:space-between;gap:10px}
- .head .logo {margin:0;font-size:1.74rem}
- .logo svg {width:28px}
  #nav {z-index:45;position:fixed;inset:auto 0 0;display:flex;align-items:stretch;gap:0;height:var(--dock);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#111824f5;border-top:1px solid #393e47;box-shadow:0 -6px 24px #0003;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
  #nav button {min-width:0;flex:1 1 0%;display:flex;flex-direction:column;gap:4px;line-height:1.2;font-size:.78rem;font-weight:550;min-height:0;height:100%}
  #nav button svg {display:block;width:21px;height:21px}
@@ -207,7 +203,6 @@ dialog .bio {border-radius:13px;background:radial-gradient(ellipse at 0 60%,#7eb
  .head .tools {gap:4px}
  .tools .sbtn {background:transparent}
  .head {height:56px}
- .head .logo {font-size:1.62rem}
  .pageTitle h1,.eventname {font-size:clamp(1.67rem,7.3vw,2.05rem)}
  .pageTitle p {font-size:.87rem;max-width:100%}
  .pageTitle .sync span {display:none}
@@ -425,6 +420,10 @@ dialog .bio {border-radius:13px;background:radial-gradient(ellipse at 0 60%,#7eb
  .bellChart:has(.bellRead button:hover) .bellRead button {background:#baf95114}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* Keep the phone keyboard from zooming and recentering small controls. */
+@media(max-width:930px) and (pointer:coarse){
+ body :is(main,dialog) :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select){font-size:max(16px,1rem)!important}
+}
 
 @media (max-width:900px){
  #nav button:not(.active):hover {color:#adb1bc}

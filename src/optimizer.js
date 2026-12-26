@@ -5,21 +5,25 @@ const ProfitDesk=(()=>{
  const bookOptions=()=>opts(books,'DraftKings')
  const key='fightlab-optimizer-settings-v1'
  let settings={cash:'',share:10,limits:{}}
- try{settings={...settings,...JSON.parse(localStorage.getItem(key)||'{}')}}catch{}
+ try{settings={...settings,...JSON.parse(accountStorage.getItem(key)||'{}')}}catch{}
  let feed=null,manual=[],checking=false,lastRefresh=0,timer=null,failed=false
  let mode='cover',selected='',prices=[],display=null,expires=Infinity,menu=[],adding=false,handling=false
  const amount=n=>dollars(Math.round(n*100)/100)
  const cents=MoneyMath.cent
  const isOpen=()=>typeof document!=='undefined'&&!!el('profitDesk')&&active==='journal'&&betPage===title
- const limitAmount=()=>Math.max(0,Math.round((journal.budget+Model.sum(journal.tickets.map(net)))*100)/100)
+ const profile=()=>typeof BankDesk==='undefined'||!ownerKey?null:BankDesk.available(0)
+ const limitAmount=()=>profile()?.linked?Math.max(0,profile().balance/100):Math.max(0,Math.round((journal.budget+Model.sum(journal.tickets.map(net)))*100)/100)
  const journalOpen=()=>journal.tickets.filter(t=>t.status==='Open')
- const reserved=()=>Model.sum(journalOpen().map(t=>t.stake))
- const cash=()=>settings.cash===''?limitAmount():+settings.cash
+ const reserved=()=>profile()?.linked?profile().exposure/100:Model.sum(journalOpen().map(t=>t.stake))
+ const cash=()=>settings.cash===''||profile()?.linked?limitAmount():+settings.cash
  const countOpen=()=>journalOpen().filter(DKProjection.allowed).length
  const forDK=()=>Math.min(usable(),settings.limits.DraftKings??maxCash)
- const usable=()=>Math.min(maxCash,Math.max(0,cents(cash())-cents(reserved()))/100)||0
+ const usable=()=>{
+  const p=profile(),free=Math.max(0,cents(cash())-cents(reserved()))/100
+  return Math.min(maxCash,p?Math.min(p.room,p.single)/100:Infinity,free)||0
+ }
  const cap=()=>Math.min(forDK(),Math.floor(usable()*settings.share+1e-7)/100)
- const save=()=>{try{localStorage.setItem(key,JSON.stringify(settings))}catch{}}
+ const save=()=>{try{accountStorage.setItem(key,JSON.stringify(settings))}catch{}}
  const name=(f,j)=>j?f.b:f.a
  const fightKey=f=>f.id+'-'+f.aid+'-'+f.bid
  const signed=n=>(n>0?'+':'')+amount(n)
@@ -33,14 +37,14 @@ const ProfitDesk=(()=>{
    date:l.date||(same?f.date:null),rounds:l.rounds||(same?rounds(f):null),method:l.method??-1}
  }
  function single(f,j,quote,stake,p=null){
-  return {book:quote.book,d:dec(quote.odds),stake,p,quote,legs:[{id:f.id,a:f.a,b:f.b,j,aid:f.aid,bid:f.bid,date:f.date,event:f.event,rounds:rounds(f),method:-1,name:name(f,j),other:name(f,1-j),odds:quote.odds,src:quote.book,p,at:quote.asof,model:p==null?'Price comparison':'Calibrated singles'}]}
+  return {book:quote.book,d:dec(quote.odds),stake,p,quote,legs:[{id:f.id,a:f.a,b:f.b,j,aid:f.aid,bid:f.bid,date:f.date,event:f.event,rounds:rounds(f),method:-1,name:name(f,j),other:name(f,1-j),odds:quote.odds,src:quote.book,p,at:quote.asof,pick:'Optimizer',model:p==null?'Price comparison':'Calibrated singles',...typeof BankDesk!=='undefined'?BankDesk.picked():{}}]}
  }
  const modes=[['cover','Coverage'],['tickets','My tickets'],['value','Model picks']]
  function view(){
   const n=journalOpen().filter(DKProjection.allowed).length
-  return `<section class="op" id="profitDesk">
+  return `<section class="op" id="profitDesk">${typeof BankDesk!=='undefined'?BankDesk.quick(0):''}
    <section class="opTop"><div class="opRow"><h2>Profit Optimizer</h2><button id="opSync" class="opCheck" onclick="ProfitDesk.sync(true)">${icon('sync',17)} Refresh</button></div>
-   <div class="opBank"><label>Bankroll ($)<input aria-label="Planning bankroll in dollars" type="number" inputmode="decimal" id="opBankroll" min="0" max="1000000" step=".01" placeholder="Enter amount" value="${esc(cash()||'')}" oninput="ProfitDesk.bank(this)" onchange="ProfitDesk.bank(this)"></label>
+   <div class="opBank"><label>Bankroll ($)<input aria-label="Planning bankroll in dollars" type="number" inputmode="decimal" id="opBankroll" ${profile()?.linked?'readonly':''} min="0" max="1000000" step=".01" placeholder="Enter amount" value="${esc(cash()||'')}" oninput="ProfitDesk.bank(this)" onchange="ProfitDesk.bank(this)"></label>
    <label id="opCap">Pair limit<select aria-label="Maximum share of free cash per covered pair" onchange="ProfitDesk.share(this.value)">${opts([5,10,25,50,100].map(n=>[n,n+'%']),settings.share)}</select></label>
    <button onclick="ProfitDesk.access()" class="opBooks">${icon('tune',17)} DK limit</button></div>
    <div id="opFunds" class="opMini"></div>

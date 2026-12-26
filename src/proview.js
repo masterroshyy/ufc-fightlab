@@ -58,5 +58,5 @@ function reviewRows(i){
 function saveRows(i,clear){
  const z=roster[i],next={...importedRows}
  if(clear)delete next[z.id];else next[z.id]=pendingManual
- try{localStorage.setItem('fight-imports',JSON.stringify(next));importedRows=next;loadLog(i,'manual');if(active==='sim')simulate()}catch{el('reviewRows').innerHTML=note('Unable to save in this browser.')}
+ try{accountStorage.setItem('fight-imports',JSON.stringify(next));importedRows=next;loadLog(i,'manual');if(active==='sim')simulate()}catch{el('reviewRows').innerHTML=note('Unable to save in this browser.')}
 }

@@ -1,0 +1,27 @@
+.oc-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:0 0 1rem;overflow:hidden;min-width:0}
+.oc-trigger,.oc-head{display:flex;gap:.8rem;align-items:center;justify-content:space-between}
+.oc-trigger{width:100%;padding:.85rem 1rem;text-align:left;font-size:.94rem;font-weight:650}
+.oc-trigger:hover{background:var(--card)}
+.oc-trigger span:last-child{color:var(--g);white-space:nowrap;display:flex;align-items:center;gap:.4rem}
+.oc-trigger[aria-expanded=true] svg{transform:rotate(180deg)}
+.oc-inside,.oc-empty{padding:.9rem 1rem}
+.oc-inside{border-top:1px solid var(--line)}
+.oc-inside>small,.oc-editor small,.oc-post small,.oc-controls small,.oc-empty{display:block;font-size:.875rem;color:var(--soft);line-height:1.55}
+.oc-head{flex-wrap:wrap;margin:.8rem 0 .35rem}
+.oc-head h3,.oc-head h4,.oc-post p{margin:0}
+.oc-picks,.oc-scores,.oc-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:.65rem 0}
+.oc-picks label,.oc-head label,.oc-controls label{display:grid;gap:.35rem;font-size:.875rem;color:var(--soft);min-width:0}
+.oc-picks select,.oc-head select,.oc-controls select,.oc-controls input[type=number],.oc-editor select{width:100%;min-width:0;min-height:44px;font-size:1rem;color:var(--fg)}
+.oc-kpis .kv{margin:0;display:flex;flex-direction:column;align-items:flex-start;padding:.65rem;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.oc-kpis .kv b{font-size:1.14rem;color:var(--fg)}
+.oc-editor{padding:.4rem 0}
+.oc-editor select{padding-inline:.55rem 1.6rem}
+.oc-editor .tablewrap,.oc-inside .tablewrap{margin:.75rem 0}
+.oc-editor .tablewrap table,.oc-inside .tablewrap table{min-width:0}
+.oc-post{margin:.9rem 0;padding:.8rem 1rem;background:var(--card);border-radius:10px;border-inline-start:3px solid var(--g)}
+.oc-controls{margin:.8rem 0}
+.oc-controls .oc-check{display:flex;align-items:center;font-size:.94rem;color:var(--fg)}
+.oc-check input[type=checkbox]{width:1.15rem;min-width:1.15rem;height:1.15rem}
+.oc-box summary,.oc-more summary,.oc-controls summary{min-height:44px;align-content:center;font-size:.95rem;cursor:pointer}
+@media(min-width:720px){.oc-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}.oc-editor .tablewrap{max-width:100%}}
+@media(max-width:640px){.oc-picks{grid-template-columns:1fr}.oc-inside,.oc-trigger{padding:.7rem}.oc-trigger{flex-wrap:wrap}.oc-editor select{font-size:1rem;min-width:6rem}.oc-scores{gap:.45rem}.oc-scores strong{font-size:.9rem}}

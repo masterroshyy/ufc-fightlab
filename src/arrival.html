@@ -1,0 +1,209 @@
+<style>
+/* brand */
+@font-face{font-family:ArrivalTitle;font-weight:700;src:url('/access/display.woff') format('woff');font-display:swap}
+#fl-arrival{display:none}
+@media(prefers-reduced-motion:no-preference){
+ #fl-arrival.show{
+  --arrival-duration:2.2s;--signal:#f43c59;
+  --ease:cubic-bezier(.22,.72,.22,1);
+  display:block;position:fixed;z-index:9999;inset:0;overflow:hidden;isolation:isolate;
+  background:radial-gradient(ellipse at 50% 46%,color-mix(in srgb,var(--signal) 9%,transparent),transparent 55%),#07070a;
+  color:var(--signal);animation:fl-out var(--arrival-duration) linear both;
+ }
+ html[data-account=chris] #fl-arrival.show{--signal:#d1d5de}
+ html[data-account=zach] #fl-arrival.show{--signal:#ffd173}
+ /* The whole scene uses a 900 × 460 drawing plane, with 10 SVG units per em.
+    The small route lights can move independently of the cached artwork. */
+ #fl-arrival .fl-stage{
+  font-size:min(10px,1.78vw,1.48svh);width:90em;height:46em;
+  position:absolute;top:45%;left:50%;margin:-23em 0 0 -45em;
+ }
+ #fl-arrival .fl-art{position:absolute;inset:0;animation:fl-frame var(--arrival-duration) var(--ease) both}
+ #fl-arrival .fl-scene{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+ #fl-arrival .fl-dot{stroke:none;fill:currentColor}
+ #fl-arrival .fl-aura{
+  position:absolute;width:15.4em;height:15.4em;top:50%;left:50%;margin:-7.7em 0 0 -7.7em;
+  animation:fl-focus var(--arrival-duration) var(--ease) both;
+ }
+ #fl-arrival .fl-aura img{display:block;width:100%;height:100%;filter:var(--fl-wire);border-radius:50%}
+ #fl-arrival .fl-caption{position:absolute;top:calc(50% + 20.8em);width:100%;text-align:center;animation:fl-in .68s .22s var(--ease) both}
+ #fl-arrival strong{color:#f9fcff;font:700 clamp(1.4rem,5vw,2rem)/1.15 ArrivalTitle,Inter,sans-serif;letter-spacing:-.035em}
+ #fl-arrival .fl-caption::after{
+  content:"";display:block;height:2px;margin:min(14px,2vh) auto 0;width:46px;
+  background:var(--signal);box-shadow:0 0 12px currentColor;animation:fl-line .72s .36s var(--ease) both
+ }
+ #fl-arrival .fl-light{
+  position:absolute;left:50%;top:50%;width:1em;height:1em;margin:-.5em;
+  background:#fff;border-radius:50%;box-shadow:0 0 .45em .16em currentColor,0 0 1.9em .56em currentColor;
+  animation:fl-lap 1.48s .14s linear both
+ }
+ html:not([data-account=triage]) #fl-arrival .fl-rings,
+ html:not([data-account=chris]) #fl-arrival .fl-field,
+ html:not([data-account=zach]) #fl-arrival .fl-diamond{display:none}
+ html[data-account=triage] #fl-arrival .fl-art{animation-name:fl-cage-in}
+ html[data-account=triage] #fl-arrival .fl-aura{animation-name:fl-strike}
+ html[data-account=zach] #fl-arrival .fl-aura{animation-name:fl-fastball}
+ #fl-arrival .fl-field.fl-light{animation:fl-route 1.1s .18s cubic-bezier(.32,.1,.32,1) both}
+ #fl-arrival .fl-field.fl-wide{animation-name:fl-wide;animation-delay:.33s}
+ #fl-arrival .fl-diamond.fl-light{animation:fl-homer 1.24s .12s linear both}
+ #fl-arrival .fl-base{fill:currentColor;animation:fl-touch .32s var(--touch) ease-out both}
+ #fl-arrival.show:not(.ready),#fl-arrival.show:not(.ready) *,#fl-arrival.show:not(.ready) .fl-caption::after{animation-play-state:paused}
+ @keyframes fl-frame{
+  from{opacity:0;transform:translate3d(0,2.8em,0) scale(.93)}
+  40%{opacity:1;transform:translate3d(0,0,0) scale(1);animation-timing-function:linear}
+  to{opacity:1;transform:translate3d(0,-.5em,0) scale(1.035)}
+ }
+ @keyframes fl-cage-in{
+  from{opacity:0;transform:rotate(-13deg) scale(.86)}
+  42%{opacity:1;transform:rotate(-1deg) scale(1);animation-timing-function:linear}
+  to{opacity:1;transform:rotate(2deg) scale(1.05)}
+ }
+ @keyframes fl-focus{
+  from{opacity:0;transform:translate3d(-2.5em,.7em,0) rotate(-6deg) scale(.84)}
+  38%{opacity:1;transform:translate3d(0,0,0) rotate(0) scale(1);animation-timing-function:linear}
+  to{opacity:1;transform:translate3d(.42em,-.2em,0) rotate(2deg) scale(1.07)}
+ }
+ @keyframes fl-strike{
+  from{opacity:0;transform:translate3d(0,2.4em,0) scale(.6) rotate(-12deg)}
+  32%{opacity:1;transform:translate3d(0,0,0) scale(1) rotate(-2deg);animation-timing-function:linear}
+  to{opacity:1;transform:translate3d(0,-.4em,0) scale(1.09) rotate(2deg)}
+ }
+ @keyframes fl-fastball{
+  from{opacity:0;transform:scale(.54) rotate(-76deg)}
+  36%{opacity:1;transform:scale(.98) rotate(-9deg);animation-timing-function:linear}
+  to{opacity:1;transform:scale(1.08) rotate(12deg)}
+ }
+ @keyframes fl-lap{
+  0%{opacity:0;transform:translate3d(-4.6em,-11.1em,0)}
+  12.5%{opacity:1;transform:translate3d(4.6em,-11.1em,0)}
+  25%{transform:translate3d(11.1em,-4.6em,0)}
+  37.5%{transform:translate3d(11.1em,4.6em,0)}
+  50%{transform:translate3d(4.6em,11.1em,0)}
+  62.5%{transform:translate3d(-4.6em,11.1em,0)}
+  75%{transform:translate3d(-11.1em,4.6em,0)}
+  87.5%{opacity:1;transform:translate3d(-11.1em,-4.6em,0)}
+  100%{opacity:0;transform:translate3d(-4.6em,-11.1em,0)}
+ }
+ @keyframes fl-route{
+  0%{opacity:0;transform:translate3d(-16.5em,10.4em,0)}
+  14%,86%{opacity:1}
+  50%{transform:translate3d(-16.5em,-4.5em,0)}
+  100%{opacity:0;transform:translate3d(-6em,-15em,0)}
+ }
+ @keyframes fl-wide{
+  0%{opacity:0;transform:translate3d(12.6em,10.4em,0)}
+  14%,86%{opacity:1}
+  50%{transform:translate3d(12.6em,-3.8em,0)}
+  100%{opacity:0;transform:translate3d(22.3em,-13.5em,0)}
+ }
+ @keyframes fl-homer{
+  0%{opacity:0;transform:translate3d(0,13.2em,0)}
+  10%,92%{opacity:1}
+  25%{transform:translate3d(13.2em,0,0)}
+  50%{transform:translate3d(0,-13.2em,0)}
+  75%{transform:translate3d(-13.2em,0,0)}
+  100%{opacity:0;transform:translate3d(0,13.2em,0)}
+ }
+ @keyframes fl-touch{from{opacity:.18}to{opacity:1}}
+ @keyframes fl-out{0%,71%{opacity:1;animation-timing-function:cubic-bezier(.42,0,.24,1)}100%{opacity:0}}
+ @keyframes fl-in{from{opacity:0;transform:translate3d(0,12px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+ @keyframes fl-line{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+</style>
+<div id="fl-arrival" aria-hidden="true">
+ <div class="fl-stage">
+ <div class="fl-art">
+ <svg class="fl-scene" viewBox="-450 -230 900 460">
+  <defs>
+   <path id="fl-cage" d="M0-111H46L111-46V46L46 111H-46L-111 46V-46L-46-111Z"/>
+   <pattern id="fl-hash" width="13" height="80" patternUnits="userSpaceOnUse"><path d="M0 0H13M6 0v6m0 68v6" opacity=".45"/></pattern>
+   <pattern id="fl-pitch" width="400" height="80" patternUnits="userSpaceOnUse"><path d="M0 0h400" stroke-width="2"/></pattern>
+  </defs>
+  <g class="fl-rings">
+   <circle r="144" stroke-dasharray="1 8" stroke-width="4" opacity=".5"/>
+   <circle r="184" stroke-dasharray="1 23" opacity=".3"/>
+   <use href="#fl-cage" transform="scale(1.6)" opacity=".12"/>
+   <use href="#fl-cage" transform="scale(1.33)" opacity=".25"/>
+   <use href="#fl-cage" transform="scale(1.07)" opacity=".42"/>
+   <path stroke-width="2.1" d="M0-111H46L111-46V46L46 111H-46L-111 46V-46L-46-111Z"/>
+   <path d="M-450 0h135l21 -26 18 54 24 -69 16 41h125m561 0H315l-21 -26 -18 54 -24 -69 -16 41H111" opacity=".65"/>
+   <path stroke-width="3" d="M-111-16v32m222-32v32M-16-111h32m-32 222h32"/>
+   <circle class="fl-dot" r="4" cx="-111" cy="-46"/><circle class="fl-dot" r="4" cx="111" cy="46"/>
+  </g>
+  <g class="fl-field">
+   <rect x="-380" y="-210" width="760" height="420" fill="url(#fl-pitch)" stroke="none" opacity=".16"/>
+   <path d="M-192-198v396M192-198v396" opacity=".32"/>
+   <rect x="-179" y="-204" width="358" height="408" fill="url(#fl-hash)" opacity=".4" stroke="none"/>
+   <path d="M-228 62l14 14m0-14-14 14M-95 -88l14 14m0-14-14 14M84 97l14 14m0-14-14 14M226-66l14 14m0-14-14 14" stroke-width="2.5"/>
+   <g stroke-width="2.5">
+    <circle cx="-165" cy="112" r="7"/><circle cx="126" cy="112" r="7"/><circle cx="-110" cy="112" r="7"/>
+    <path d="M-165 104V-45L-60-150M126 104V-38L223-135M-110 104V42L-38-30" opacity=".87"/>
+   </g>
+   <path d="M239 118V34Q239 6 267-10L388-100M-267 118V-26L-372-126" opacity=".5"/>
+   <circle class="fl-dot" cx="-60" cy="-150" r="4"/><circle class="fl-dot" cx="223" cy="-135" r="4"/>
+  </g>
+  <g class="fl-diamond">
+   <!-- Foul lines, warning track and stands viewed from home plate. -->
+   <path d="M-286-154L0 132 286-154M-306-152-16 138Q0 155 16 138L306-152" opacity=".27"/>
+   <path d="M-264-132Q0-277 264-132" stroke-width="14" opacity=".065"/>
+   <path d="M-258-126Q0-268 258-126M-269-137Q0-285 269-137" opacity=".35"/>
+   <path d="M-276-144Q0-300 276-144" stroke-dasharray="1 8" stroke-width="4" opacity=".36"/>
+   <path d="M-279-147v-24m558 0v24M-171-39Q-107-169 0-169T171-39" opacity=".6"/>
+   <path d="M-182-50Q-113-183 0-183T182-50" opacity=".25" stroke-dasharray="3 7"/>
+   <circle r="83" stroke-dasharray="1 6" opacity=".42"/>
+   <path d="M-14 122h-9v22h9zm28 0h9v22h-9zM-36 115a40 40 0 1 0 72 0" opacity=".35"/>
+   <path d="M0 132L132 0 0-132-132 0Z" opacity=".24" stroke-width="4"/>
+   <path class="fl-bases" stroke-width="2.4" d="M0 132L132 0 0-132-132 0Z"/>
+   <path class="fl-base" style="--touch:.39s" d="M132-9l9 9-9 9-9-9Z"/>
+   <path class="fl-base" style="--touch:.7s" d="M0-141l9 9-9 9-9-9Z"/>
+   <path class="fl-base" style="--touch:1.01s" d="M-132-9l9 9-9 9-9-9Z"/>
+   <path class="fl-base" style="--touch:1.32s" d="M-8 124H8v9l-8 8-8-8Z"/>
+  </g>
+ </svg>
+  <i class="fl-rings fl-light"></i>
+  <i class="fl-field fl-light"></i><i class="fl-field fl-light fl-wide"></i>
+  <i class="fl-diamond fl-light"></i>
+ </div>
+ <div class="fl-aura"><img width="158" height="158" alt="" fetchpriority="high"></div>
+ <div class="fl-caption"><strong></strong></div>
+ </div>
+</div>
+<script>
+;(()=>{
+ const layer=document.getElementById('fl-arrival')
+ const account=document.documentElement.dataset.account
+ const marker=history.state
+ if(marker?.arrival)history.replaceState(null,'',location.href)
+ if(marker?.arrival!==account||!(Date.now()-marker.at<20000)||!matchMedia('(prefers-reduced-motion: no-preference)').matches){
+  layer.remove()
+  return
+ }
+ // Hold one portrait for the whole entrance. The looping canvas belongs to
+ // the picker and account button, where it can run without a layer swap.
+ const img=layer.querySelector('img')
+ img.src='/avatars/'+account+'.webp?v='+(account==='triage'?3:2)
+ layer.querySelector('strong').textContent=account==='triage'?'SysAdmin':account[0].toUpperCase()+account.slice(1)
+ let release
+ layer.finished=new Promise(resolve=>{release=resolve})
+ function finish(){
+  if(!release)return
+  layer.remove()
+  release()
+  release=null
+ }
+ layer.classList.add('show')
+ layer.addEventListener('click',finish)
+ layer.addEventListener('animationend',e=>{if(e.animationName==='fl-out')finish()})
+ const ready=()=>{
+  if(!release)return
+  layer.classList.add('ready')
+  setTimeout(finish,2700)
+ }
+ if(img.decode){
+  // A slow image must never block access to the dashboard.
+  Promise.race([img.decode().catch(()=>{}),new Promise(done=>setTimeout(done,180))])
+   .then(()=>requestAnimationFrame(ready))
+ }else ready()
+ setTimeout(finish,4200)
+})()
+</script>

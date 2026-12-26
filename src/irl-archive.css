@@ -1,0 +1,76 @@
+.irl-index-link,.irl-compare{display:inline-flex;justify-content:center;text-decoration:none!important;white-space:nowrap;font-size:.9rem}
+.irl-index-link{background:var(--card);border:1px solid var(--line);color:var(--fg)}
+.irl-index-link svg{color:var(--g)}
+.irl-index-link:hover{border-color:var(--g);color:var(--fg)}
+.irl-action,.irla-foot,.irla-nav,.irla-controls,.irla-filters,.irla-header,.irla-filters>div,.irla-controls label,.irla-header a,.irla-info{display:flex;align-items:center;gap:12px}
+.irla-foot{justify-content:center;margin:20px 0 44px}
+.irla-header,.irla-filters{justify-content:space-between;flex-wrap:wrap}
+.irla-header{margin:26px 0 20px}
+.irla-header a{font-size:.9rem;gap:7px;margin-bottom:7px}
+.irla select,.irla input{font:500 .915rem var(--body);border:1px solid var(--line);background:var(--card);color:var(--fg);height:44px;min-width:0;max-width:100%;border-radius:9px}
+.irla select{appearance:none;padding:0 34px 0 12px;background-image:linear-gradient(45deg,transparent 50%,var(--soft) 50%),linear-gradient(135deg,var(--soft) 50%,transparent 50%);background-position:right 17px center,right 12px center;background-size:5px 5px;background-repeat:no-repeat}
+.irla input{padding:0 8px 0 37px;width:100%}
+.irla-controls label{position:relative;min-width:0}
+.irla-controls svg{position:absolute;left:10px;color:var(--soft)}
+.irla-card,.irla-history{background:var(--panel);border:1px solid var(--line);border-radius:16px;margin-bottom:22px;overflow:hidden}
+.irla-metrics{display:grid;grid-template-columns:repeat(4,1fr);padding:24px 0}
+.irla-metrics>div{padding:0 clamp(14px,2.2vw,34px);display:grid;gap:3px;border-left:1px solid var(--line)}
+.irla-metrics>div:first-child{border:0;color:var(--g)}
+.irla-metrics small,.irla-name small{font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--soft);font-size:.81rem}
+.irla-metrics strong{font:750 2.7rem/1.15 var(--title)}
+.irla-metrics span,.irla-info,.irla-marks p,.irla-name p,.irla-stat,#irla-count{font-size:.90625rem;color:var(--soft);line-height:1.5;margin:0}
+.irla-info,.irla-marks,.irla-filters,.irla-item{padding:17px clamp(16px,2.2vw,34px);border-top:1px solid var(--line)}
+.irla-info svg{color:var(--g)}
+.irla-marks summary{font-weight:600;cursor:pointer}
+.irla-marks .tablewrap{margin:16px 0}
+.irla-filters{border:0;background:var(--card)}
+.irla-filters h2{margin:0;font-size:1.5rem}
+.irla-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,20%) auto;align-items:center;gap:22px}
+.irla-item h3{font-size:1.125rem;margin:3px 0;line-height:1.42;overflow-wrap:anywhere}
+.irla-name p{overflow-wrap:anywhere}
+.irla-stat strong{color:var(--fg)}
+.irla-rail{height:5px;border-radius:4px;background:var(--line);margin-top:7px;max-width:125px;overflow:hidden}
+.irla-rail i{display:block;height:100%;border-radius:inherit;background:var(--g)}
+.irla-more,.irla-none{text-align:center;padding:28px;border-top:1px solid var(--line);color:var(--soft)}
+.irla-more .btn{margin:auto}
+.irla-quick{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.irla-report{display:flex;align-items:center;justify-content:space-between;gap:18px;background:var(--panel);padding:15px 20px;border:1px solid var(--line);border-radius:13px;margin:0 0 18px}
+.irla-report p{margin:0;font-size:.95rem;color:var(--soft)}
+@media(max-width:800px){
+ .irla-metrics{grid-template-columns:1fr 1fr;gap:20px 0;padding:18px 0}
+ .irla-metrics>div:nth-child(odd){border:0}
+ .irla-metrics strong{font-size:2rem}
+ .irla-metrics span{font-size:.85rem}
+ .irla-item{grid-template-columns:1fr auto;gap:14px}
+ .irla-name{grid-column:1/-1}
+ .irla-header,.irla-report{flex-direction:column;align-items:stretch;gap:14px}
+ .irla-controls,.irla-nav{width:100%;gap:8px}
+ .irla-nav select,.irla-controls label{flex:1;width:100px}
+ .irla-controls select{max-width:48%}
+ .irl-action,.irla-foot{gap:8px;flex-wrap:wrap}
+ .irl-action a,.irla-foot .btn{flex:auto;font-size:.875rem;padding-inline:10px}
+ .irla-quick .irl-index-link{font-size:.875rem;padding:8px 11px}
+}
+.irla-trend{padding:20px clamp(16px,2.2vw,34px);border-top:1px solid var(--line)}
+.irla-plot{display:flex;gap:10px;height:164px;margin-top:15px}
+.irla-plot>div{display:flex;flex-direction:column;justify-content:space-between;text-align:right}
+.irla-plot>svg{height:100%;width:100%;min-width:0}
+.irla-plot a:is(:hover,:focus) circle{stroke:var(--fg);stroke-width:2}
+.irla-trend small,.irla-trend p,.irla-plot span{font-size:.875rem;color:var(--soft)}
+.irla-trend .irl-line:nth-child(3){margin-left:46px}
+.irla-trend p{margin:12px 0 0}
+@media(max-width:760px){
+ .sp-title .sp-sync{flex-shrink:0}
+ .sp-title .sp-sync .irl-index-link{width:auto;gap:6px;font-size:.875rem;padding:0 9px;min-height:42px}
+ .sp-title .sp-sync .irl-index-link svg{display:none}
+ .sp-title>div:first-child{flex-wrap:wrap;row-gap:4px}
+ .sp-title .sp-league{max-width:100%}
+ .event-title .irla-quick{flex-shrink:0}
+}
+@media(max-width:640px){
+ .pageTitle.event-title{display:flex;flex-wrap:wrap;position:relative;gap:10px}
+ .pageTitle.event-title .irla-quick{width:100%}
+ .pageTitle.event-title .irla-quick .sync{position:absolute;right:0;top:14px}
+ .irla-trend .irl-key{flex-wrap:wrap}
+}
+@media(min-width:1220px){.irl-view .irl-scorelist{grid-template-columns:repeat(auto-fit,minmax(198px,1fr))}}

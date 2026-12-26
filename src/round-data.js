@@ -64,7 +64,7 @@ function paceChart(a,b,rounds){
 }
 async function loadPace(){
  const tgt=el('pacepanel');if(!tgt)return
- const req=++paceRequest,[a,b]=simPair.map(i=>roster[i])
+ const req=++paceRequest,[a,b]=typeof Intelligence!=='undefined'?sides(Intelligence.scenario(simulated())):simPair.map(i=>roster[i])
  try{const missing=!roundDB;roundDB??=await api('rounds');if(missing&&active==='sim'&&tgt===el('pacepanel'))simulate(true); if(tgt===el('pacepanel')&&paceRequest===req)tgt.innerHTML=paceChart(a,b,roundDB)}
  catch{if(tgt===el('pacepanel'))tgt.innerHTML=note('Round data unavailable.')+btn('Retry','loadPace()','subtle')}
 }

@@ -4,7 +4,7 @@ const day=86400000, sum=a=>a.reduce((s,n)=>s+n,0),clip=(x,h=3)=>Math.max(-h,Math
 const labels=['UFC Elo','Career win rate','Recent results','Opponent strength','Strike margin','Accuracy','Strike defense','Knockdowns','Takedown margin','Takedown defense','Control margin','Submission pressure','Finish margin','Reach','Height','Age','Age over 32','Layoff','UFC experience','Recent striking','Style history','Striking pace','KO losses','Grappling matchup']
 function empty(bio={}){return {...bio,elo:1500,bouts:[],div:'',last:null}}
 function classify(m){return /KO/i.test(m)?0:/SUB/i.test(m)?1:/dec/i.test(m)?2:-1}
-const age=(z,t)=>z.dob?(Date.parse(t)-Date.parse(z.dob))/(day*365.2425):null
+const age=(z,t)=>z.dob?(Date.parse(z.asOf||t)-Date.parse(z.dob))/(day*365.2425):null
 function stats(bouts){
  let x=Array(22).fill(0),y=x.slice(),w=0,l=0,d=0,nc=0,time=0,ct=0,known=0,n=0,win=[0,0,0],loss=win.slice(),total=0
  for(const b of bouts){
@@ -25,7 +25,7 @@ function profile(z){z.s=stats(z.bouts);z.recent=stats(z.bouts.slice(-5));z.style
 function values(z,q,t){
  const s=z.s,r=z.recent,{x,y,w,l,win,loss,min,ct}=s,k=w+l,yrs=age(z,t)??30
  const opp=z.bouts.filter(b=>b.res),style=opp.filter(b=>b.style===q.style&&b.style!=='Unclassified')
- const days=z.last?(Date.parse(t)-Date.parse(z.last))/day:180
+ const days=z.last?(Date.parse(z.asOf||t)-Date.parse(z.last))/day:180
  return [(z.elo-1500)/100,(w-l)/(k+6)*2,(r.w-r.l)/(r.w+r.l+4)*2,sum(opp.map(b=>b.elo-1500))/(k+3)/75,(x[1]-y[1])/(min+30),(x[1]-.45*x[2])/(x[2]+150)*10,(.45*y[2]-y[1])/(y[2]+150)*10,(x[0]-y[0])*15/(min+35),(x[5]-y[5])*10/(min+35),(.35*y[6]-y[5])/(y[6]+15)*5,(x[9]-y[9])/(ct+1800)*4,(x[7]-y[7])*15/(min+45),((win[0]+win[1])-(loss[0]+loss[1]))/(k+6)*3,(z.reach??72)/4,(z.ht??70)/3,(yrs-30)/5,Math.max(0,yrs-32)/5,Math.max(0,days-210)/365,Math.log1p(k)/2,(r.x[1]-r.y[1])/(r.min+25),sum(style.map(b=>b.res))/(style.length+6)*3,(x[2]-8*min)/(min+30)/3,loss[0]/(k+6)*4,(x[6]*15/(min+45))*((q.s.y[5]-.35*q.s.y[6])/(q.s.y[6]+12))]
 }
 function features(a,b,t){

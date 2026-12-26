@@ -1,0 +1,67 @@
+body[hidden]{display:none!important}
+/* Shared UFC and league betting workspace. */
+.fl-account,.fl-journal-line,.fl-journal-notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--soft);font:500 .9rem/1.45 var(--body)}
+.fl-account{display:inline-flex;color:var(--fg);gap:7px;font-weight:640}
+.fl-account svg{color:var(--g)}
+main>.fl-account{margin:0 0 12px}
+.fl-journal-line,.fl-journal-notice{margin:12px 0}
+.fl-journal-line .btn,.fl-journal-notice .btn{margin-left:auto}
+.fl-journal-notice{padding:12px 16px;border:1px solid var(--red);border-radius:12px}
+.fl-journal-line select{max-width:100%}
+.trade-head .betNav:has(.trade-full){flex-wrap:wrap;width:100%;overflow:visible}
+.trade-head .betNav:has(.trade-full) button,.sp-bets-tools .sp-switch button{font-size:.9rem;flex:1 0 auto;min-height:44px;padding:0 12px}
+.sp .sp-bets-tools .sp-switch{flex-wrap:wrap;overflow:visible;max-width:100%}
+.tp{--pop:var(--g);border-radius:var(--ds-r);font-family:var(--body);color:var(--fg);padding-block:8px 22px;font-variant-numeric:tabular-nums}
+:root[data-scheme=oxblood] .tp{--pop:var(--p)}
+.tp-header,.tp-tabs,.tp-meta,.tp-pick,.tp-actions,.tp-tools,.tp-counts,.tp-foot{display:flex;align-items:center;gap:12px}
+.tp-header,.tp-meta,.tp-pick,.tp-foot{justify-content:space-between}
+.tp-header,.tp-tools,.tp-counts,.tp-foot{flex-wrap:wrap}
+.tp-kicker,.tp-meta span{color:var(--pop);font-size:.875rem;font-weight:680}
+.tp .tp-header h2{color:var(--fg);font:700 clamp(1.9rem,3vw,2.45rem)/1.1 var(--title);letter-spacing:.005em;margin:5px 0 0}
+.tp-tabs{background:var(--ds-glass);border-radius:12px;gap:4px;padding:4px;border:1px solid var(--line)}
+.tp-tabs button{color:var(--soft);background:none;border:1px solid transparent;border-radius:8px;padding:0 16px;min-height:42px;font-size:.9375rem;font-weight:620}
+.tp-tabs button[aria-pressed=true]{background:var(--ds-wash);color:var(--fg);border-color:var(--ds-edge)}
+.tp .tp-intro,.tp-empty p,.tp .tp-notes p,.tp-evidence,.tp-match{line-height:1.58;font-size:1rem;color:var(--soft);margin:8px 0 0}
+.tp-counts{gap:10px 22px;font-size:.9rem;color:var(--soft);margin:15px 0}
+.tp-counts b{color:var(--fg)}
+.tp-counts small{margin-left:auto}
+.tp small,.tp-meta time{color:var(--m);font-size:.85rem;line-height:1.5}
+.tp-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(315px,100%),1fr));gap:15px}
+.tp-card,.tp-empty{background:var(--panel);border:1px solid var(--line);border-radius:var(--ds-r);min-width:0;padding:clamp(16px,1.6vw,24px)}
+.tp-card{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.tp-meta,.tp-pick{flex-wrap:wrap;gap:6px 14px}
+.tp-pick{margin-top:17px}
+.tp .tp-pick h3,.tp .tp-empty h3{font:700 1.48rem/1.18 var(--title);color:var(--fg);letter-spacing:.005em;margin:0}
+.tp .tp-pick h3{flex:1 0 55%}
+.tp-pick b{color:var(--pop);font-size:1.35rem}
+.tp .tp-match{margin:5px 0 0;font-size:.92rem}
+.tp-card dl{display:flex;align-items:flex-end;justify-content:space-between;gap:5px;margin:22px 0 10px}
+.tp-card dt{font-size:.875rem;color:var(--soft)}
+.tp-card dd{color:var(--fg);font-weight:680;font-size:1.13rem;margin:5px 0 0}
+.tp-bar{height:6px;background:var(--line);position:relative;border-radius:6px;margin:0 1px 8px}
+.tp-bar i{display:block;height:100%;border-radius:6px;background:var(--pop)}
+.tp-bar em{position:absolute;top:-3px;width:3px;height:12px;background:white;border-radius:2px;box-shadow:0 0 0 1px var(--panel)}
+.tp-card .tp-evidence{margin-bottom:auto;padding-bottom:10px}
+.tp-foot{font-size:.89rem;line-height:1.5;gap:2px 10px;margin:12px 0 4px}
+.tp-rule{color:var(--pop);font-weight:630}.tp-rule.tp-pass{color:var(--soft)}
+.tp-split{border-top:1px solid var(--line);padding-top:11px;margin-top:12px;font-size:.925rem}
+.tp-split b{color:var(--sky)}
+.tp-actions{margin-top:17px;flex-wrap:wrap;gap:9px}.tp-actions .btn{min-height:45px;flex:1 0 auto;font-size:.92rem}
+.tp-empty{display:flex;gap:16px;align-items:center;background:linear-gradient(110deg,var(--ds-wash),transparent),var(--panel);min-height:135px}
+.tp-empty>div:first-child{color:var(--pop);display:flex;align-items:center;justify-content:center;flex:0 0 48px;height:48px;border:1px solid var(--ds-edge);border-radius:50%}
+.tp .tp-tools{margin:17px 0;gap:8px}.tp .tp-tools a{font-size:.9rem;margin-left:auto}
+.tp a{color:var(--sky);text-decoration:underline;text-underline-offset:3px}
+.tp .tp-notes{border-top:1px solid var(--line);padding:15px 0}
+.tp-notes summary{color:var(--soft);cursor:pointer;font-weight:600;line-height:1.5}
+.tp .tp-notes p{max-width:85ch}
+@media(max-width:720px){
+ .tp-header{align-items:flex-start}.tp-tabs{width:100%}.tp-tabs button{flex:1;padding-inline:6px}
+ .tp-counts{gap:6px 14px}.tp-counts small,.tp .tp-tools a{margin:0;width:100%}
+ .tp .tp-tools a{padding:8px 2px}.tp-empty{padding:20px 15px;align-items:flex-start;gap:11px}
+ .tp-empty>div:first-child{flex-basis:28px;height:28px;border:none}
+ .sp .sp-bets-tools{gap:8px}.sp .sp-bets-tools .sp-switch{width:100%;display:flex}
+ .sp .sp-bets-tools .sp-switch button,.trade-head .betNav:has(.trade-full) button{padding-inline:10px}
+ .trade-head .pageTitle:has(.fl-account){flex-wrap:wrap;gap:8px}
+ .fl-journal-line .btn{margin-left:0}
+ .fl-ticket.sp-leg{display:grid;grid-template-columns:1fr auto;gap:10px}.fl-ticket.sp-leg>div{grid-column:span 2;overflow-wrap:anywhere}
+}

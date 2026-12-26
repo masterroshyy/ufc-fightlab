@@ -1,8 +1,7 @@
 let sessionTimer
 async function lockDashboard(){
  try{
-  const r=await fetch('/api/lock',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
-  if(!r.ok)throw Error()
+  await api('lock',{})
   document.body.hidden=true
   try{new BroadcastChannel('fightlab-lock').postMessage('lock')}catch{}
   location.reload()
@@ -11,48 +10,180 @@ async function lockDashboard(){
 async function checkSession(){
  try{
   const s=await api('session')
+  if(s.owner!==ownerKey||s.account!==accountId){document.body.hidden=true;location.reload();return false}
   clearTimeout(sessionTimer)
   sessionTimer=setTimeout(()=>{document.body.hidden=true;location.reload()},Math.max(1,s.seconds)*1000)
- }catch{}
+  return true
+ }catch{return false}
 }
 if(typeof window!=='undefined'&&window.location){
  checkSession()
- try{const lockChannel=new BroadcastChannel('fightlab-lock');lockChannel.onmessage=()=>{document.body.hidden=true;location.reload()}}catch{}
+ try{
+  const lockChannel=new BroadcastChannel('fightlab-lock')
+  lockChannel.onmessage=event=>{
+   document.body.hidden=true
+   if(event.data==='login')window.history.replaceState(null,'',location.pathname+location.search)
+   location.reload()
+  }
+ }catch{}
  window.addEventListener('pageshow',e=>{if(e.persisted){document.body.hidden=true;location.reload()}})
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession()})
+ // Hide private views while a background tab may lose its original identity.
+ let viewEpoch=0,returnY=null
+ document.addEventListener('visibilitychange',async()=>{
+  const epoch=++viewEpoch
+  if(document.hidden){
+   if(!document.body.hidden)returnY=window.scrollY
+   document.body.hidden=true;return
+  }
+  const ok=await checkSession()
+  if(epoch!==viewEpoch||document.hidden)return
+  if(!ok){document.body.hidden=true;location.reload();return}
+  document.body.hidden=false
+  if(returnY!=null&&returnY!==window.scrollY)window.scrollTo({top:returnY,behavior:'instant'})
+  returnY=null
+  AccountJournal.load(0);AccountJournal.load(1)
+  if(Sports.current())Sports.resume()
+  else checkUfcFeeds(true)
+ })
+ setInterval(()=>checkUfcFeeds(true),30000)
+ AccountJournal.listen()
+ AccountJournal.load(1)
 }
 
 function trimBoard(data){
- data.cards=data.cards.filter(c=>Date.parse(c.date)>Date.now()&&c.fights.length)
+ const now=Date.now()
+ if(typeof Octagon!=='undefined')Octagon.remember(data)
+ data.cards=data.cards.filter(c=>Date.parse(c.date)>now&&c.fights.length)
+ // The immutable opening line, daily chart and logged tickets keep their
+ // original prices. Only the current board loses unverified or expired offers.
+ for(const c of data.cards)for(const f of c.fights){
+  f.date=c.date;f.event=c.id
+  const age=now-Date.parse(f.asof)
+  if(data.origin==='saved'||f.book!=='DraftKings'||!(age>=0&&age<180000)||f.odds&&
+   !(Array.isArray(f.odds)&&f.odds.length===2&&f.odds.every(MoneyMath.valid))){
+   if(f.odds)data.expiredQuotes=(data.expiredQuotes||0)+1
+   f.asof=f.odds=f.props=f.dkLinks=f.total=null
+  }
+  if(f.props&&feedDue(f.propsAsOf||f.asof,180000))f.props=null
+  if(f.total&&feedDue(f.total.asof,180000))f.total=null
+ }
  return data
+}
+function reconcileUfcCard(){
+ if(!['priced','all'].includes(marketFilter)&&!board.cards.some(c=>c.id===marketFilter))marketFilter='priced'
+ if(!board.cards.some(c=>c.id===eventId)){eventId=board.cards[0]?.id;fightId=null}
+ if(fightId&&!board.cards.find(c=>c.id===eventId)?.fights.some(f=>f.id===fightId))fightId=null
+}
+// Repricing the same athletes does not require rebuilding a decade of results.
+const cardRoster=data=>JSON.stringify(data?.cards.map(c=>[c.id,c.date,c.fights.map(f=>[f.id,f.aid,f.bid,f.a,f.b,f.division,f.rounds,
+ f.ar,f.br,f.ac,f.bc,f.astats,f.bstats])]))
+const canPaintUfc=()=>!document.hidden&&!modal.open&&!document.activeElement?.matches?.('input,textarea,select,[contenteditable=true]')
+function repaintUfcMarkets(){
+ if(canPaintUfc()){
+  if(active==='journal'&&betPage==='Top plays'||active==='markets'||active==='card'){render();return}
+  if(active==='journal'){
+   if(betPage==='Ideas')TicketLab.update()
+   if(betPage==='Profit Optimizer')ProfitDesk.updated()
+   if(betPage==='Card picks')DKCards.update()
+  }
+ }
+ document.querySelectorAll('.sync').forEach(x=>x.outerHTML=syncBox())
 }
 async function refresh(force=false){
  if(busy)return
- busy=true
+ lastCheck=Date.now();busy=true
  document.querySelectorAll('.sync > button').forEach(x=>{x.disabled=true;x.innerHTML=icon('sync')+'Checking…'})
  try{
   await api('refresh/markets',{})
-  const data=trimBoard(await api('markets'))
-  board=data;mapData()
-  if(marketFilter!=='priced'&&marketFilter!=='all'&&!board.cards.some(c=>c.id===marketFilter))marketFilter='priced'
-  if(!board.cards.some(c=>c.id===eventId)){eventId=board.cards[0]?.id;fightId=null}
-  if(force)notify('Schedule and prices checked · '+all().filter(f=>f.odds).length+' quoted bouts')
- }catch(e){if(force)notify('Refresh unavailable. Showing the last saved snapshot.')}
- finally{busy=false;if(active==='journal'&&betPage==='Ideas'&&!modal.open)TicketLab.update();if(active==='journal'&&betPage==='Profit Optimizer')ProfitDesk.updated();if(active==='journal'&&betPage==='Card picks')DKCards.update();if(['markets','card'].includes(active)&&!modal.open)render();else document.querySelectorAll('.sync').forEach(x=>x.outerHTML=syncBox())}
-}
-async function updateRecords(auto=false){
- const status=el('recordstatus');if(status)status.innerHTML=note('Checking results and rankings…')
- let updated=[]
- for(const source of ['history','matrix']){
-  try{
-   await api('refresh/'+source,{})
-   const data=await api(source)
-   if(source==='history'){const r=await api('rounds');historyDB=data;roundDB=r}else matrix=data
-   updated.push(source==='history'?'UFCStats':'FightMatrix')
-  }catch{}
+  const next=trimBoard(await api('markets'))
+  if(next.origin==='saved'||!Number.isFinite(Date.parse(next.updated))||Date.parse(next.updated)<Date.parse(board?.updated))throw Error('Stale snapshot')
+  const remap=cardRoster(board)!==cardRoster(next)
+  board=next
+  if(remap)mapData()
+  if(force)notify('Schedule and prices checked · '+all().filter(f=>f.odds).length+' current DraftKings pairs')
+ }catch{
+  if(board){board.origin='saved';trimBoard(board)}
+  if(force)notify('Refresh unavailable. Showing the saved schedule without current prices.')
+ }finally{
+  busy=false
+  if(board){reconcileUfcCard();repaintUfcMarkets()}
  }
- mapData();if(status)status.innerHTML=note('Checked '+(updated.join(' and ')||'neither feed')+'. '+(updated.length<2?'Unavailable feeds retain the last saved snapshot.':''))
- if(!auto&&active==='card')render()
+}
+
+let checkingRecords=false,checkingNews=false,lastRecordCheck=0,lastNewsCheck=0
+const feedDue=(stamp,ms)=>{const age=Date.now()-Date.parse(stamp);return !(age>=0&&age<ms)}
+async function updateRecords(auto=false){
+ if(checkingRecords)return
+ checkingRecords=true
+ const status=auto?null:el('recordstatus')
+ if(status)status.innerHTML=note('Checking results and rankings…')
+ const updated=[]
+ try{
+  const stamps=auto?await api('status').catch(()=>({})):{}
+  // Keep independently cached feeds independent. A job may also have refreshed
+  // the cloud snapshot while this tab was open, so compare with local data.
+  async function pull(key,changed){
+   if(feedDue(stamps[key]?.checked,3600000))await api('refresh/'+key,{})
+   else if(!changed)return null
+   return api(key)
+  }
+  await Promise.allSettled([
+   (async()=>{
+    const db=await pull('history',!roundDB||stamps.history?.fights>historyDB.fights.length)
+    if(!db||db.fights.length<historyDB.fights.length)return
+    if(!auto||!roundDB||db.fights.length!==historyDB.fights.length){
+     const rounds=await api('rounds')
+     roundDB=rounds;historyDB=db
+    }
+    updated.push('UFCStats')
+   })(),
+   (async()=>{
+    const rows=await pull('matrix',!matrix.length||stamps.matrix?.date>matrix[0].date)
+    if(!rows?.length||rows[0].date<matrix[0]?.date)return
+    matrix=rows;updated.push('FightMatrix')
+   })(),
+   auto&&(async()=>{
+    // The combined roster uses the departures log and upcoming card list.
+    const moves=await pull('moves',!movement.length||stamps.moves?.changes!==movement.length||stamps.moves?.through>movement[0]?.date).catch(()=>null)
+    if(moves?.length){movement=moves;updated.push('Moves')}
+    const dir=await pull('roster',!!moves||!directory.fighters.length||Date.parse(stamps.roster?.checked)>Date.parse(directory.updated))
+    if(!dir?.fighters?.length||Date.parse(dir.updated)<Date.parse(directory.updated))return
+    directory=dir;updated.push('Roster')
+   })()
+  ])
+  if(updated.length){
+   mapData()
+   if(canPaintUfc()){
+    if(active==='roster'||active==='audit'||active==='news')render()
+    else repaintUfcMarkets()
+   }
+  }
+  if(status)status.innerHTML=note('Checked '+(updated.join(' and ')||'neither feed')+'. '+(updated.length<2?'Unavailable feeds retain the last saved snapshot.':''))
+ }finally{checkingRecords=false}
+}
+async function checkUfcNews(){
+ checkingNews=true;lastNewsCheck=Date.now()
+ try{
+  await api('refresh/news',{})
+  const next=await api('news')
+  if(!next?.articles?.length||Date.parse(next.updated)<Date.parse(newsDB?.updated))return
+  newsDB=next
+  if(active==='news'&&canPaintUfc())render()
+ }catch{}finally{checkingNews=false}
+}
+function checkUfcFeeds(prune=false){
+ if(!board||document.hidden||document.body?.hidden||Sports.current()||modal.open)return
+ const now=Date.now()
+ if(typeof Octagon!=='undefined'&&active==='card')Octagon.poll()
+ if(prune&&!busy&&board.cards.some(c=>Date.parse(c.date)<=now||c.fights.some(f=>f.odds&&feedDue(f.asof,180000)||f.total&&feedDue(f.total.asof,180000)||f.props&&feedDue(f.propsAsOf||f.asof,180000)))){
+  trimBoard(board);reconcileUfcCard();repaintUfcMarkets()
+ }
+ if(!busy&&(board.origin==='saved'||feedDue(board.updated,120000))&&now-lastCheck>=60000)refresh()
+ if(!checkingNews&&feedDue(newsDB?.updated,900000)&&now-lastNewsCheck>=120000)checkUfcNews()
+ if(!checkingRecords&&now-lastRecordCheck>=900000){
+  lastRecordCheck=now
+  updateRecords(true).catch(()=>{})
+ }
 }
 function readRoute(key){
  const ids=/^sim\/([a-z0-9]{16})\/([a-z0-9]{16})$/i.exec(key)
@@ -67,6 +198,7 @@ function readRoute(key){
  if(key==='recap'||key==='other'){FightNews.switchTo(key);return 'news'}
  if(key==='news')FightNews.switchTo('latest')
  if(key==='picks'||/^picks\/\d{1,12}$/.test(key)){betPage='Card picks';DKCards.route(key.split('/')[1]);return 'journal'}
+ if(key==='plays'){betPage='Top plays';return 'journal'}
  if(key==='optimizer'){betPage='Profit Optimizer';return 'journal'}
  if(key==='journal')betPage='Journal'
  if(key==='markets')marketPage='Prices'
@@ -74,27 +206,34 @@ function readRoute(key){
 }
 async function init(){
  try{
-  const [data,db,mx,j,dir,changes,rd,nw]=await Promise.all([api('markets'),api('history'),api('matrix'),api('journal').catch(()=>null),api('roster'),api('moves'),api('rounds').catch(()=>null),api('news').catch(()=>null)])
-  newsDB=nw;roundDB=rd;directory=dir;movement=changes;sdIndex=extras.sdIndex
-  try{lineups=JSON.parse(localStorage.getItem('fight-pairs')||'[]');importedRows=JSON.parse(localStorage.getItem('fight-imports')||'{}')}catch{}
-  board=trimBoard(data);historyDB=db;matrix=mx;cloud=!!j
-  try{journal=j||JSON.parse(localStorage.getItem('fl-journal'))||journal}catch{}
-  mapData();eventId=board.cards[0]?.id;const hash=window.location?.hash?.slice(1);if(!Sports.current()&&!Sports.route(hash||'')){active=readRoute(hash)||'card';render()}
-  const check=()=>{
-   if(document.hidden)return
-   if(Date.now()-Date.parse(board.updated)>899000)refresh()
-   if(!newsDB||Date.now()-Date.parse(newsDB.updated)>3599000){
-    api('refresh/news',{}).then(()=>api('news')).then(x=>{newsDB=x;if(active==='news'&&!document.querySelector('#nwSearch:focus'))render()}).catch(()=>{})
-   }
+  // The selected league is already loading. Don't build the full MMA
+  // database behind a football or baseball entrance.
+  const arrival=document.getElementById('fl-arrival')?.finished
+  if(Sports.current()&&!roster){
+   AccountJournal.load(0)
+   return
   }
-  setInterval(check,900000);document.addEventListener('visibilitychange',check);check()
-  api('status').then(s=>{if(Date.now()-Date.parse(s.roster?.checked||directory.updated)>86400000)refreshRoster();if(Date.now()-Date.parse(s.history?.checked||'2026-12-24T01:00Z')>86400000)updateRecords(true)}).catch(()=>{})
+  if(arrival&&Sports.current())await arrival
+  const [data,db,mx,,dir,changes,rd,nw]=await Promise.all([api('markets'),api('history'),api('matrix').catch(()=>[]),AccountJournal.load(0,false),api('roster').catch(()=>({fighters:[]})),api('moves').catch(()=>[]),api('rounds').catch(()=>null),api('news').catch(()=>null)])
+  // Fetch the fight card while the entrance plays. Model.build is CPU-heavy
+  // and should never interrupt the flight of the account portrait.
+  if(arrival)await arrival
+  newsDB=nw;roundDB=rd;directory=dir;movement=changes;sdIndex=extras.sdIndex
+  try{lineups=JSON.parse(accountStorage.getItem('fight-pairs')||'[]');importedRows=JSON.parse(accountStorage.getItem('fight-imports')||'{}')}catch{}
+  board=trimBoard(data);historyDB=db;matrix=mx
+  mapData();eventId=board.cards[0]?.id;const hash=window.location?.hash?.slice(1);if(active==='irl'&&hash?.startsWith('irl/ufc/stats-'))IRL.hydrate();else if(!Sports.current()&&!Sports.route(hash||'')){active=readRoute(hash)||'card';render()}
+  checkUfcFeeds()
+  if(typeof Arena!=='undefined'&&document.createElement)Arena.loaded()
  }catch(e){console.error(e);if(Sports.current())return;main.innerHTML=panel('Unable to load the snapshot',sub('Check the connection, then try again.')+btn('Retry','init()','primary'))}
 }
-if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',()=>{const hash=window.location.hash.slice(1);if(Sports.route(hash))return;const key=readRoute(hash)||'card';if(roster&&key){active=key;modal.close();render();window.scrollTo(0,0)}})
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',()=>{const hash=window.location.hash.slice(1);if(Sports.route(hash))return;if(!roster){active='card';init();return}const key=readRoute(hash)||'card';if(roster&&key){active=key;modal.close();render();window.scrollTo(0,0)}})
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}})
 if(typeof window!=='undefined'&&window.location&&window.addEventListener){
- Sports.leagueBar()
- Sports.route(window.location.hash?.slice(1)||'')
+ Feedback.init()
+ // Route before loading the UFC data so the selected scoreboard can render immediately.
+ if(!window.location.hash&&homeSport!=='card')subLocation('sport/'+homeSport+'/board')
+ if(!Sports.route(window.location.hash?.slice(1)||''))Sports.leagueBar()
+ if(typeof Pulse!=='undefined')Pulse.init()
+ if(typeof Arena!=='undefined'&&document.createElement)Arena.initProfile()
 }
 init()

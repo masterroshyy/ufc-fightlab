@@ -1,7 +1,7 @@
 // Exercise the actual worker endpoints with in-memory R2 and a stubbed ESPN feed.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-const text=readFileSync(new URL('../worker/index.js',import.meta.url),'utf8')
+const text=['src/irl-learn.js','worker/irl-store.js','worker/index.js'].map(f=>readFileSync(new URL('../'+f,import.meta.url),'utf8')).join('\n;\n')
 const seed=JSON.parse(readFileSync(new URL('../src/seed.json',import.meta.url)))
 let next
 const worker=Function('seed','fetchMarkets','web','files',text.replace('export default','return'))(seed,async()=>structuredClone(next),{},{})

@@ -1,9 +1,9 @@
 /* Keep control text and chart hit areas independent of inline help. */
 #fh-guide{display:grid;place-items:center;color:var(--sky);background:transparent;height:40px;width:35px;flex-shrink:0;border-radius:11px}
 #fh-guide:hover,#fh-guide:focus-visible{background:var(--card);color:var(--g)}
-@media(max-width:1320px) and (min-width:901px){.head{gap:10px}.head .tools{gap:0}.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:32px}}
+@media(max-width:1320px) and (min-width:901px){.head{gap:10px}.head .logo{margin-right:clamp(4px,calc(3vw - 22px),17px)}.head .tools{gap:0}.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:32px}}
 @media(max-width:465px){.head .tools .mobileRoster{display:none}.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:36px}.head .ds-gear,.head .tools{gap:1px}}
-@media(max-width:365px){.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:31px}.head .logo{font-size:1.3rem;gap:4px}}
+@media(max-width:365px){.head .tools .sbtn,.head .ds-gear .ds-dial,#fh-guide{width:31px}.head .logo{width:clamp(114px,37vw,130px)}}
 body button.fh-info,body .sp button.fh-info,body dialog button.fh-info{
  --fh-size:15px;box-sizing:border-box;display:inline-grid;place-items:center;
  position:relative;vertical-align:middle;flex:0 0 auto;float:none;margin:-3px -2px -2px 2px;padding:0;

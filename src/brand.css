@@ -1,0 +1,17 @@
+/* Match the profile illustrations on entry and in the dashboard. */
+[data-account=triage]{--fl-wire:brightness(1)}
+[data-account=chris]{--fl-wire:grayscale(1) brightness(1.18)}
+[data-account=zach]{--fl-wire:brightness(1.08)}
+.fl-brand{display:block;width:100%;height:auto}
+.fl-emblem{transform-origin:50px 50px}
+@media(prefers-reduced-motion:no-preference){
+ .fl-iris{transform-origin:0 0;animation:fl-twist 3.2s ease-in-out infinite alternate}
+ .fl-sweep{animation:fl-orbit 3.2s linear infinite}
+ .fl-scroll{animation:fl-scroll 4.8s linear infinite}
+ .fl-tip{animation:fl-tip 4.8s linear infinite}
+ @keyframes fl-twist{to{transform:rotate(var(--turn))}}
+ @keyframes fl-orbit{to{stroke-dashoffset:var(--end,-331.37)}}
+ .fl-sweep:nth-child(2){--end:-367.37}
+ .fl-sweep:nth-child(3){--end:-380.37}
+ #fl-arrival.show ~ header .fl-brand :is(.fl-iris,.fl-sweep,.fl-scroll,.fl-tip){animation-play-state:paused}
+}

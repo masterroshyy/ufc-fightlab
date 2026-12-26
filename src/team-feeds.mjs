@@ -1,3 +1,4 @@
+import {gameHighlights} from './live-events.mjs'
 // Scores, slates and box scores from ESPN. Canadian football uses CFL.ca.
 // Every game keeps side A = designated home and B = designated away, including neutral sites.
 const DAY=86400000
@@ -13,6 +14,10 @@ const et=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'nume
 function day(t){
  const parts=Object.fromEntries(et.formatToParts(new Date(t)).map(x=>[x.type,x.value]))
  return parts.year+parts.month+parts.day
+}
+// Advance calendar days from midday, independent of DST and the viewer's zone.
+function shiftDay(key,n){
+ return day(Date.UTC(+key.slice(0,4),+key.slice(4,6)-1,+key.slice(6)+n,12))
 }
 async function get(url,html=false){
  const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),9000)
@@ -71,30 +76,60 @@ function readOdds(rows,a,b,checked){
  return {...close,book:'DraftKings',asof:checked}
 }
 function side(row,state){
+ const statsFrom=rows=>list(rows).flatMap(r=>Array.isArray(r.stats)?statsFrom(r.stats):[{
+  label:label(r.abbreviation||r.displayName||r.name),value:label(r.displayValue??r.value)
+ }]).filter(r=>r.label&&r.value).slice(0,32)
+ const p=list(row?.probables).find(x=>x?.athlete?.id)
+ const starter=p?{id:id(p.athlete.id),name:label(p.athlete.displayName||p.athlete.fullName),position:label(p.position?.abbreviation||p.name),stats:statsFrom(p.statistics),status:'Probable'}:null
  const team=row?.team
  if(!team||!id(team.id??row.id))return null
  const name=label(team.displayName||team.name)
  if(!name||/^(TBA|TBD|To Be Determined|Winner of |Loser of )/i.test(name))return null
  const records=list(row.records||row.record),record=records.find(r=>r.type==='total'||r.name==='overall')||records[0]
- const scoreText=state==='pre'?'':label(row.score?.displayValue??row.score)
+ const scoreText=state==='pre'?'':label(row.score?.displayValue??row.score?.value??row.score)
  const score=number(scoreText.split(/[ /(]/)[0])
  const rank=number(row.curatedRank?.current??row.rank)
  const winner=state==='post'&&row.winner!=null?String(row.winner)==='true':null
  return {id:id(team.id??row.id),name,abbr:label(team.abbreviation||team.shortDisplayName||name),logo:https(team.logo||team.logos?.[0]?.href),
-  color:color(team.color),score,scoreText,winner,record:label(record?.summary||record?.displayValue),rank:rank>0&&rank<99?rank:null,form:label(row.form)}
+  color:color(team.color),starter,stats:statsFrom(row.statistics),score,scoreText,winner,record:label(record?.summary||record?.displayValue),rank:rank>0&&rank<99?rank:null,form:label(row.form)}
+}
+// ESPN sometimes updates the enclosing event and the competition separately.
+// Prefer explicit exceptional statuses, then terminal and in-progress states.
+function eventStatus(e){
+ const types=[e?.competitions?.[0]?.status?.type,e?.status?.type].filter(Boolean)
+ return types.find(t=>/CANCEL|ABANDON|VOID|NO[ _]RESULT|FORFEIT|POSTPON|SUSPEND/i.test([t.name,t.description,t.detail,t.shortDetail].join(' ')))||
+  types.find(t=>t.state==='post')||types.find(t=>t.state==='in')||types.find(t=>t.state==='pre')
+}
+// Keep explicit cancellations separate from completed scores and the model's
+// training history. A postponement/suspension can still resume under the same ID.
+function cancelledGame(e){
+ const c=e?.competitions?.[0],status=eventStatus(e)
+ const desc=[status?.name,status?.description,status?.detail,status?.shortDetail].join(' ')
+ const start=timestamp(c?.date||e?.date)
+ if(!start||!id(e?.id)||!(/CANCEL|ABANDON|NO[ _]RESULT|VOID/i.test(desc)))return null
+ return {id:id(e.id),start,state:'cancelled',name:label(e.name),status:label(status.description||status.detail)||'Canceled'}
 }
 function eventRow(e,checked,extra={}){
- const c=e?.competitions?.[0],start=timestamp(c?.date||e?.date),status=c?.status?.type??e?.status?.type
+ const c=e?.competitions?.[0],start=timestamp(c?.date||e?.date),status=eventStatus(e)
  const state=status?.state
  if(!start||!id(e?.id)||!['pre','in','post'].includes(state)||c?.competitors?.length!==2)return null
- if(/CANCEL|ABANDON|FORFEIT|POSTPON|SUSPEND|NO RESULT|VOID/i.test([status.name,status.description,status.detail].join(' ')))return null
+ if(/CANCEL|ABANDON|FORFEIT|POSTPON|SUSPEND|NO[ _]RESULT|VOID/i.test([status.name,status.description,status.detail,status.shortDetail].join(' ')))return null
  const a=side(c.competitors.find(r=>r.homeAway==='home'),state),b=side(c.competitors.find(r=>r.homeAway==='away'),state)
  if(!a||!b||a.id===b.id)return null
+ const sit=c.situation||extra.situation||{}
+ const situationData={}
+ for(const k of ['down','distance','yardLine','homeTimeouts','awayTimeouts','balls','strikes','outs','pitchCount','powerPlayTimeRemaining'])
+  if(sit[k]!=null&&number(sit[k])!=null)situationData[k]=number(sit[k])
+ for(const k of ['onFirst','onSecond','onThird','isRedZone','isPowerPlay'])if(typeof sit[k]==='boolean')situationData[k]=sit[k]
+ for(const k of ['batter','pitcher'])if(sit[k]?.athlete?.displayName)situationData[k]=label(sit[k].athlete.displayName)
+ for(const k of ['downDistanceText','possessionText','possession','lastPlayText'])if(sit[k]!=null)situationData[k]=label(sit[k])
  const venue=extra.gameInfo?.venue||c.venue
- const odds=state==='pre'&&available(c)&&Date.parse(start)>Date.parse(checked)?readOdds(extra.pickcenter||c.odds,a,b,checked):null
- return {id:id(e.id),name:label(e.name)||b.name+' at '+a.name,start,state,status:label(status.shortDetail||status.detail||status.description),
+ const dateOnly=c.timeValid===false||/\b(TBD|TBA)\b/i.test([status.shortDetail,status.detail].join(' '))
+ const odds=state==='pre'&&!dateOnly&&available(c)&&Date.parse(start)>Date.parse(checked)?readOdds(extra.pickcenter||c.odds,a,b,checked):null
+ return {id:id(e.id),name:label(e.name)||b.name+' at '+a.name,start,state,status:label(status.shortDetail||status.detail||status.description)||(state==='in'?'In progress':state==='post'?'Final':'Scheduled'),
+  situationData,period:number(c.status?.period??e.status?.period),clock:label(c.status?.displayClock||e.status?.displayClock),
   neutral:!!c.neutralSite,venue:label(venue?.fullName),city:label(venue?.address?.city),region:label(venue?.address?.state),country:label(venue?.address?.country),
-  indoor:typeof venue?.indoor==='boolean'?venue.indoor:null,dateOnly:c.timeValid===false||/\b(TBD|TBA)\b/.test(status.shortDetail||''),
+  indoor:typeof venue?.indoor==='boolean'?venue.indoor:null,dateOnly,
   lat:Number.isFinite(venue?.geo?.latitude)?venue.geo.latitude:null,lon:Number.isFinite(venue?.geo?.longitude)?venue.geo.longitude:null,broadcast:label(c.broadcast||c.broadcasts?.[0]?.names?.[0]),
   a,b,odds,link:list(e.links).map(l=>https(l?.href)).find(Boolean)||''}
 }
@@ -106,19 +141,42 @@ function unique(rows){
  for(const row of rows)if(row)map.set(row.id,row)
  return [...map.values()].sort((a,b)=>a.start.localeCompare(b.start)||a.id.localeCompare(b.id))
 }
+// Calendar and weekly slates can still have a scheduled row for a game
+// already underway or finished. Never undo a confirmed change of state solely
+// because a schedule response was downloaded later. Keep the chosen row intact
+// so score, clock and price timestamps always refer to the same observation.
+function scoreboardRows(pages,now){
+ const byEvent=new Map()
+ const phase=g=>isResult(g)?4:g.state==='post'?3:g.state==='in'?2:1
+ const today=day(now)
+ for(const page of pages)for(const g of page.rows){
+  const prior=byEvent.get(g.id)
+  const same=prior&&prior.a?.id===g.a?.id&&prior.b?.id===g.b?.id&&prior.start===g.start
+  if(same&&phase(g)<phase(prior))continue
+  if(prior?.state==='cancelled'&&g.start===prior.start&&g.state==='pre')continue
+  if(g.state!=='post'||day(g.start)===today)g.checked=page.checked
+  if(g.state==='pre'&&Date.parse(g.start)<=now){
+   g.odds=null
+   if(!g.dateOnly)g.status='Awaiting update'
+  }
+  byEvent.set(g.id,g)
+ }
+ return unique(byEvent.values())
+}
 function view(rows,date,now){
  const history=rows.filter(g=>isResult(g)&&Date.parse(g.start)<now)
  if(date)return {history,games:rows.filter(g=>day(g.start)===date)}
- const today=day(now),active=rows.filter(g=>g.state==='in'||g.state==='pre'&&Date.parse(g.start)>now)
+ const today=day(now),active=rows.filter(g=>g.state==='in'||g.state==='pre'&&(Date.parse(g.start)>now||day(g.start)===today))
  const soon=active.filter(g=>Date.parse(g.start)<now+14*DAY)
  const slate=soon.length?soon:active.slice(0,100)
- let games=unique([...rows.filter(g=>g.state==='post'&&day(g.start)===today),...slate]).slice(0,250)
+ let games=unique([...rows.filter(g=>g.state==='post'&&day(g.start)===today),...slate])
+ if(games.length>250)games=games.sort((a,b)=>+(b.state==='in')-+(a.state==='in')).slice(0,250)
  if(!games.length&&history.length)games=history.slice(-12).reverse()
  return {games,history}
 }
 async function cflBoard(date,now){
  const year=Number((date||day(now)).slice(0,4)),source='https://www.cfl.ca/schedule/'+year+'/'
- const {data,checked}=await get(source,true)
+ const {data,checked}=await get(source,true).catch(()=>get(source,true))
  const raw=[...data.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).find(x=>x.includes('"home_team_score"'))
  if(!raw)throw Error('CFL schedule unavailable')
  const values=JSON.parse(raw),teams=new Map(),venues=new Map()
@@ -130,33 +188,43 @@ async function cflBoard(date,now){
   const key=id(values[r.ID])
   teams.set(key,{id:key,name:label(values[r.region_label]).replace(/\w+/g,w=>w[0]+w.slice(1).toLowerCase())+' '+label(values[r.name]),abbr:label(values[r.abbreviation]),color:color(values[r.primary_color]),record:'',logo:''})
  }
- const rows=[]
+ const rows=[],cancelled=[]
  for(const r of values){
   if(!r?.start_at||!r.home_team_id||!r.away_team_id)continue
   const home=teams.get(id(values[r.home_team_id])),away=teams.get(id(values[r.away_team_id]))
   const start=timestamp(values[r.start_at]),status=label(values[r.game_status])
-  if(!home||!away||!start||!start.startsWith(String(year))||!id(values[r.ID])||/cancel|postpone/i.test(status))continue
-  const state=/finished|final/i.test(status)?'post':Date.parse(start)>now?'pre':'in'
+  if(!home||!away||!start||!start.startsWith(String(year))||!id(values[r.ID])||/postpone|suspend/i.test(status))continue
+  if(/cancel|abandon|void/i.test(status)){
+   cancelled.push({id:id(values[r.ID]),name:away.name+' at '+home.name,start,state:'cancelled',status})
+   continue
+  }
+  // A scheduled kickoff is not evidence of a live game.
+  const state=/^(finished|final|completed|ended)\b/i.test(status)?'post':
+   /^(live|in[ _-]?(progress|play)|half[ _-]?time|overtime|intermission|Q[1-4]|[1-4](st|nd|rd|th) quarter)\b/i.test(status)?'in':'pre'
   if(state==='in'&&Date.parse(start)<now-DAY)continue
   const x=state==='pre'?null:number(values[r.home_team_score]),y=state==='pre'?null:number(values[r.away_team_score])
-  rows.push({id:id(values[r.ID]),name:away.name+' at '+home.name,start,status,state,neutral:r.kind&&values[r.kind]==='greyCup',venue:venues.get(id(values[r.venue_id]))||'',
+  const awaiting=state==='pre'&&Date.parse(start)<=now
+  rows.push({id:id(values[r.ID]),name:away.name+' at '+home.name,start,status:awaiting?'Awaiting update':status,state,checked,neutral:r.kind&&values[r.kind]==='greyCup',venue:venues.get(id(values[r.venue_id]))||'',
    a:{...home,score:x,winner:state==='post'?x>y:null},b:{...away,score:y,winner:state==='post'?y>x:null},odds:null,link:source})
  }
- if(!rows.length)throw Error('Season unavailable')
- return {...view(unique(rows),date,now),checked,source}
+ if(!rows.length&&!cancelled.length)throw Error('Season unavailable')
+ return {...view(unique(rows),date,now),cancelled,checked,source}
 }
 export async function teamBoard(config,date='',now=Date.now()){
- if(date&&!/^\d{8}$/.test(date))throw Error('Invalid date')
+ if(date&&(!/^20\d{6}$/.test(date)||shiftDay(date,0)!==date))throw Error('Invalid date')
  if(config.id==='cfl')return cflBoard(date,now)
  const source=base(config)+'scoreboard'
  const group=['cbb','wcbb'].includes(config.id)?'&groups=50':config.id==='cfb'?'&groups=80':''
  const checkedDay=day(now)
+ const auxiliary=(!date||date===checkedDay)&&['nfl','nba','nhl','mlb','wnba'].includes(config.id)?verifySlate(config,checkedDay,now):null
  const large=['cbb','wcbb','collegebase','mlb'].includes(config.id)
  const query=key=>source+'?dates='+key+'&limit='+(large?250:500)+group
  const urls=new Set()
  if(date){
   urls.add(query(date))
-  if(config.kind==='soccer'||config.kind==='cricket'||config.kind==='rugby')urls.add(query(day(Date.parse(date.slice(0,4)+'-'+date.slice(4,6)+'-'+date.slice(6)+'T12:00:00Z')+DAY)))
+  // Some feeds group by UTC. Keep late Eastern kickoffs, then trim by ET.
+  if(['soccer','cricket','rugby','football','basketball','baseball','hockey'].includes(config.kind))urls.add(query(shiftDay(date,1)))
+  if(config.id==='nfl'&&date===checkedDay)urls.add(source)
   // ESPN's cricket umbrellas often return only the latest campaign.
   if(config.kind==='cricket'){
    const year=Number(date.slice(0,4)),month=Number(date.slice(4,6))
@@ -165,26 +233,44 @@ export async function teamBoard(config,date='',now=Date.now()){
   }
  }else{
   urls.add(source+(group?'?limit=250'+group:''))
+  urls.add(query(checkedDay))
   if(large){
-   for(const diff of [-2,-1,0,1,2,3])urls.add(query(day(now+diff*DAY)))
+   for(const diff of [-2,-1,1,2,3])urls.add(query(shiftDay(checkedDay,diff)))
   }else{
    if(config.id==='ipl'&&checkedDay.startsWith('2026'))urls.add(query('2026').replace('/8048/','/1510719/'))
    urls.add(query(checkedDay.slice(0,6)))
-   if(Number(checkedDay.slice(6))>15)urls.add(query(day(now+17*DAY).slice(0,6)))
-   else urls.add(query(day(now-17*DAY).slice(0,6)))
+   urls.add(query(shiftDay(checkedDay,+checkedDay.slice(6)>15?17:-17).slice(0,6)))
   }
  }
  const pages=await Promise.allSettled([...urls].map(async url=>{
   const {data,checked}=await get(url)
   if(!Array.isArray(data.events))throw Error('No feed')
-  return {checked,rows:data.events.map(e=>eventRow(e,checked)).filter(Boolean)}
+  const focus=new URL(url).searchParams.get('dates')
+  const priority=focus===(date||checkedDay)?2:!focus?1:0
+  return {checked,priority,rows:data.events.map(e=>{
+   const game=cancelledGame(e)||eventRow(e,checked)
+   if(game?.state==='in'){
+    const highlights=gameHighlights(config,game,{header:e})
+    const situation=e.competitions[0].situation
+    if(config.kind==='football'&&situation?.downDistanceText){
+     const possession=[game.a,game.b].find(t=>t.id===id(situation.possession))
+     game.situation=[possession?.abbr,label(situation.downDistanceText)].filter(Boolean).join(' · ')
+    }
+    if(highlights.latest||highlights.moments.length||highlights.injuries.length)game.highlights=highlights
+   }
+   return game
+  }).filter(Boolean)}
  }))
- const ok=pages.filter(p=>p.status==='fulfilled').map(p=>p.value).sort((a,b)=>a.checked.localeCompare(b.checked))
+ const ok=pages.filter(p=>p.status==='fulfilled').map(p=>p.value).sort((a,b)=>a.checked.localeCompare(b.checked)||a.priority-b.priority)
+ const backup=await auxiliary
+ if(!ok.length&&backup?.games?.length&&config.id!=='mlb')ok.push({rows:backup.games.map(g=>({...g,odds:null})),checked:backup.checked,priority:0})
  if(!ok.length)throw Error('Missing feed')
- const rows=unique(ok.flatMap(p=>p.rows))
- if(date&&pages[0].status==='rejected'&&!rows.some(g=>day(g.start)===date))throw Error('Missing feed')
- if(!date&&!rows.length)throw Error('Schedule unavailable')
- return {...view(rows,date,now),checked:ok.at(-1).checked,source,partial:ok.length!==pages.length}
+ const all=scoreboardRows(ok,now)
+ crossCheck(all,backup,now)
+ const rows=all.filter(g=>g.state!=='cancelled'),cancelled=all.filter(g=>g.state==='cancelled')
+ if(date&&pages[0].status==='rejected'&&!all.some(g=>day(g.start)===date))throw Error('Missing feed')
+ if(!date&&!all.length)throw Error('Schedule unavailable')
+ return {...view(rows,date,now),cancelled,checked:ok.at(-1).checked,source,partial:ok.length!==pages.length}
 }
 // Offline history is indexed by team to keep the Worker small. All matches retain the original event ID.
 export function teamArchive(events,checked){
@@ -242,10 +328,12 @@ function squadStats(box,game){
   return {label:label(r.label||r.displayName||r.abbreviation||r.name),a:read(r),b:read(other)}
  }).filter(r=>r.a&&r.b&&r.label)
 }
-function gameDetails(data,checked,source){
+function gameDetails(data,checked,source,config){
  const game=eventRow(data.header,checked,data)
  if(!game)throw Error('Missing game')
- const stats=squadStats(data.boxscore,game),roster=new Map(),leaders=[],injuries=[],recent=[]
+ game.checked=checked
+ if(Date.parse(game.start)<=Date.now())game.odds=null
+ const stats=squadStats(data.boxscore,game),roster=new Map(),inactive=new Map(),leaders=[],injuries=[],recent=[]
  function add(person,team,facts,other={}){
   const p=playerInfo(person,team)
   if(!p)return
@@ -258,9 +346,14 @@ function gameDetails(data,checked,source){
    const labels=list(group.labels).length?group.labels:list(group.names)
    const prefix=label(group.name).replace(/([a-z])([A-Z])/g,'$1 $2')
    for(const player of list(group.athletes)){
-    if(player.didNotPlay||!Array.isArray(player.stats))continue
+    if(player.didNotPlay){
+     const p=playerInfo(player.athlete,block.team)
+     if(p)inactive.set(p.id,{id:p.id,teamId:p.teamId,name:p.name})
+     continue
+    }
+    if(!Array.isArray(player.stats))continue
     const facts=player.stats.map((v,i)=>({label:[prefix,label(labels[i])].filter(Boolean).join(' '),value:label(v)}))
-    add(player.athlete,block.team,facts,{starter:!!player.starter})
+    add(player.athlete,block.team,facts,{starter:!!player.starter,...player.ejected===true?{ejected:true}:{}})
    }
   }
  }
@@ -319,7 +412,48 @@ function gameDetails(data,checked,source){
  }
  const reports=list(data.news?.articles).map(x=>({title:label(x.headline),date:timestamp(x.published),url:https(x.links?.web?.href)})).filter(x=>x.url&&x.title)
  const players=[...roster.values()].sort((x,y)=>Number(!!y.stats.length)-Number(!!x.stats.length)||Number(y.starter||0)-Number(x.starter||0))
- return {game,stats,players,leaders,injuries,recent,periods,reports,source,checked}
+ const trend=list(data.winprobability).filter(p=>Number.isFinite(p.homeWinPercentage)&&p.homeWinPercentage>=0&&p.homeWinPercentage<=1).map(p=>Math.round(p.homeWinPercentage*10000)/10000).slice(-750)
+ const drives=list(data.drives?.previous).slice(-35).map(d=>({team:label(d.team?.abbreviation),text:label(d.description),result:label(d.displayResult||d.result),q:number(d.start?.period?.number)}))
+ const gamePlays=list(data.plays)
+ const drivePlays=config?.kind==='football'?[...list(data.drives?.previous),data.drives?.current].flatMap(d=>list(d?.plays)):[]
+ const plays=gamePlays.length?gamePlays:[...new Map(drivePlays.filter(p=>p?.id).map(p=>[String(p.id),p])).values()]
+ const shots=plays.filter(p=>p.shootingPlay&&[game.a.id,game.b.id].includes(id(p.team?.id))&&
+  [p.coordinate?.x,p.coordinate?.y].every(x=>Number.isFinite(x)&&x>=0&&x<=100)).slice(-350).map(p=>[p.coordinate.x,p.coordinate.y,+(id(p.team?.id)===game.a.id),+!!p.scoringPlay,label(p.text),number(p.period?.number)])
+ const log=gamePlays.filter(p=>p.text).slice(-80).reverse().map(p=>({text:label(p.text),clock:label(p.clock?.displayValue),period:label(p.period?.displayValue),team:id(p.team?.id),score:p.scoringPlay?[number(p.homeScore),number(p.awayScore)]:null}))
+ const highlights=game.state==='in'?gameHighlights(config,game,data,players):undefined
+ let inplay
+ if(['football','basketball'].includes(config?.kind)&&game.state==='in'){
+  const timing=data.format?.regulation||{},ot=data.format?.overtime||{}
+  const report={periods:number(timing.periods),duration:number(timing.clock),extra:number(ot.clock)}
+  const timeline=new Map(),events=[]
+  for(const p of plays){
+   const text=label(p.text||p.shortText),key=String(p.id||'')
+   if(!text||!/^\d{1,20}$/.test(key)||timeline.has(key))continue
+   const q=number(p.period?.number),clock=label(p.clock?.displayValue)
+   if(!q||q>game.period)continue
+   const point={q,clock,text}
+   timeline.set(key,point)
+   const type=label(p.type?.text)
+   const detail=type+' '+text
+   const kind=/\b(injured|injury timeout|helped off|will not return|questionable to return|limping|medical attention)\b/i.test(detail)?'Injury':
+    /\b(ejected|ejection|fouls out|disqualified)\b/i.test(detail)?'Exit':
+    /\b(substitution|enters the game for|checks in for)\b/i.test(detail)?'Sub':
+    /\b(fouls?|fouled)\b/i.test(detail)&&config.kind==='basketball'?'Foul':
+    /\b(penalty|penalized)\b/i.test(detail)&&config.kind==='football'?'Penalty':''
+   if(kind)events.push({...point,kind})
+  }
+  const changes=[],probs=list(data.winprobability)
+  for(let i=1;i<probs.length;i++){
+   const p=probs[i],a=probs[i-1]?.homeWinPercentage,b=p?.homeWinPercentage
+   const play=timeline.get(String(p?.playId||''))
+   if(!play||a===b||![a,b].every(x=>Number.isFinite(x)&&x>=0&&x<=1))continue
+   changes.push({...play,from:a,to:b})
+  }
+  report.events=events.slice(-60).reverse()
+  report.swings=changes.sort((a,b)=>Math.abs(b.to-b.from)-Math.abs(a.to-a.from)).slice(0,5)
+  inplay=report
+ }
+ return {game,inplay,trend,drives,shots,log,highlights,stats,players,inactive:[...inactive.values()].filter(p=>!roster.has(p.id)),leaders,injuries,recent,periods,reports,source,checked}
 }
 export async function teamGame(config,code){
  if(!id(code))throw Error('Invalid game')
@@ -340,5 +474,51 @@ export async function teamGame(config,code){
  const source=base(config)+'summary?event='+id(code)
  const {data,checked}=await get(source)
  if(id(data.header?.id)!==id(code))throw Error('Mismatched game')
- return gameDetails(data,checked,source)
+ return gameDetails(data,checked,source,config)
+}
+
+// Supplemental observations never manufacture event IDs, offers or a kickoff.
+async function verifySlate(config,focus,now){
+ const limit=new AbortController(),timer=setTimeout(()=>limit.abort(),3800)
+ const mlb=config.id==='mlb'
+ const url=mlb?'https://statsapi.mlb.com/api/v1/schedule?sportId=1&date='+focus.replace(/(....)(..)(..)/,'$1-$2-$3')+'&hydrate=probablePitcher,linescore,team':
+  'https://cdn.espn.com/core/'+config.league+'/scoreboard?xhr=1'
+ try{
+  const r=await fetch(url,{signal:limit.signal,headers:{Accept:'application/json'}})
+  if(!r.ok)return
+  const data=await r.json(),at=Math.min(now,Date.parse(r.headers.get('date'))||now,now-Number(r.headers.get('age')||0)*1000)
+  if(!Number.isFinite(at)||now-at>90000)return
+  const checked=iso(at)
+  if(!mlb){
+   const events=data.content?.sbData?.events
+   if(!Array.isArray(events))return
+   return {checked,source:'ESPN alternate',games:events.map(e=>eventRow(e,checked)).filter(g=>g&&day(g.start)===focus)}
+  }
+  const games=list(data.dates).flatMap(d=>list(d.games)).flatMap(g=>{
+   const teams=[g.teams?.home,g.teams?.away],state=({Live:'in',Final:'post',Preview:'pre'})[g.status?.abstractGameState]
+   if(!state||!timestamp(g.gameDate)||teams.some(t=>!t?.team?.name)||/postpon|suspend|cancel|delay/i.test(g.status?.detailedState))return []
+   const [a,b]=teams.map(t=>({name:label(t.team.name),score:number(t.score),starter:t.probablePitcher?.fullName?{name:label(t.probablePitcher.fullName),stats:[],position:'P',status:'Probable · MLB'}:undefined}))
+   return [{a,b,start:timestamp(g.gameDate),state,status:label(g.status.detailedState),checked}]
+  })
+  return {checked,source:'MLB Stats',games}
+ }catch{}finally{clearTimeout(timer)}
+}
+function crossCheck(rows,other,now){
+ if(!other?.games?.length)return
+ for(const game of rows){
+  if(!game.a||!game.b)continue
+  const match=other.games.filter(g=>Math.abs(Date.parse(game.start)-Date.parse(g.start))<300000&&
+   ['a','b'].every(k=>g[k].id?g[k].id===game[k].id:g[k].name.toLowerCase()===game[k].name.toLowerCase()))
+  if(match.length!==1)continue
+  const m=match[0]
+  for(const k of ['a','b'])if(m[k].starter&&!game[k].starter)game[k].starter=m[k].starter
+  if(m.state==='pre'||Date.parse(game.start)>now||![m.a.score,m.b.score].every(Number.isFinite))continue
+  const agree=m.state===game.state&&m.a.score===game.a.score&&m.b.score===game.b.score
+  game.verification={source:other.source,checked:other.checked,state:agree?'match':'checking'}
+  if(!agree&&game.state!=='post'&&(game.state==='pre'||now-Date.parse(game.checked)>180000)){
+   game.odds=null;game.state=m.state;game.status=m.status;game.checked=other.checked
+   game.verification.state='recovered'
+   for(const k of ['a','b'])Object.assign(game[k],{score:m[k].score,scoreText:String(m[k].score),winner:m.state==='post'?m[k].score>m[k==='a'?'b':'a'].score:null})
+  }
+ }
 }

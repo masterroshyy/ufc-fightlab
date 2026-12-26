@@ -1,0 +1,426 @@
+// One profile workspace. URL routes preserve direct links to the sports boards.
+const Arena=(()=>{
+ const pages={home:['Home','dots'],live:['Multiview','card'],ringside:['Ringside','oct'],models:['Models','audit'],evidence:['Evidence','odds'],risk:['Risk','bets'],analyst:['Analyst','search'],club:['League','crown'],alerts:['Alerts','clock']}
+ const labels={live:'Happening now',news:'Daily briefing',schedule:'Up next',changes:'Since your last visit',model:'Model watch',portfolio:'My exposure',favorites:'Favorites',record:'Performance'}
+ const topics={odds:'DraftKings line moves',model:'Forecast changes',opponent:'Opponent changes',weight:'Weight misses',injury:'Reported injuries',cancel:'Cancellations',favorite:'Favorite competing',upcoming:'Starting soon',final:'Final results',ticket:'Ticket updates',health:'Feed interruptions',target:'Price targets'}
+ const read=(k,def)=>{try{return JSON.parse(accountStorage.getItem('arena-'+k)||'null')??def}catch{return def}}
+ const store=(k,v)=>{try{accountStorage.setItem('arena-'+k,JSON.stringify(v))}catch{}}
+ const leagues=()=>[['ufc','UFC'],...sportLeagues.map(c=>[c.id,c.label])]
+ const sportTitle=id=>leagues().find(r=>r[0]===id)?.[1]||id
+ const btnA=(s,js,c='subtle',ic='')=>btn(s,'Arena.'+js,c,ic)
+ const date=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(t)
+ const defaultSport=homeSport==='card'?'ufc':homeSport
+ const defaults={layout:Object.keys(labels),large:['live','model'],hidden:[],fighters:[],pins:[],mute:[],sports:[...new Set([defaultSport,'ufc','nfl','nba','nhl','mlb'])],haptic:false,start:false}
+ let config={...defaults,...read('prefs',{})},page='home',editor=false,drag='',jobs=0,scheduled=false,hydrated=false,revision=0,chain=Promise.resolve(),lastPoll=0
+ let alerts=read('feed',[]),seenAt=read('visited',0),items=[],cache=new Map(),opening=read('snapshot',{}),previous={...opening},busyFeed=false,queryActions=[],lastLog=0
+ const hidden=()=>typeof Ringside!=='undefined'&&Ringside.masked()
+ const protectedScores=()=>typeof Ringside!=='undefined'&&Ringside.concealed()
+ const tab=()=>page
+ let pipView=null,pipVersion=0
+ const hasPiP=()=>!!pipView&&!pipView.closed
+ const fresh=t=>Date.parse(t)<=Date.now()&&Date.now()-Date.parse(t)<180000
+ const isWatching=()=>active==='arena'&&['home','live','alerts'].includes(page)
+ function save(patch){
+  Object.assign(config,patch);revision++;store('prefs',config)
+  chain=chain.catch(()=>{}).then(()=>api('arena/prefs',patch)).catch(()=>notify('Saved on this device. Cloud preferences could not sync.'))
+ }
+ function books(){
+  return [journal,Sports.bankBook()].flatMap((j,k)=>(j?.tickets||[]).map(t=>BankDesk.packed(k,t)))
+ }
+ function open(k='home'){
+  if(!Object.hasOwn(pages,k))return
+  const hash='arena/'+k
+  modal.close()
+  if(location.hash!=='#'+hash)window.history.pushState(null,'','#'+hash)
+  if(Sports.current())Sports.leave()
+  if(!roster){active='card';main.innerHTML=sub('Opening FightLab…');init();return}
+  route(hash)
+ }
+ function route(s){
+  const k=/^arena\/([a-z]+)$/.exec(s)?.[1]
+  if(!Object.hasOwn(pages,k)||!roster)return false
+  if(k==='club')unfloat()
+  if(Sports.current())Sports.leave()
+  if(page!==k)editor=false
+  page=k;active='arena';modal.close();main.removeAttribute?.('data-league')
+  document.body.classList.remove('sp-mode');document.body.classList.add('ar-mode')
+  ProfitDesk.mount(false);DKCards.mount(false)
+  Sports.leagueBar('card');render();window.scrollTo(0,0);return true
+ }
+ function leave(){
+  document.body.classList.remove('ar-mode','ar-tv')
+  if(hidden()&&(hasPiP()||el('ar-pop')))unfloat()
+  if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})
+  document.title='FightLab • Sports dashboard'
+ }
+ function more(){popup('Command center','<div class="extraNav">'+Object.entries(pages).map(([k,[s,i]])=>btnA(s,"open('"+k+"')",page===k?'primary':'subtle',i)).join('')+'</div>')}
+ function nav(){
+  el('nav').innerHTML=['home','live','ringside','analyst','club'].map(k=>{
+   const [s,i]=pages[k]
+   return `<button onclick="Arena.open('${k}')" class="${k===page?'active':''} ar-tab-${k}" ${k===page?'aria-current="page"':''}>${icon(i,18)}<span>${s}</span></button>`
+  }).join('')+`<button onclick="Arena.more()" class="${['models','risk','evidence','alerts'].includes(page)?'active':''}">${icon('dots',18)}<span>More</span></button>`
+  el('tools').innerHTML=`<button class="sbtn" aria-label="Search everything" onclick="Arena.search()">${icon('search',20)}</button><button class="sbtn" aria-label="Alerts" onclick="Arena.open('alerts')">${icon('clock',20)}</button>${accountControl()}`
+ }
+ function render(){
+  if(active!=='arena'||!roster)return
+  if(hidden()&&(hasPiP()||el('ar-pop')))unfloat()
+  nav()
+  main.setAttribute('data-page','arena')
+  document.title=pages[page][0]+' • FightLab'
+  const extra=page==='home'?btnA(editor?'Finish editing':'Customize','edit()',editor?'primary':'subtle','tune'):page==='live'?Ringside.controls()+btnA('TV mode','tv()','subtle','dots'):page==='alerts'?btnA('Settings','settings()','subtle','tune'):''
+  const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask FightLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
+  const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>btnA(s+(k==='alerts'&&!hidden()&&alerts.filter(a=>a.at>seenAt).length?' · '+alerts.filter(a=>a.at>seenAt).length:''),"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
+  const renderers={home,live:multi,ringside:()=>Ringside.view(),models:()=>Intelligence.view(),evidence:()=>Evidence.view(),risk:()=>Evidence.risk(),analyst:()=>Analyst.view(),alerts:inbox,club:()=>Club.view()}
+  let content
+  try{content=renderers[page]()}catch(e){console.error(e);content=note('This section could not load. Check coverage or retry.')+btnA('Retry','render()')}
+  main.innerHTML='<div class="ar-page">'+head+ribbon+'<div id="ar-body">'+content+'</div></div>'
+  if(isWatching()){if(!scheduled||Date.now()-lastPoll>30000)poll(true);paint()}
+  if(page==='alerts')store('visited',Date.now())
+ }
+ function sourceList(){
+  const ids=[...new Set([...config.pins.map(x=>x.split(':')[0]),...Pulse.tracked().map(x=>x.league),...Sports.favorites().map(x=>x.split(':')[0]),...config.sports])]
+  return ids.filter(id=>leagues().some(x=>x[0]===id)).slice(0,12)
+ }
+ function normalize(l,data){
+  if(!data)return []
+  const stale=data.stale||data.origin==='saved',stamp=data.checked||data.asof
+  if(l==='ufc')return (data.cards||[]).flatMap(c=>c.fights.map(g=>({id:l+':'+g.id,league:l,event:String(g.id),a:g.names[0],b:g.names[1],start:c.date,state:g.state,status:g.state==='post'?g.method||'Final':g.r?'R'+g.r+' · '+(g.clock||''):'Awaiting report',score:g.state==='post'&&g.winner!=null?g.names[g.winner]:'',stamp,stale,card:c.id})))
+  const games=data.games||data.events||[]
+  return games.map(g=>({id:l+':'+g.id,event:String(g.id),league:l,start:g.start,a:g.a?.name||g.name,b:g.b?.name||'',state:g.state,status:g.status||g.detail,score:g.a?.score!=null&&g.b?.score!=null?g.a.score+' – '+g.b.score:g.field?.[0]?.name||'',stamp,stale:!!(stale||g.saved),favorite:[g.a,g.b].some(x=>x&&Sports.favorites().includes(l+':'+x.id)),dateOnly:g.dateOnly})).filter(g=>g.a&&Number.isFinite(Date.parse(g.start)))
+ }
+ function list(){
+  const matches=sourceList().flatMap(id=>normalize(id,Ringside.buffer('multi-'+id)))
+  const upcoming=(board?.cards||[]).flatMap(c=>c.fights.map(g=>({id:'ufc:'+g.id,event:String(g.id),league:'ufc',a:g.a,b:g.b,start:c.date,state:'pre',status:g.seg||g.division,stamp:board.updated,favorite:sides(g).some(z=>config.fighters.includes(z.id))})))
+  const tracked=Pulse.tracked()
+  for(const g of [...matches,...upcoming])if(tracked.some(w=>g.id===w.league+':'+w.id))g.favorite=true
+  return [...new Map([...upcoming,...matches].map(x=>[x.id,x])).values()].sort((a,b)=>+(b.state==='in')-+(a.state==='in')||+!!b.favorite-+!!a.favorite||Date.parse(a.start)-Date.parse(b.start))
+ }
+ function related(g){
+  return books().filter(t=>t.status==='Open'&&t.legs.some(l=>(l.league||'ufc')===g.league&&String(l.league?String(l.event).split('/').pop():l.id)===g.event))
+ }
+ function card(g,full=false){
+  const i=items.indexOf(g),n=related(g).length,p=config.pins.includes(g.id),old=g.stale||!fresh(g.stamp)
+  if(protectedScores()&&g.state!=='pre')g={...g,score:'',status:'Results hidden'}
+  const current=protectedScores()&&g.state!=='pre'?'Hidden':g.state==='in'?(hidden()?'Delayed':old?'Last report':'Live'):g.state==='post'?'Final':g.state==='pre'&&Date.parse(g.start)>Date.now()?when(g.start,g.dateOnly?'date':'stamp')+' ET':'Awaiting report'
+  return `<div class="ar-fixture ${full?'ar-wide':''}"><button class="ar-info" onclick="Arena.jump(${i})"><small>${esc(sportTitle(g.league))} &nbsp; · &nbsp; ${esc(current)}${g.favorite?' &nbsp; ★':''}</small><strong>${esc(g.a)}${g.b?' <em>vs</em> '+esc(g.b):''}</strong>${g.score?'<b>'+esc(g.score)+'</b>':''}<small>${esc(g.status||'')}${g.stamp?' · '+esc(when(g.stamp,'time'))+' ET':''}${old?' · saved':''}</small></button><div class="ar-stack">${btnA(p?'Unpin':'Pin','pin('+i+')','text','pin')}${n?btnA(n+' linked','links('+i+')','text'):''}</div></div>`
+ }
+ function links(i){
+  const g=items[i]
+  popup('Linked tickets',related(g).map(t=>kv(t.legs.map(l=>esc(l.name||l.label)).join(' + '),dollars(t.stake))).join('')+btnA('Risk simulator',"open('risk')",'primary'))
+ }
+ function jump(i){
+  const g=items[i];if(!g)return
+  if(hidden()&&g.league!=='ufc'&&g.state!=='pre')return popup('Leave protected viewing?',sub('The full scoreboard shows the current feed. Your viewing settings still apply in Multiview.')+btn('Show current scoreboard',`Sports.open('${g.league}','board',${JSON.stringify(g.event)})`,'primary'))
+  if(g.league==='ufc'){if(g.state==='pre')fight(g.event,g.a,g.b);else Ringside.open(g.card,g.event)}
+  else Sports.open(g.league,'board',g.event)
+ }
+ function pin(i){
+  const id=items[i]?.id;if(!id)return
+  if(!config.pins.includes(id)&&config.pins.length>=4)return notify('Unpin a matchup before adding another.')
+  toggle('pins',id);paint()
+ }
+ function fight(id,a,b,side,targetPrice){
+  if(!roster){try{accountStorage.setItem('arena-pending',JSON.stringify([id,a,b,side,targetPrice]))}catch{};open('home');return}
+  modal.close()
+  const f=all().find(f=>String(f.id)===String(id)&&(!a||f.a===a&&f.b===b))
+  if(!f){Evidence.follow(id,a,b,side,targetPrice);open('evidence');return notify('This booking is no longer on the upcoming card. Check the bout clock.')}
+  if(Sports.current())Sports.leave()
+  pickCard(f.event,f.id)
+  if(targetPrice!=null){
+   const idx=side==='b'?1:0
+   const live=f.odds&&fresh(f.asof)&&f.book==='DraftKings'&&board.origin!=='saved'
+   notify((idx?f.b:f.a)+' · target '+am(targetPrice)+(live?' · latest '+am(f.odds[idx])+' · '+when(f.asof,'time')+' ET':' · no current price verified'))
+  }
+ }
+ async function poll(force=false){
+  if(!roster||busyFeed||(document.hidden&&!hasPiP())||!force&&Date.now()-lastPoll<24000)return
+  lastPoll=Date.now();busyFeed=true;scheduled=true
+  try{
+   const ids=sourceList(),work=ids.filter(id=>{const item=cache.get(id);return force||!item||Date.now()-item.t>(item.live?24000:110000)})
+   const part=async()=>{while(work.length){
+    const id=work.shift()
+    try{
+     const data=await api(id==='ufc'?'octagon':'sports/'+id+'/board?live=1')
+     if(!data||!Array.isArray(data.games||data.events||data.cards))throw Error('No data')
+     const rows=normalize(id,data)
+     cache.set(id,{t:Date.now(),live:rows.some(g=>g.state==='in')})
+     Ringside.buffer('multi-'+id,data);if(typeof Ringside.observe==='function'&&id==='ufc')Ringside.observe(data)
+     if(!data.stale&&data.origin!=='saved')diff('feed-'+id,'ok','health',sportTitle(id)+' feed recovered',{league:id})
+    }catch{cache.set(id,{t:Date.now(),error:true});diff('feed-'+id,'gap','health',sportTitle(id)+' feed interrupted',{league:id},true)}
+    paint()
+   }}
+   await Promise.all(Array.from({length:3},part))
+   scan();paint()
+  }finally{busyFeed=false}
+ }
+ function add(type,message,where={},key=''){
+  if(config.mute.includes(type)||hidden()&&type!=='health'||page==='club'&&active==='arena'&&['odds','target','model','final'].includes(type))return
+  const at=Date.now(),uid=key||type+message+Math.floor(at/60000)
+  if(alerts.some(a=>a.uid===uid))return
+  alerts.unshift({type,message,where,uid,at});alerts=alerts.slice(0,120);store('feed',alerts)
+  if(!document.hidden&&Date.now()-lastLog>15000){notify(message);lastLog=at}
+ }
+ function diff(id,value,type,message,where,first=false){
+  const old=previous[id]
+  if(old!==value&&(first||old!==undefined))add(type,message,where)
+  previous[id]=value
+ }
+ function target(w){
+  add('target',w.home+' vs '+w.away+' · DraftKings '+am(w.price)+' observed at '+when(w.at,'time')+' ET. Recheck the price.',{league:w.league,id:w.id,a:w.home,b:w.away,side:w.key,target:w.target},'target'+w.uid+w.at)
+ }
+ function scan(){
+  if(hidden()||!board)return
+  const now=Date.now()
+  for(const f of all()){
+   const loc={league:'ufc',id:f.id,a:f.a,b:f.b},label=f.a+' vs '+f.b
+   const key='ufc-'+f.id,old=previous[key]
+   const p=roundDB?forecast(f)?.p:null
+   const value={a:f.a,b:f.b,p,o:f.odds,t:f.asof}
+   if(old&&old.a===f.a&&old.b===f.b){
+    if(Number.isFinite(old.p)&&Number.isFinite(p)&&Math.abs(old.p-p)>=.03)add('model',label+' · '+pct(old.p)+' to '+pct(p)+' for '+f.a,loc)
+    if(fresh(f.asof)&&old.o&&value.o&&Math.abs(noVig(value.o,0)-noVig(old.o,0))>=.025)add('odds',label+' · '+am(old.o[0])+' to '+am(value.o[0])+' at '+when(f.asof,'time')+' ET',loc)
+   }else if(old)add('opponent',old.a+' vs '+old.b+' changed to '+label,loc)
+   if(!value.o&&old?.a===f.a&&old.b===f.b){value.o=old.o;value.t=old.t}
+   previous[key]=value
+  }
+  for(const g of list()){
+   const loc={league:g.league,id:g.event,a:g.a,b:g.b},t=Date.parse(g.start),name=[g.a,g.b].filter(Boolean).join(' vs ')
+   if(g.state==='post'&&!g.stale&&fresh(g.stamp))diff('final'+g.id,'post','final',name+' · '+(g.score||'Final'),loc)
+   else if(g.state==='in'||g.state==='pre')previous['final'+g.id]=g.state
+   if(g.state==='pre'&&t>now&&t-now<=1800000)add('upcoming',name+' · scheduled for '+when(g.start,'time')+' ET',loc,'up'+g.id+g.start)
+   if(g.favorite&&g.state==='pre'&&t>now&&t-now<=86400000)add('favorite',name+' · '+when(g.start,'stamp')+' ET',loc,'fav'+g.id+g.start)
+  }
+  for(const t of books())diff('ticket-'+t.k+t.id,t.status,'ticket',t.legs.map(l=>l.name||l.label).join(' + ')+' · '+t.status,{tab:'risk'})
+  for(const a of (newsDB?.articles||[]).slice(0,80)){
+   if(!(Date.parse(a.date)>Math.max(seenAt||now,now-86400000)))continue
+   const type=/miss(ed|es) weight|weight miss/i.test(a.title)?'weight':/injur|torn|fractur/i.test(a.title)?'injury':/cancel|scrap(ped|s)|withdraw/i.test(a.title)?'cancel':/replaces|replacement opponent/i.test(a.title)?'opponent':''
+   if(type)add(type,a.source+' reports · '+a.title,{url:a.url},'news'+a.id)
+  }
+  store('snapshot',Object.fromEntries(Object.entries(previous).slice(-1800)))
+ }
+ function alertLink(i){
+  const a=alerts[i],w=a.where
+  if(w.tab)return open(w.tab)
+  if(w.url&&/^https:\/\//.test(w.url))return window.open(w.url,'_blank','noopener,noreferrer')
+  if(w.league==='ufc'&&w.id){if(a.type==='final')return Ringside.open('',w.id);return fight(w.id,w.a,w.b,w.side,w.target)}
+  if(w.league)Sports.open(w.league==='ufc'?'card':w.league,'board',w.id||'')
+ }
+ function alertList(list){
+  if(hidden())return sub('Updates are hidden by your viewing settings.')
+  return list.map(a=>`<button class="ar-notice" onclick="Arena.alertLink(${alerts.indexOf(a)})"><small>${esc(topics[a.type])} · ${when(new Date(a.at).toISOString(),'stamp')} ET</small><strong>${esc(a.message)}</strong></button>`).join('')||sub('No new changes recorded on this device.')
+ }
+ function inbox(){return '<div id="ar-alerts">'+panel('Recent updates',alertList(alerts)+sub('In-app alerts use your selected feeds while FightLab is open. Background checks cover saved price targets on the server schedule. Headlines link to the reporting source.'))+'</div>'}
+
+ function settings(){
+  popup('Alert settings',sub('Choose which updates appear on this device. Settings sync to your profile.')+Object.entries(topics).map(([k,v])=>`<label class="ar-check"><span>${v}</span><input type="checkbox" ${config.mute.includes(k)?'':'checked'} onchange="Arena.toggle('mute','${k}')"></label>`).join('')+sub('Line alerts use changes of 2.5 percentage points in margin-removed probabilities. Model changes require 3 points. News reports can be unconfirmed.')+btnA('Done','close()','primary'))
+ }
+ function toggle(k,x){
+  if(!Array.isArray(config[k]))return
+  const values=config[k].includes(x)?config[k].filter(v=>v!==x):[...config[k],x]
+  if(k==='sports'&&(!values.length||values.length>8)){notify('Choose between one and eight competitions.');return}
+  if(k==='hidden'&&values.length>=Object.keys(labels).length)return notify('Keep at least one home widget visible.')
+  save({[k]:values})
+  if(k==='sports'){scheduled=false;poll(true)}
+ }
+ function move(k,to){
+  const a=config.layout.filter(x=>x!==k)
+  a.splice(Math.max(0,Math.min(a.length,to)),0,k);save({layout:a});paint()
+ }
+ function drop(e,k){e.preventDefault();const which=drag;drag='';if(which)move(which,config.layout.indexOf(k))}
+ function edit(){editor=!editor;render()}
+ function preferences(){
+  return `<section class="panel ar-prefs"><h3>Your dashboard</h3><p>Drag a widget or use its controls. Choose up to eight competitions.</p><div class="ar-controls">${config.sports.map(id=>btnA(sportTitle(id)+' ×',`toggle('sports','${id}');render()`)).join('')}<select aria-label="Add competition" onchange="if(this.value){Arena.toggle('sports',this.value);Arena.render()}">${opts([['','Add sport'],...leagues().filter(([id])=>!config.sports.includes(id))],'')}</select></div>
+  ${['start','haptic'].map((k,i)=>`<label class="ar-check">${i?'Haptics on supported devices':'Start on Home when signing in'}<input type="checkbox" ${config[k]?'checked':''} onchange="Arena.pref('${k}',this.checked)"></label>`).join('')}${btnA('Alert settings','settings()','text')}${btnA('Reset layout','reset()','text')}</section>`
+ }
+ function widget(k,body){
+  const n=config.layout.indexOf(k),large=config.large.includes(k),off=config.hidden.includes(k)
+  if(off&&!editor)return ''
+  return `<section data-widget="${k}" class="panel ar-widget ${large?'ar-span':''} ${off?'ar-off':''}" ${editor?`draggable="true" ondragend="Arena.drag('')" ondragstart="Arena.drag('${k}')" ondragover="event.preventDefault()" ondrop="Arena.drop(event,'${k}')"`:''}><div class="ar-wh"><h3>${labels[k]}</h3>${editor?'':btnA('View',`detail('${k}')`,'text')}</div>
+  ${editor?'<div class="ar-controls">'+btnA('Earlier',`move('${k}',${n-1})`)+btnA('Later',`move('${k}',${n+1})`)+btnA(large?'Narrow':'Widen',`toggle('large','${k}');Arena.paint()`)+btnA(off?'Show':'Hide',`toggle('hidden','${k}');Arena.paint()`)+'</div>':''}
+  ${off?'':body}</section>`
+ }
+ function detail(k){
+  if(k==='news')return go('news')
+  if(k==='favorites')return Pulse.show()
+  open(({live:'live',schedule:'live',model:'models',changes:'alerts',portfolio:'risk',record:'evidence'})[k])
+ }
+ function follow(i){
+  const z=roster[i];if(!z?.id)return
+  toggle('fighters',z.id);notify(config.fighters.includes(z.id)?'Following '+z.name:'Removed from favorites')
+  const x=el('ar-fighter-'+i);if(x)x.textContent=config.fighters.includes(z.id)?'Following':'Follow fighter'
+  if(isWatching())paint()
+ }
+ function followControl(z){
+  return z?.id?`<button id="ar-fighter-${z.i}" class="btn subtle" onclick="Arena.follow(${z.i})">${config.fighters.includes(z.id)?'Following':'Follow fighter'}</button>`:''
+ }
+ function feature(){
+  const next=all().find(f=>sides(f).some(z=>config.fighters.includes(z?.id)))||all()[0]
+  if(!next)return ''
+  const z=sides(next),p=roundDB?forecast(next)?.p:null
+  const label=next.division||'Upcoming fight'
+  const art=`<svg class="ar-cage" viewBox="0 0 420 300" aria-hidden="true"><g fill="none" stroke="currentColor" transform="translate(210 150)">${[...Array(10)].map((_,i)=>`<polygon transform="rotate(${i*3}) scale(${.65+i*.1})" points="-65,-154 65,-154 154,-65 154,65 65,154 -65,154 -154,65 -154,-65"/>`).join('')}</g></svg>`
+  return `<section class="ar-feature">${art}<div class="ar-title"><small>UFC &nbsp; / &nbsp; ${esc(label)} &nbsp; / &nbsp; ${rounds(next)} rounds</small>
+  <h2>${esc(last(z[0]))} <em>vs</em> ${esc(last(z[1]))}</h2><p>${when(next.date,'stamp')} ET · Card start</p>
+  <div class="ar-controls">${btn('View fight',`pickCard('${next.event}','${next.id}')`,'primary','oct')}${btn('Simulate',`openSim(all()[${all().indexOf(next)}])`,'subtle','sim')}</div></div>
+  <div class="ar-faces">${z.map((x,j)=>`<button class="ar-side" onclick="profile(${x.i})" aria-label="${esc(x.name)} profile">${photo(x,'ar-cut')}<span>${esc(x.name)}${p!=null?'<b>'+pct(j?1-p:p)+'</b>':''}</span></button>`).join('')}<small>Round model</small></div></section>`
+ }
+ function home(){
+  return (editor?preferences():feature())+'<div id="ar-grid" class="ar-grid"></div>'
+ }
+ function sports(){
+  const remote=sourceList()
+  return '<div class="ar-controls ar-sports">'+remote.map(id=>btn(sportTitle(id),"Sports.open('"+(id==='ufc'?'card':id)+"')",'subtle')).join('')+btnA('Choose sports',"open('home');if(!document.querySelector('.ar-prefs'))Arena.edit()",'text','tune')+'</div>'
+ }
+ function boardWidgets(){
+  const activeGames=items.filter(g=>g.state==='in'&&!g.stale&&fresh(g.stamp)),up=items.filter(g=>g.state==='pre'&&Date.parse(g.start)>Date.now()),stars=items.filter(g=>g.favorite)
+  const stats=BankDesk.summarize(books()),ok=AccountJournal.ready(0)&&AccountJournal.ready(1)
+  const upcoming=up.slice().sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
+  const watched=roster.filter(z=>config.fighters.includes(z.id))
+  const featured=all().map(f=>({f,p:roundDB?forecast(f)?.p:null})).filter(x=>x.p!=null).map(x=>({...x,old:opening['ufc-'+x.f.id]}))
+  const movement=x=>x.old&&x.old.a===x.f.a&&x.old.b===x.f.b&&Number.isFinite(x.old.p)?x.p-x.old.p:null
+  featured.sort((a,b)=>Math.abs(movement(b))-Math.abs(movement(a)))
+  const news=(newsDB?.articles||[]).slice().sort((a,b)=>+watched.some(z=>norm(b.title).includes(norm(z.name)))-+watched.some(z=>norm(a.title).includes(norm(z.name))))
+  const cards=a=>a.map(g=>card(g)).join('')
+  const totals=`<div class="ar-numbers"><strong>${dollars(stats.exposure/100)}</strong><span>at risk across ${stats.open.length} open tickets</span></div>`
+  const shield=sub('Hidden by your viewing settings.')
+  const content={
+   live:(hidden()?sub((protectedScores()?'Results hidden':'Watch delay · '+Ringside.delay()+' seconds')+'. Open Multiview to adjust.'):'' )+(cards(activeGames.slice(0,4))||sub(!cache.size?'Checking selected competitions…':'No live matchups reported in your selected feeds.'))+sports(),
+   schedule:cards(upcoming.slice(0,4))||sub('No upcoming events found.'),
+   news:hidden()?shield:sub(activeGames.length+' in progress · '+up.filter(g=>date(Date.parse(g.start))===date(Date.now())).length+' upcoming today · '+stars.length+' favorites on the slate')+news.slice(0,3).map(x=>`<div class="ar-article"><small>${esc(x.source)} · ${when(x.date,'stamp')} ET</small>${link(x.url,esc(x.title))}</div>`).join(''),
+   changes:alertList(alerts.filter(a=>a.at>seenAt).slice(0,5)),
+   portfolio:hidden()?shield:ok?totals+stats.open.slice(0,3).map(t=>kv(esc(t.legs.map(l=>l.name||l.label).join(' + ')),dollars(t.stake))).join(''):sub('Waiting for both private journals.'),
+   favorites:watched.slice(0,5).map(z=>person(z)).join('')+cards(stars.slice(0,3))+(!stars.length&&!watched.length?sub('Follow a fighter, team or event to see it here.'):'')+btn('Find fighters',"choose('profile')",'text','search'),
+   record:hidden()?shield:ok?`<div class="ar-numbers"><strong>${stats.settled.length?dollars(stats.profit/100):'—'}</strong><span>Settled net · ${stats.settled.length} tickets</span></div>${kv('Win rate',pct(stats.rate))}${kv('Return on stakes',pct(stats.roi))}${kv('Largest drawdown',dollars(stats.draw/100))}${btnA('Prediction ratings',"open('club')",'text')}`:sub('Waiting for journal sync.'),
+   model:sub('Round model · first named fighter. Change since your last visit when available.')+featured.slice(0,4).map(({f,p,old})=>`<button class="ar-metric" onclick="pickCard('${f.event}','${f.id}')"><span>${esc(f.a)} <em>vs</em> ${esc(f.b)}</span><b>${pct(p)} ${movement({f,p,old})!=null?' · '+pp(movement({f,p,old})):''}</b><i><u style="width:${p*100}%"></u></i></button>`).join('')
+  }
+  return config.layout.filter(k=>Object.hasOwn(labels,k)).map(k=>widget(k,content[k])).join('')
+ }
+ function multi(){
+  return sports()+`<div class="ar-controls">${btnA('Refresh','poll(true)','subtle','sync')}${btnA('Clear pins','clearPins()','text')}${btnA('Float scores','float()','text','pin')}${typeof window!=='undefined'&&window.documentPictureInPicture?.requestWindow?btnA('Picture in picture','picture()','text','card'):''}</div><div id="ar-multi"></div>`
+ }
+ function wall(){
+  const chosen=config.pins.map(id=>items.find(g=>g.id===id)).filter(Boolean)
+  const other=items.filter(g=>!chosen.includes(g))
+  const focus=[...chosen,...other.filter(g=>g.state==='in'),...other.filter(g=>g.state==='pre'&&Date.parse(g.start)>Date.now()),...other.filter(g=>g.state==='post').reverse()].slice(0,4)
+  const missing=config.pins.filter(k=>!items.some(g=>g.id===k))
+  return `${hidden()?sub((protectedScores()?'Results hidden':'Scores delayed by '+Ringside.delay()+'s')+'. Full sports boards use current feeds.'):''}<div class="ar-wall">${focus.map(g=>card(g,true)).join('')||sub(hidden()?'Buffering delayed snapshots…':'Checking your competitions…')}</div>${missing.length?sub(missing.length+' pinned events are outside the available schedule.'):''}<div class="ar-queue"><h3>All matchups</h3>${items.slice(0,130).map(x=>card(x)).join('')}</div>`
+ }
+ function paint(){
+  if(!roster)return
+  items=list()
+  const box=el('ar-grid'),wallEl=el('ar-multi'),inb=el('ar-alerts')
+  if(box&&!drag)box.innerHTML=boardWidgets()
+  if(wallEl)wallEl.innerHTML=wall()
+  if(inb&&!modal.open)inb.innerHTML=panel('Recent updates',alertList(alerts)+sub('Observed on this device. Periodic checks can miss changes. Each alert links to the affected item.'))
+  if(hasPiP()||el('ar-pop'))paintFloat()
+ }
+ function floatRows(){
+  const chosen=items.filter(g=>config.pins.includes(g.id)).slice(0,4)
+  return (chosen.length?chosen:items.filter(g=>g.state==='in').slice(0,2)).map(g=>{
+   const info=g.stamp?when(g.stamp,'time')+' ET':'Time unavailable'
+   const stale=g.stale||!fresh(g.stamp)
+   return {name:g.a+(g.b?' vs '+g.b:''),value:protectedScores()?'Results hidden':g.score||g.status||'Waiting',source:(stale?'Saved · ':'')+info}
+  })
+ }
+ function paintFloat(){
+  const rows=floatRows(),spot=el('ar-pop')
+  if(spot)spot.innerHTML=btnA('Close','unfloat()','text','x')+(rows.map(g=>'<button class="ar-score" onclick="Arena.open(&quot;live&quot;)">'+esc(g.name)+'<b>'+esc(g.value)+'</b><small>'+esc(g.source)+'</small></button>').join('')||sub('Waiting for scores'))
+  if(hasPiP()){
+   const doc=pipView.document
+   doc.body.replaceChildren()
+   const header=doc.createElement('header')
+   header.textContent='FIGHTLAB   /   '+(rows.length?'MULTIVIEW':'WAITING FOR SCORES')
+   doc.body.append(header)
+   for(const row of rows){
+    const item=doc.createElement('section')
+    for(const [tag,v] of [['div',row.name],['strong',row.value],['small',row.source]]){
+     const field=doc.createElement(tag);field.textContent=v;item.append(field)
+    }
+    doc.body.append(item)
+   }
+  }
+ }
+ function unfloat(){
+  pipVersion++
+  if(hasPiP())pipView.close()
+  pipView=null;el('ar-pop')?.remove?.()
+ }
+ function float(){
+  if(!floatRows().length)return notify('Pin a matchup first.')
+  unfloat()
+  const e=document.createElement('aside');e.id='ar-pop';document.body.append(e)
+  paintFloat()
+ }
+ async function picture(){
+  if(!floatRows().length)return notify('Pin a matchup first.')
+  if(hasPiP()){pipView.focus();return}
+  if(!window.documentPictureInPicture?.requestWindow)return float()
+  unfloat()
+  const version=pipVersion
+  try{
+   const view=await window.documentPictureInPicture.requestWindow({width:390,height:90+floatRows().length*110})
+   if(version!==pipVersion||page==='club'){view.close();return}
+   pipView=view
+   view.addEventListener('pagehide',()=>{if(pipView===view)pipView=null},{once:true})
+   const doc=view.document,style=doc.createElement('style')
+   doc.title='FightLab scores'
+   style.textContent='body{color:#f3f6ff;background:#10131c;font:600 16px/1.45 system-ui;margin:16px}section{padding:10px 0;border-top:1px solid #334158}strong{display:block;font-size:1.25rem;color:#70eed1}header,small{color:#a6b6cd;font-size:13px}header{margin-bottom:10px;letter-spacing:.08em}'
+   doc.head.append(style);paintFloat()
+  }catch{if(version===pipVersion){float();notify('Using floating scores inside FightLab.')}}
+ }
+ function tv(){
+  const on=document.body.classList.toggle('ar-tv')
+  if(on)document.documentElement.requestFullscreen?.().catch(()=>{})
+  else if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})
+ }
+ function search(){
+  popup('Search FightLab','<input id="ar-query" class="ar-full" type="search" placeholder="Fighter, team, event, ticket or statistic" oninput="Arena.find(this.value)"><div id="ar-found"></div>',true)
+  el('ar-query').focus();find('')
+ }
+ function find(query){
+  const q=norm(query);queryActions=[]
+  const add=(kind,name,action)=>{if(!q||norm(name+' '+kind).includes(q))queryActions.push({kind,name,action})}
+  Object.entries(pages).forEach(([k,[n]])=>add('Page',n,()=>open(k)))
+  if(q){
+   for(const z of roster||[])if(queryActions.length<12)add('Fighter',z.name,()=>profile(z.i))
+   if(!hidden()){
+    for(const g of items)if(queryActions.length<20)add(sportTitle(g.league),g.a+' vs '+g.b,()=>jump(items.indexOf(g)))
+    for(const t of books())if(queryActions.length<25)add('Ticket',t.legs.map(l=>l.name||l.label).join(' + '),()=>open('risk'))
+    for(const a of newsDB?.articles||[])if(queryActions.length<30)add('News',a.title,()=>{if(/^https:\/\//.test(a.url))window.open(a.url,'_blank','noopener,noreferrer')})
+   }
+   for(const id of sourceList().filter(x=>x!=='ufc'&&query.length>=3))queryActions.push({kind:sportTitle(id),name:'Search athletes for “'+query+'”',action:()=>{Sports.open(id,'players');Sports.filterPlayers(query);if(el('sp-query'))el('sp-query').value=query}})
+   for(const [id,label] of leagues())add('Competition',label,()=>Sports.open(id==='ufc'?'card':id))
+   for(const k of ['Takedown defense','Pace decline','Control','Model disagreement','My prediction errors'])add('Statistic',k,()=>{open('analyst');Analyst.ask(k)})
+  }
+  el('ar-found').innerHTML=queryActions.map((a,i)=>btnA(a.kind+' · '+a.name,'result('+i+')','ar-search-row')).join('')||sub('No matches. Try a different name or select the sport directory.')
+ }
+ function initProfile(){
+  if(hydrated||!ownerKey)return
+  hydrated=true
+  const before=location.hash,at=revision
+  api('arena/prefs').then(p=>{
+   if(revision!==at)return
+   config={...config,...p};store('prefs',config)
+   if(!Array.isArray(config.layout)||config.layout.length===0)config.layout=defaults.layout
+   const start=homeSport==='card'?'':'#sport/'+homeSport+'/board'
+   if(config.start&&before===start&&location.hash===before)open('home')
+   else if(isWatching())render()
+  }).catch(()=>{})
+  document.addEventListener('keydown',e=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&roster){e.preventDefault();search()}
+   if(e.key==='Escape'&&document.body.classList.contains('ar-tv'))tv()
+  })
+  document.addEventListener('click',e=>{if(config.haptic&&e.target.closest?.('button')&&typeof navigator!=='undefined')navigator.vibrate?.(12)})
+  document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)document.body.classList.remove('ar-tv')})
+  setInterval(()=>{if((document.hidden&&!hasPiP())||!roster)return
+   if(hasPiP()||isWatching()||el('ar-pop')||Date.now()-lastPoll>100000){poll();if(hidden())paint()}
+  },10000)
+ }
+ function loaded(){
+  const pending=read('pending',null)
+  if(pending){store('pending',null);fight(...pending)}
+  if(!hidden()){scan();store('visited',Date.now())}
+  if(!busyFeed)poll(true)
+ }
+ return {open,render,route,leave,tab,more,leagues,items:()=>items,books,alertLink,settings,toggle,close:()=>modal.close(),target,fight,paint,poll,follow,followControl,pin,links,jump,edit,drag:k=>drag=k,move,drop,detail,pref:(k,v)=>save({[k]:v}),reset:()=>{save({layout:defaults.layout,large:defaults.large,hidden:[]});render()},tv,float,picture,unfloat,clearPins:()=>{save({pins:[]});paint()},search,find,result:i=>{modal.close();queryActions[i]?.action()},initProfile,loaded}
+})()
