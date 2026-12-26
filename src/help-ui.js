@@ -326,7 +326,7 @@ const FightGuide=(()=>{
  const guide=named('dialog','fh-dictionary')
  guide.id='fh-dictionary'
  guide.setAttribute('aria-labelledby','fh-guide-title')
- guide.innerHTML=`<div class="fh-top"><div class="fh-flex"><h2 id="fh-guide-title">How to read FightLab</h2><button type="button" class="fh-dismiss" aria-label="Close guide">×</button></div>
+ guide.innerHTML=`<div class="fh-top"><div class="fh-flex"><h2 id="fh-guide-title">How to read BetLab</h2><button type="button" class="fh-dismiss" aria-label="Close guide">×</button></div>
   <p>Hover over an ⓘ or tap it for an explanation. Tap again or press Escape to close it.</p>
   <div class="fh-search">${icon('search',19)}<input type="search" placeholder="Search odds, stats or terms" aria-label="Search the glossary"></div>
   <div class="fh-flex"><span class="fh-count" role="status"></span><label><input type="checkbox">Show ⓘ buttons</label></div>
@@ -341,7 +341,7 @@ const FightGuide=(()=>{
    if(!rows.has(def[0]))rows.set(def[0],def)
   }
   if(!q){
-   for(const term of ['How to read FightLab',kind?'Sport basics':'UFC / MMA','Header','Reading the board',kind?'Scoreboard':'Fight card','Model vs DK','American odds','Moneyline','Spread','Total','Fair odds','Percentage points']){const d=lookup(term);if(d)include(d)}
+   for(const term of ['How to read BetLab','Best Bets','Confidence score',kind?'Sport basics':'UFC / MMA','Header','Reading the board',kind?'Scoreboard':'Fight card','Model vs DK','American odds','Moneyline','Spread','Total','Fair odds','Percentage points']){const d=lookup(term);if(d)include(d)}
    visible.forEach(include)
   }else{
    const ranked=[]

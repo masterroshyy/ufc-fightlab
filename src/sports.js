@@ -110,14 +110,15 @@ const Sports=(()=>{
  function leagueBar(override){
   const target=el('sportBar')
   if(!target)return
-  const pick=override?group(override):current()?group(c.id):'card'
+  // Fork (BetLab): shared pages have their own current tab, independent of UFC.
+  const pick=active==='engine'?'engine':active==='arena'?'arena':override?group(override):current()?group(c.id):'card'
   if(target.querySelector?.('[aria-current]')?.dataset.pick===pick)return
-  target.innerHTML=`<div class="wrap sp-track"><button id="fl-bb" aria-label="Best bets" onclick="flBestBets()">${icon('bolt',17)}<b>Best Bets</b></button><button id="ar-home" aria-label="Command center" onclick="Arena.open('home')">${icon('dots',17)}<b>Home</b></button><div id="sp-scroll" aria-label="Sports">${sections.map(([id,name,draw])=>`<button data-pick="${id}" ${pick===id?'aria-current="true"':''} onclick="Sports.open('${id}')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${draw}"/></svg>${name}</button>`).join('')}</div><button type="button" class="sp-all" aria-label="My hub" id="px-launch" onclick="Pulse.show()">${icon('stats',16)}<b>My hub</b></button><button class="sp-all"  onclick="Sports.allSports()" aria-label="All sports and leagues">${icon('dots',18)}<span>All sports</span></button></div>`
+  target.innerHTML=`<div class="wrap sp-track"><button id="fl-bb" data-pick="engine" ${pick==='engine'?'aria-current="page"':''} aria-label="Best bets" onclick="flBestBets()">${icon('bolt',17)}<b>Best Bets</b></button><button id="ar-home" data-pick="arena" ${pick==='arena'?'aria-current="page"':''} aria-label="Command center" onclick="Arena.open('home')">${icon('dots',17)}<b>Home</b></button><div id="sp-scroll" aria-label="Sports">${sections.map(([id,name,draw])=>`<button data-pick="${id}" ${pick===id?'aria-current="true"':''} onclick="Sports.open('${id}')"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${draw}"/></svg>${name}</button>`).join('')}</div><button type="button" class="sp-all" aria-label="My hub" id="px-launch" onclick="Pulse.show()">${icon('stats',16)}<b>My hub</b></button><button class="sp-all"  onclick="Sports.allSports()" aria-label="All sports and leagues">${icon('dots',18)}<span>All sports</span></button></div>`
   const chosen=target.querySelector?.('[aria-current]')
-  if(chosen){const sc=chosen.parentNode;sc.scrollLeft=chosen.offsetLeft+chosen.offsetWidth<=sc.clientWidth-15?0:Math.max(0,chosen.offsetLeft-sc.clientWidth*.5+chosen.offsetWidth/2)}
+  if(chosen&&chosen.parentNode?.id==='sp-scroll'){const sc=chosen.parentNode;sc.scrollLeft=chosen.offsetLeft+chosen.offsetWidth<=sc.clientWidth-15?0:Math.max(0,chosen.offsetLeft-sc.clientWidth*.5+chosen.offsetWidth/2)}
  }
  function allSports(){
-  popup('All sports',`<div class="sp-allgrid">${sections.map(([id,title,draw])=>`<div><h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${draw}"/></svg>${title}</h3>${(groups[id]||[id]).map(k=>action(k==='card'?'UFC FightLab':leagues.get(k).label,`open('${k}')`,current()&&c.id===k?'primary':'')).join('')}</div>`).join('')}</div>`,true)
+  popup('All sports',`<div class="sp-allgrid">${sections.map(([id,title,draw])=>`<div><h3><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="${draw}"/></svg>${title}</h3>${(groups[id]||[id]).map(k=>action(k==='card'?'UFC / MMA':leagues.get(k).label,`open('${k}')`,current()&&c.id===k?'primary':'')).join('')}</div>`).join('')}</div>`,true)
  }
  function open(id,t='board',game='',push=true){
   if(typeof Viewing!=='undefined'&&Viewing.blocked())return
@@ -144,7 +145,7 @@ const Sports=(()=>{
   if(game){selectedByUser=true;selected=String(game);if(field())pickedEvent=selected;category='all';boardSearch=''}
   if(push)storeRoute()
   main.setAttribute('data-page','sports');main.setAttribute('data-league',c.id);document.body.classList.add('sp-mode')
-  document.title=c.label+' • FightLab'
+  document.title=c.label+' • BetLab'
   leagueBar();navigation()
   if(change)update(false,true)
   else{
@@ -179,7 +180,7 @@ const Sports=(()=>{
  function leave(){
   uid++;clearInterval(timer);clearTimeout(searchTimer);sideModal++
   document.body?.classList?.remove('sp-mode')
-  if(typeof document!=='undefined')document.title='FightLab • Sports dashboard'
+  if(typeof document!=='undefined')document.title='BetLab • Sports dashboard'
  }
  function storeRoute(){
   const hash='#sport/'+c.id+'/'+tab+(selected&&tab==='board'&&!day?'/'+sid(selected):'')

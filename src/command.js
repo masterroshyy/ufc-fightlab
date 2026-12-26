@@ -36,7 +36,7 @@ const Arena=(()=>{
   modal.close()
   if(location.hash!=='#'+hash)window.history.pushState(null,'','#'+hash)
   if(Sports.current())Sports.leave()
-  if(!roster){active='card';main.innerHTML=sub('Opening FightLab…');init();return}
+  if(!roster){active='card';main.innerHTML=sub('Opening BetLab…');init();return}
   route(hash)
  }
  function route(s){
@@ -55,7 +55,7 @@ const Arena=(()=>{
   document.body.classList.remove('ar-mode','ar-tv')
   if(hidden()&&(hasPiP()||el('ar-pop')))unfloat()
   if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{})
-  document.title='FightLab • Sports dashboard'
+  document.title='BetLab • Sports dashboard'
  }
  function more(){if(blind())return Viewing.blocked();popup('Command center','<div class="extraNav">'+Object.entries(pages).map(([k,[s,i]])=>btnA(s,"open('"+k+"')",page===k?'primary':'subtle',i)).join('')+'</div>')}
  function nav(){
@@ -73,7 +73,7 @@ const Arena=(()=>{
   if(guarded(page))return open(Viewing.target())
   nav()
   main.setAttribute('data-page','arena')
-  document.title=pages[page][0]+' • FightLab'
+  document.title=pages[page][0]+' • BetLab'
   const extra=page==='home'?btnA(editor?'Finish editing':'Customize','edit()',editor?'primary':'subtle','tune'):page==='live'?Ringside.controls()+btnA('TV mode','tv()','subtle','dots'):page==='alerts'?btnA('Settings','settings()','subtle','tune'):''
   const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask FightLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
   const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>btnA(s+(k==='alerts'&&!hidden()&&alerts.filter(a=>a.at>seenAt).length?' · '+alerts.filter(a=>a.at>seenAt).length:''),"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
@@ -284,7 +284,7 @@ const Arena=(()=>{
   if(hidden())return sub('Updates are hidden by your viewing settings.')
   return list.map(a=>`<button class="ar-notice" onclick="Arena.alertLink(${alerts.indexOf(a)})"><small>${esc(topics[a.type])} · ${when(new Date(a.at).toISOString(),'stamp')} ET</small><strong>${esc(a.message)}</strong></button>`).join('')||sub('No new changes recorded on this device.')
  }
- function inbox(){return '<div id="ar-alerts">'+panel('Recent updates',alertList(alerts)+sub('In-app alerts use your selected feeds while FightLab is open. Background checks cover saved price targets on the server schedule. Headlines link to the reporting source.'))+'</div>'}
+ function inbox(){return '<div id="ar-alerts">'+panel('Recent updates',alertList(alerts)+sub('In-app alerts use your selected feeds while BetLab is open. Background checks cover saved price targets on the server schedule. Headlines link to the reporting source.'))+'</div>'}
 
  function settings(){
   popup('Alert settings',sub('Choose which updates appear on this device. Settings sync to your profile.')+Object.entries(topics).map(([k,v])=>`<label class="ar-check"><span>${v}</span><input type="checkbox" ${config.mute.includes(k)?'':'checked'} onchange="Arena.toggle('mute','${k}')"></label>`).join('')+sub('Line alerts use changes of 2.5 percentage points in margin-removed probabilities. Model changes require 3 points. News reports can be unconfirmed.')+btnA('Done','close()','primary'))
@@ -305,7 +305,7 @@ const Arena=(()=>{
  function edit(){editor=!editor;render()}
  function preferences(){
   return `<section class="panel ar-prefs"><h3>Your dashboard</h3><p>Drag a widget or use its controls. Choose up to eight competitions.</p><div class="ar-controls">${config.sports.map(id=>btnA(sportTitle(id)+' ×',`toggle('sports','${id}');render()`)).join('')}<select aria-label="Add competition" onchange="if(this.value){Arena.toggle('sports',this.value);Arena.render()}">${opts([['','Add sport'],...leagues().filter(([id])=>!config.sports.includes(id))],'')}</select></div>
-  ${['start','haptic'].map((k,i)=>`<label class="ar-check">${i?'Haptics on supported devices':'Start on Home when signing in'}<input type="checkbox" ${config[k]?'checked':''} onchange="Arena.pref('${k}',this.checked)"></label>`).join('')}${btnA('Alert settings','settings()','text')}${btnA('Reset layout','reset()','text')}</section>`
+  <span class="mini">Sign-in opens Best Bets</span><label class="ar-check">Haptics on supported devices<input type="checkbox" ${config.haptic?'checked':''} onchange="Arena.pref('haptic',this.checked)"></label>${btnA('Alert settings','settings()','text')}${btnA('Reset layout','reset()','text')}</section>`
  }
  function widget(k,body){
   const n=config.layout.indexOf(k),large=config.large.includes(k),off=config.hidden.includes(k)
@@ -488,10 +488,10 @@ const Arena=(()=>{
    pipView=view
    view.addEventListener('pagehide',()=>{if(pipView===view)pipView=null},{once:true})
    const doc=view.document,style=doc.createElement('style')
-   doc.title='FightLab scores'
+   doc.title='BetLab scores'
    style.textContent='body{color:#f3f6ff;background:#10131c;font:600 16px/1.45 system-ui;margin:16px}section{padding:10px 0;border-top:1px solid #334158}strong{display:block;font-size:1.25rem;color:#70eed1}header,small{color:#a6b6cd;font-size:13px}header{margin-bottom:10px;letter-spacing:.08em}'
    doc.head.append(style);paintFloat()
-  }catch{if(version===pipVersion){float();notify('Using floating scores inside FightLab.')}}
+  }catch{if(version===pipVersion){float();notify('Using floating scores inside BetLab.')}}
  }
  function tv(){
   const on=document.body.classList.toggle('ar-tv')
@@ -500,7 +500,7 @@ const Arena=(()=>{
  }
  function search(){
   if(blind())return Viewing.blocked()
-  popup('Search FightLab','<input id="ar-query" class="ar-full" type="search" placeholder="Fighter, team, event, ticket or statistic" oninput="Arena.find(this.value)"><div id="ar-found"></div>',true)
+  popup('Search BetLab','<input id="ar-query" class="ar-full" type="search" placeholder="Fighter, team, event, ticket or statistic" oninput="Arena.find(this.value)"><div id="ar-found"></div>',true)
   el('ar-query').focus();find('')
  }
  function find(query){

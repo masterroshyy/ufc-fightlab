@@ -143,7 +143,8 @@ const Engine=(()=>{
  // secondary, every term glossed where it appears).
  function moneyLine(p){
   const g=scaledStake(p),win=g*(p.odds_decimal-1)
-  return '<div class="eng-money" data-mid="'+p.pick_id+'"><b>'+dollars(g)+'</b> on this bet → win <b class="green">'+dollars(win)+'</b> · back <b>'+dollars(g+win)+'</b></div>'
+  const source=generation().stakes.has(p.pick_id)?'On slip':'Ledger'
+  return `<div class="eng-money" data-mid="${p.pick_id}"><span>${source} <b>${dollars(g)}</b></span><span>To win <b class="eng-win">${dollars(win)}</b></span></div>`
  }
  function splitLineFor(r,n){
   if(!r||pool.split<2)return ''
@@ -167,7 +168,11 @@ const Engine=(()=>{
   pool.results=null
   syncChips();refreshMoney();refreshSlip();scheduleAuto()
  }
- function heroSlideEnd(){render()}
+ function heroSlideEnd(){
+  const keepFocus=typeof document!=='undefined'&&document.activeElement?.classList?.contains('eng-range')
+  render()
+  if(keepFocus)document.querySelector('.eng-range')?.focus({preventScroll:true})
+ }
  function syncChips(){
   if(typeof document==='undefined')return
   document.querySelectorAll('.eng-herofield .eng-chip').forEach(b=>{
@@ -187,7 +192,8 @@ const Engine=(()=>{
  function refreshSlip(){
   if(typeof document==='undefined'||!feed)return
   const b=el('engSlipBody');if(b)b.innerHTML=slipBodyHTML()
-  const t=el('engSlipTitle');if(t)t.textContent='Best bets for your '+dollars(pool.amount)
+  const t=el('engSlipTitle');if(t)t.textContent=slipTitle()
+  const split=el('engAllocation');if(split)split.innerHTML=allocationHTML()
  }
  function confWord(c){return c>=70?'High':c>=50?'Solid':c>=35?'Fair':'Low'}
  function bestAm(p){
@@ -206,9 +212,9 @@ const Engine=(()=>{
   return map[String(b).toLowerCase()]||cap(String(b).replace(/[-_]/g,' '))
  }
  function slipBest(p){
-  if(p.best_price_american!=null&&+p.best_price_american!==+p.odds_american)return {am:+p.best_price_american,book:p.best_book}
-  const bp=bestAm(p)
-  return bp!=null?{am:bp,book:p.best_book}:null
+  const bp=p.best_price_american==null?bestAm(p):+p.best_price_american
+  const dk=dec(p.odds_american)
+  return p.best_book&&Number.isFinite(bp)&&dk&&dec(bp)>dk?{am:bp,book:p.best_book}:null
  }
  function panelPlain(pan){
   const sp=pan.spread
@@ -243,13 +249,13 @@ const Engine=(()=>{
   h+='<div>'
    +kv('The model says',pct(p.model_prob,0)+' chance')
    +kv('The price implies',pct(p.market_prob,0)+' chance')
-   +kv('Edge',epct(p.edge))
+   +kv('Edge',pp(p.edge))
    +'</div>'
-   +'<p>Edge = how much better than the price the model thinks this is.</p>'
+   +'<p>Edge is the difference between the model and market probabilities, in percentage points.</p>'
    +'<div>'
    +kv('Price (DraftKings)',am(p.odds_american))
-  const bp=isPick?bestAm(p):null
-  if(bp!=null)h+=kv('Best price',am(bp)+' at '+esc(p.best_book))
+  const bp=isPick?slipBest(p):null
+  if(bp)h+=kv('Best price',am(bp.am)+' at '+esc(bookName(bp.book)))
   if(!isPick&&p.target_american)h+=kv('Target price',am(p.target_american))
   h+='</div>'
   const pan=p.panel
@@ -261,11 +267,11 @@ const Engine=(()=>{
    h+='</div><p>'+esc(panelPlain(pan))+'</p>'
   }
   if(p.confidence!=null){
-   h+='<div>'+kv('Confidence',p.confidence+' · '+confWord(p.confidence))+'</div>'
+   h+='<div>'+kv('Confidence score',p.confidence+' · '+confWord(p.confidence))+'</div>'
    if(p.confidence===49)h+='<p>Capped: bets like this'+(p.segment?' ('+esc(p.segment)+'s)':'')+' are held at 49 until they have proven themselves.</p>'
   }
   if(p.news_flag)h+='<p class="red">News check · '+esc(p.news_flag)+'</p>'
-  if(isPick)h+=whatIf(p,'engWhyOut')
+  if(isPick)h+=whatIf(p,'engWhyOut-'+slot+'-'+id)
   const due=dueLabel(p)
   h+='<p class="muted">'+(due?'Starts '+esc(due):'')+(p.model_version?' · Model '+esc(p.model_version):'')+'</p>'
   const box=typeof document!=='undefined'?document.getElementById('why-'+(slot?slot+'-':'')+kind+'-'+id):null
@@ -287,7 +293,8 @@ const Engine=(()=>{
   const back=stake*p.odds_decimal,win=back-stake,need=1/p.odds_decimal
   let h=''
   if(p.why)h+='<p>'+esc(p.why)+'</p>'
-  h+='<p>The model says <b>~'+pct(p.model_prob,0)+'</b> to win. The price only needs <b>~'+pct(need,0)+'</b> to break even — the model thinks this one wins more often than the price gives it credit for. That gap is the edge: <b class="green">'+epct(p.edge)+'</b>.</p>'
+  h+='<p><b>'+esc(p.selection)+'</b>'+(p.opponent?' vs '+esc(p.opponent):'')+' · '+esc(sportOf(p))+'</p>'
+  h+='<p>The model gives this pick a <b>'+pct(p.model_prob)+'</b> chance to win. The break-even probability at this price is <b>'+pct(need)+'</b>. The model edge over the market estimate of '+pct(p.market_prob)+' is <b class="eng-win">'+pp(p.edge)+'</b>.</p>'
   h+='<div class="eyebrow">The math on your '+dollars(stake)+'</div><div>'
    +kv('Price ('+esc(p.book||'DraftKings')+')',am(p.odds_american)+' ('+N(p.odds_decimal,2)+')')
    +kv('If it wins','back '+dollars(back)+' · profit '+dollars(win))
@@ -302,7 +309,7 @@ const Engine=(()=>{
    h+='<div>'+kv('Model panel',label)+'</div><p>'+esc(panelPlain(pan))+'</p>'
   }
   if(p.confidence!=null){
-   h+='<div>'+kv('Confidence',p.confidence+' · '+confWord(p.confidence))+'</div>'
+   h+='<div>'+kv('Confidence score',p.confidence+' · '+confWord(p.confidence))+'</div>'
    const reason=p.confidence_reason||p.conf_reason
    if(reason)h+='<p>'+esc(reason)+'</p>'
    else if(p.confidence===49)h+='<p>Capped at 49: bets like this'+(p.segment?' ('+esc(p.segment)+'s)':'')+' are held there until they have proven themselves.</p>'
@@ -324,12 +331,12 @@ const Engine=(()=>{
   if(btn)btn.setAttribute('aria-expanded',String(willOpen))
   if(willOpen&&box.scrollIntoView)box.scrollIntoView({block:'nearest'})
  }
+ // Fork (BetLab): expand only the remaining lines of this slip in place.
  function morePicks(){
-  if(typeof document==='undefined')return
-  const d=document.getElementById('engAllDetails')
-  if(d){d.open=true;d.scrollIntoView({block:'start'});return}
-  const s=document.getElementById('engExplore')
-  if(s)s.scrollIntoView({block:'start'})
+  const rest=el('engSlipRest'),button=el('engSlipMore')
+  if(!rest||!button)return
+  rest.hidden=!rest.hidden
+  button.setAttribute('aria-expanded',String(!rest.hidden))
  }
  // -- group paper slips (fork change: the slip can be PLACED —
  // saved to the account's own paper portfolio via /api/slips
@@ -457,7 +464,7 @@ const Engine=(()=>{
   return '<div class="eng-confoot"><span>Confidence <b>'+c+'</b> · '+word+'</span><span class="tp-bar eng-confbar" aria-hidden="true"><i style="width:'+c+'%"></i></span></div>'
  }
  function pickCard(p,rankLabel,slot,top){
-  const due=dueLabel(p),onSlip=slipStakeFor(p.pick_id)
+  const due=dueLabel(p)
   return '<article class="tp-card eng-card eng-pcard'+(top?' eng-top':'')+'">'
    +matchupHTML(p)
    +'<div class="eng-pcard-main">'
@@ -465,12 +472,10 @@ const Engine=(()=>{
    +'<div class="tp-pick"><h3>'+esc(p.selection)+'</h3><b>'+am(p.odds_american)+'</b></div>'
    +'<p class="tp-match">vs '+esc(p.opponent||'')+' · '+esc(p.lane_label||cap(p.lane||''))+'</p>'
    +moneyLine(p)
-   +'<div class="eng-bigpct"><b>~'+pct(p.model_prob,0)+'</b><span>model chance to win</span></div>'
-   +'<dl><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Price implies</dt><dd>~'+pct(p.market_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+epct(p.edge)+'</dd></div></dl>'
+   +'<dl><div><dt>Model</dt><dd>'+pct(p.model_prob,1)+'</dd></div><div><dt>Market</dt><dd>'+pct(p.market_prob,1)+'</dd></div><div><dt>Edge</dt><dd class="eng-win">'+pp(p.edge)+'</dd></div></dl>'
    +'<div class="tp-bar" aria-hidden="true"><i style="width:'+(p.model_prob*100)+'%"></i><em style="left:'+(p.market_prob*100)+'%"></em></div>'
    +confRow(p)
    +bestLine(p)
-   +(onSlip?'<p class="eng-onslip">On your slip: put '+dollars(onSlip.stake)+' → win '+dollars(onSlip.win)+'</p>':'')
    +'<div class="tp-foot">'+verdictBadge(p)+'<span class="eng-whybtn">Why this bet'+whyInfo('pick',p.pick_id,slot)+'</span></div>'
    +'<div class="eng-why" id="why-'+(slot?slot+'-':'')+'pick-'+p.pick_id+'" hidden></div>'
    +'</div></article>'
@@ -480,9 +485,9 @@ const Engine=(()=>{
  // One quiet line, never louder than the edge. best_price may arrive
  // as American odds or decimal; normalize to American for display.
  function bestLine(p){
-  const bp=bestAm(p)
-  if(bp==null)return ''
-  return '<div class="eng-bestline">DK '+am(p.odds_american)+' · Best <b>'+am(bp)+'</b> ('+esc(p.best_book)+')</div>'
+  const bp=slipBest(p)
+  if(!bp)return ''
+  return '<div class="eng-bestline">DK '+am(p.odds_american)+' · Best <b>'+am(bp.am)+'</b> ('+esc(bookName(bp.book))+')</div>'
  }
  // -- the question bar's filters (fork change: the hero asks —
  // how much, which sport, how soon; Auto/All is the default for
@@ -563,14 +568,13 @@ const Engine=(()=>{
  }
  function shortBlock(){
   const sl=shortlist()
-  if(sl.empty)return '<div class="eng-short"><div class="sectiontitle"><h3>Best soonest bets for your money</h3></div><div class="note">'+esc(sl.empty)+'</div></div>'
+  if(sl.empty)return '<div class="eng-short"><div class="sectiontitle"><h3>Upcoming picks</h3></div><div class="note">'+esc(sl.empty)+'</div></div>'
   if(!sl.list.length)return ''
   shortIds=sl.list.map(p=>p.pick_id)
-  return '<div class="eng-short"><div class="sectiontitle"><h3>Best soonest bets for your money</h3></div>'
-   +'<div class="eng-short-sub"><b>'+esc(sl.label)+'</b> · ranked by biggest profit at your stake</div>'
-   +'<div class="note">How this list is picked: the soonest games first, then the biggest profit at your money. Edge breaks ties.</div>'
-   +sl.list.map((p,i)=>pickCard(p,'#'+(i+1)+' · Soonest profit','short')).join('')
-   +'<div class="eng-cta">'+btn('Simulate these','Engine.simShortlist()','primary full','bolt')+'</div></div>'
+  return '<div class="eng-short"><div class="sectiontitle"><h3>Upcoming picks</h3></div>'
+   +'<div class="eng-short-sub"><b>'+esc(sl.label)+'</b> · Ranked by potential profit, then model edge.</div>'
+   +'<div class="eng-car" role="region" aria-label="Upcoming picks" tabindex="0">'+sl.list.map((p,i)=>pickCard(p,'#'+(i+1)+' · '+sportOf(p),'short')).join('')+'</div>'
+   +'<div class="eng-cta">'+btn('Simulate upcoming picks','Engine.simShortlist()','primary full','bolt')+'</div></div>'
  }
  // -- the slip (fork change: the page hands them the answer —
  // the engine generates a ready-made slip for the amount put
@@ -585,24 +589,32 @@ const Engine=(()=>{
  // slip lines use whole dollars when the amount is whole
  // ($30 → win $285); cents appear only when they are real.
  const dollars0=n=>{if(n==null||!isFinite(n))return '—';const v=Math.round(n*100)/100;return '$'+(v%1===0?Math.abs(v).toLocaleString('en-US'):Math.abs(v).toFixed(2))}
+ // Fork (BetLab): use the generated lines and totals verbatim. Odds and
+ // opponents also stay available when the compact layout uses short names.
  function slipLine(l){
-  const p=l.p,due=dueLabel(p)
-  return '<div class="eng-slipitem"><div class="eng-slipline" data-slip="'+p.pick_id+'">'
-   +engAvatar(p,26)
-   +'<span class="eng-slipmain"><span class="eng-slipname">'+esc(shortName(p))+' to win</span>'
-   +(due?'<span class="eng-slipdue">'+esc(due)+'</span>':'')+'</span>'
-   +'<span class="eng-slipnums">put <b>'+dollars0(l.stake)+'</b> → win <b class="green">'+dollars0(l.win)+'</b></span>'
-   +'<button type="button" class="eng-info" aria-label="Why this bet" aria-expanded="false" onclick="Engine.slipWhy('+p.pick_id+',this)">i</button>'
-   +'</div>'
-   +'<div class="eng-why eng-slipwhy" id="why-slip-pick-'+p.pick_id+'" hidden></div></div>'
+  const p=l.p,due=dueLabel(p),id=p.pick_id
+  const opponent=p.opponent?' vs '+esc(p.opponent):''
+  return `<div class="eng-slipitem">
+   <div class="eng-slipline" data-slip="${id}">
+    ${engAvatar(p,34)}
+    <span class="eng-slipmain">
+     <span class="eng-slipname"><span class="eng-fullname">${esc(p.selection)}</span><span class="eng-shortname">${esc(shortName(p))}</span></span>
+     <span class="eng-slipdue">${esc(due)}<span class="eng-opponent">${opponent}</span></span>
+    </span>
+    <span class="eng-slipprice">${am(p.odds_american)}</span>
+    <span class="eng-slipnums"><b><span class="eng-sr">Stake </span>${dollars0(l.stake)}</b><b class="eng-win"><span class="eng-sr">Potential profit </span>${dollars0(l.win)}</b></span>
+    <button type="button" class="eng-info" aria-label="Why this bet · ${esc(p.selection)}" aria-expanded="false" aria-controls="why-slip-pick-${id}" onclick="Engine.slipWhy(${id},this)">i</button>
+   </div>
+   <div class="eng-why eng-slipwhy" id="why-slip-pick-${id}" hidden></div>
+  </div>`
  }
  function slipTotalsHTML(gen){
   if(!gen||!gen.lines.length)return ''
-  return '<div class="eng-slipamount eng-slipamount2">'
-   +'<div><small>Total in</small><b>'+dollars(gen.placed)+'</b></div>'
-   +'<div><small>All hit: back</small><b>'+dollars(gen.allBack)+'</b></div></div>'
-   +'<div class="eng-slipsub">'+dollars(gen.placed)+' in · All hit: '+dollars(gen.allBack)+' back · Profit '+dollars(gen.allBack-gen.placed)
-   +(gen.leftover>0?' · '+dollars(gen.leftover)+' left over':'')+'</div>'
+  return `<div class="eng-slipamount">
+    <div><small>Total stake</small><b>${dollars(gen.placed)}</b></div>
+    <div><small>Return if all win</small><b>${dollars(gen.allBack)}</b></div>
+    <div><small>Profit if all win</small><b class="eng-win">${dollars(gen.allBack-gen.placed)}</b></div>
+   </div>`
  }
  // -- visual identity (fork change, Sarmad's direction: his
  // scoreboard's look on our cards) — team logos from the same
@@ -663,44 +675,75 @@ const Engine=(()=>{
    +'<span class="eng-mvs">vs</span>'
    +'<span class="eng-mside eng-mright">'+engAvatar({...p,selection:p.opponent||''},34)+'<b>'+esc(p.opponent||'')+'</b></span></div>'
  }
- function slipStakeFor(id){
-  const l=generation().lines.find(x=>x.p.pick_id===id)
-  return l?{stake:l.stake,win:l.win}:null
+ function slipTitle(){
+  const n=generation().lines.length
+  return 'Paper slip'+(n?' · '+num(n)+(n===1?' pick':' picks'):'')
  }
  function slipBodyHTML(){
   if(!filtPicks().length)return note(esc(emptyMsg()))
   const gen=generation()
-  if(!gen.lines.length)return '<div class="eng-slipmore">'+dollars(pool.amount)+' left over — not enough good bets right now.</div>'
+  if(!gen.lines.length)return note(dollars(pool.amount)+' left over. No picks qualify at this amount.')
   const MAX=5,lines=gen.lines
   const shown=lines.length>MAX?lines.slice(0,MAX-1):lines
-  let body='<div class="eng-sliplines">'+shown.map(slipLine).join('')+'</div>'
+  let body=`<div class="eng-columns" aria-hidden="true"><span>Selection · ET</span><span class="eng-slipprice">Odds</span><span>Stake</span><span>To win</span></div>
+   <div class="eng-sliplines">${shown.map(slipLine).join('')}</div>`
   if(lines.length>shown.length){
    const rest=lines.slice(shown.length),restIn=rest.reduce((a,l)=>a+l.stake,0)
-   body+='<button type="button" class="eng-slipmore eng-slipmorebtn" onclick="Engine.morePicks()">+ '+num(rest.length)+' more pick'+(rest.length>1?'s':'')+', '+dollars(restIn)+' in</button>'
+   body+=`<div id="engSlipRest" hidden>${rest.map(slipLine).join('')}</div>
+    <button type="button" class="eng-slipmorebtn" id="engSlipMore" aria-expanded="false" aria-controls="engSlipRest" onclick="Engine.morePicks()">
+     <span>Show ${num(rest.length)} more · ${dollars(restIn)} staked</span><span>Show fewer picks</span>${icon('down',16)}
+    </button>`
   }
-  if(gen.leftover>0)body+='<div class="eng-slipmore">'+dollars(gen.leftover)+' left over — not enough good bets to place it all.</div>'
-  body+='<div id="engSlipTotals">'+slipTotalsHTML(gen)+'</div>'
-  body+='<p class="eng-slipnote">Results come in as each game finishes — this page updates at the daily noon check.</p>'
+  if(gen.leftover>0)body+='<div class="eng-slipmore">'+dollars(gen.leftover)+' left over. No additional stake fits the current picks.</div>'
+  body+='<div id="engSlipTotals" aria-live="polite">'+slipTotalsHTML(gen)+'</div>'
+  // Flag the original generator's occasional cap overrun without changing the engine or API.
+  if(gen.lines.some(l=>l.stake>GEN.cap)){
+   body+='<p class="eng-warning" role="alert">This slip exceeds the '+dollars0(GEN.cap)+' limit on at least one pick. Review the stakes before saving.</p>'
+  }
   body+=placeRowHTML(gen)
+  body+='<p class="eng-slipnote">Paper only. Results update daily at noon.</p>'
   return body
  }
+ // Fork (BetLab): visualize allocated stakes only. Never size or round a line here.
+ function allocationHTML(){
+  const totals=new Map()
+  for(const {p,stake} of generation().lines){
+   const sport=sportOf(p)||'Other'
+   totals.set(sport,(totals.get(sport)||0)+stake)
+  }
+  if(!totals.size)return ''
+  const groups=[...totals]
+  return `<div class="eng-flabel">Stake by sport</div>
+   <div aria-hidden="true" class="eng-distribution">${groups.map(([,v])=>`<i style="flex:${v}"></i>`).join('')}</div>
+   <div class="eng-key">${groups.map(([sport,v])=>`<span>${esc(sport)} <b>${dollars0(v)}</b></span>`).join('')}</div>`
+ }
  function slipBlock(){
-  const chip=(pressed,js,label,tiny)=>'<button type="button" class="btn eng-chip'+(tiny?' tiny':'')+'" aria-pressed="'+pressed+'" onclick="'+js+'">'+label+'</button>'
-  const ctl='<div class="eng-slipctl"><div class="eng-qrow"><div class="eng-qtext eng-q1">How much do you wanna put in?</div><span class="eng-slideval" id="engSlideVal">'+dollars(pool.amount)+'</span></div>'
-   +'<div class="eng-field eng-herofield"><div class="eng-ctlrow">'
-   +[50,100,200,400].map(n=>chip(pool.amount===n,'Engine.amtChip('+n+')','$'+n)).join('')
-   +'<span class="eng-amt"><i>$</i><input type="number" min="0" step="5" value="'+pool.amount+'" aria-label="Total amount to put in" onchange="Engine.amtSet(this.value)"></span></div></div>'
-   +slideRow(25,1000,5,pool.amount,'Total amount to put in')
-   +'<div class="eng-filterrow">'
-   +'<span class="eng-filtergrp">'
-   +[['auto','Auto'],['tonight','Tonight'],['2days','Next 2 days'],['week','This week']].map(([k,l])=>chip(pool.when===k,'Engine.poolWhen(\''+k+'\')',l,true)).join('')+'</span>'
-   +'<span class="eng-filtergrp">'
-   +chip(pool.sport==='all','Engine.poolSport(\'all\')','All',true)
-   +sportsPresent().map(sp=>chip(pool.sport===sp.key,'Engine.poolSport(\''+sp.key+'\')',esc(sp.label),true)).join('')+'</span>'
-   +'</div></div>'
-  return '<section class="panel eng-panel">'
-   +'<div class="sectiontitle"><h3 id="engSlipTitle">Best bets for your '+dollars(pool.amount)+'</h3><span class="mini">'+esc(when(feed.generated_at,'full'))+'</span></div>'
-   +'<div id="engSlipBody">'+slipBodyHTML()+'</div>'+ctl+'</section>'
+  const chip=(pressed,js,label)=>'<button type="button" class="btn eng-chip" aria-pressed="'+pressed+'" onclick="'+js+'">'+label+'</button>'
+  const group=(name,items)=>`<div class="eng-filtergrp" role="group" aria-label="${name}">
+    <span class="eng-flabel">${name}</span><div>${items}</div>
+   </div>`
+  const timing=[['auto','Auto'],['tonight','Tonight'],['2days','Next 2 days'],['week','This week']]
+  const ctl=`<section class="panel eng-panel eng-slipctl" aria-labelledby="engBudget">
+   <div class="eng-qrow"><h3 id="engBudget">${icon('tune',20)}Slip amount</h3><span class="eng-slideval" id="engSlideVal">${dollars(pool.amount)}</span></div>
+   <div class="eng-field eng-herofield"><div class="eng-ctlrow">
+    ${[50,100,200,400].map(n=>chip(pool.amount===n,'Engine.amtChip('+n+')','$'+n)).join('')}
+    <label class="eng-amt"><i>$</i><input type="number" inputmode="decimal" min="0" step="5" value="${pool.amount}" aria-label="Total amount to put in" onchange="Engine.amtSet(this.value)"></label>
+   </div></div>
+   ${slideRow(25,1000,5,pool.amount,'Total amount to put in')}
+   <div class="eng-filterrow">
+    ${group('When',timing.map(([k,l])=>chip(pool.when===k,"Engine.poolWhen('"+k+"')",l)).join(''))}
+    ${group('Sport',chip(pool.sport==='all',"Engine.poolSport('all')",'All')+
+     sportsPresent().map(sp=>chip(pool.sport===sp.key,"Engine.poolSport('"+esc(sp.key)+"')",esc(sp.label))).join(''))}
+   </div>
+   <div id="engAllocation">${allocationHTML()}</div>
+   <p class="eng-guide">Select ${icon('info',16)} to see a pick’s odds, model and payout.</p>
+  </section>`
+  return `<div class="eng-hero">
+   <section class="panel eng-panel eng-ticket" aria-labelledby="engSlipTitle">
+    <div class="sectiontitle"><h3>${icon('bets',20)}<span id="engSlipTitle">${slipTitle()}</span></h3><span class="mini">${esc(when(feed.generated_at,'full'))}</span></div>
+    <div id="engSlipBody">${slipBodyHTML()}</div>
+   </section>${ctl}
+  </div>`
  }
  function simShortlist(){
   if(!shortIds.length)return
@@ -736,24 +779,22 @@ const Engine=(()=>{
  function exploreBlock(){
   const byEdge=rankedPicks()
   if(!byEdge.length)return ''
-  const ranked=displayPicks(),top=byEdge[0],s=feed.simulation
+  const ranked=displayPicks()
   const chip=(pressed,js,label)=>'<button type="button" class="btn eng-chip" aria-pressed="'+pressed+'" onclick="'+js+'">'+label+'</button>'
-  const summary='<p class="eng-summary"><b>'+num(byEdge.length)+' picks</b><span class="eng-dot">·</span>Top edge <b class="green">'+epct(top.edge)+'</b>'
-   +(s?'<span class="eng-dot">·</span><b>'+pct(s.p_profit,0)+'</b> profit chance':'')+'</p>'
-  const gloss=note('Edge = how much better than the price the model thinks a pick is. The slip above is generated for your amount — best value first, every dollar placed or named as left over.')
-  const sortRow='<div class="eng-sortrow"><span class="eng-flabel">Sort</span>'
-   +[['edge','Best edge'],['soon','Soonest'],['prize','Biggest prize']].map(([k,l])=>chip(pool.sort===k,'Engine.poolSort(\''+k+'\')',l)).join('')+'</div>'
+  const summary='<p class="eng-summary"><b>'+num(ranked.length)+' of '+num(byEdge.length)+' picks</b> match your filters. The edge compares the model with the market after removing the bookmaker’s margin.</p>'
+  const sortRow='<div class="eng-sortrow"><h3>Compare picks</h3><div role="group" aria-label="Sort picks">'
+   +[['edge','Best edge'],['soon','Soonest'],['prize','Highest profit']].map(([k,l])=>chip(pool.sort===k,'Engine.poolSort(\''+k+'\')',l)).join('')+'</div></div>'
   const carPicks=ranked.slice(0,12)
-  const car=ranked.length?'<div class="eng-carwrap"><div class="eng-car" id="engCar">'+carPicks.map((p,i)=>pickCard(p,'#'+(i+1)+(i===0?' · Top bet':''),'',i===0)).join('')+'</div></div>':''
-  const rows=ranked.map((p,i)=>'<div class="eng-drow"><span class="eng-drank">'+(i+1)+'</span><span class="eng-dname">'+engAvatar(p,20)+' '+esc(p.selection)+'</span><span class="eng-dodds">'+am(p.odds_american)+'</span><span class="eng-dedge">'+epct(p.edge)+'</span><span class="eng-dstake" data-dstake="'+p.pick_id+'">'+dollars(scaledStake(p))+'</span></div>').join('')
+  const car=ranked.length?'<div class="eng-carwrap"><div class="eng-car" id="engCar" tabindex="0" role="region" aria-label="Ranked picks">'+carPicks.map((p,i)=>pickCard(p,'#'+(i+1)+' · '+sportOf(p),'',i===0)).join('')+'</div></div>':''
+  const rows=ranked.map((p,i)=>'<div class="eng-drow"><span class="eng-drank">'+(i+1)+'</span><span class="eng-dname">'+engAvatar(p,20)+' '+esc(p.selection)+'</span><span class="eng-dodds">'+am(p.odds_american)+'</span><span class="eng-dedge">'+pp(p.edge)+'</span><span class="eng-dstake" data-dstake="'+p.pick_id+'">'+dollars(scaledStake(p))+'</span></div>').join('')
   const all=ranked.length?'<details id="engAllDetails"><summary>All '+num(ranked.length)+' picks</summary><div class="eng-digest">'+rows+'</div></details>':''
   const search='<div class="eng-search"><span class="eng-flabel">Search a fight or game</span>'
    +'<input type="search" placeholder="Try a name — Morales, Lakers, Brady…" aria-label="Search a fight or game" oninput="Engine.searchQ(this.value)">'
    +'<div id="engSearchOut"></div><div id="engSimCard"></div></div>'
   const passLine=feed.passes.length?'<div class="note">Waiting on price: '+feed.passes.map(p=>'<b>'+esc(String(p.selection).split(' ').slice(-1)[0])+' '+am(p.target_american)+'</b>').join(' · ')+'</div>':''
   return '<section class="panel eng-panel" id="engExplore">'
-   +'<div class="sectiontitle"><h3>Change the plan</h3></div>'
-   +summary+gloss+shortBlock()+sortRow+car+all+search+passLine
+   +'<div class="sectiontitle"><h3>Explore picks</h3></div>'
+   +summary+shortBlock()+sortRow+car+all+search+passLine
    +'</section>'
  }
  // -- search the priced universe: the engine's picks and its
@@ -762,8 +803,8 @@ const Engine=(()=>{
  // simulator covers hypothetical matchups. --
  function searchIndex(){
   if(!feed)return []
-  const picks=feed.picks.map(p=>({kind:'pick',id:p.pick_id,label:p.selection+' vs '+(p.opponent||''),sub:(p.lane_label||cap(p.lane||''))+' · '+am(p.odds_american)+' · Edge '+epct(p.edge),p}))
-  const passes=feed.passes.map(p=>({kind:'pass',id:p.event_id,label:p.selection+' vs '+(p.opponent||''),sub:'Engine pass · target '+am(p.target_american)+' · Edge '+epct(p.edge),p}))
+  const picks=feed.picks.map(p=>({kind:'pick',id:p.pick_id,label:p.selection+' vs '+(p.opponent||''),sub:(p.lane_label||cap(p.lane||''))+' · '+am(p.odds_american)+' · Edge '+pp(p.edge),p}))
+  const passes=feed.passes.map(p=>({kind:'pass',id:p.event_id,label:p.selection+' vs '+(p.opponent||''),sub:'Engine pass · target '+am(p.target_american)+' · Edge '+pp(p.edge),p}))
   return [...picks,...passes]
  }
  function searchQ(v){
@@ -784,13 +825,13 @@ const Engine=(()=>{
    +'<p class="tp-match">vs '+esc(p.opponent||'')+' · '+esc(p.lane_label||p.sport||cap(p.lane||''))+'</p>'
    +(isPick?moneyLine(p):'')
    +(isPick
-     ?'<dl><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Price implies</dt><dd>~'+pct(p.market_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+epct(p.edge)+'</dd></div></dl>'
+     ?'<dl><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Price implies</dt><dd>~'+pct(p.market_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+pp(p.edge)+'</dd></div></dl>'
       +'<div class="tp-bar" aria-hidden="true"><i style="width:'+(p.model_prob*100)+'%"></i><em style="left:'+(p.market_prob*100)+'%"></em></div>'
       +confRow(p)
-     :'<dl><div><dt>Target price</dt><dd>'+(p.target_american?am(p.target_american):'—')+'</dd></div><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+epct(p.edge)+'</dd></div></dl>')
+     :'<dl><div><dt>Target price</dt><dd>'+(p.target_american?am(p.target_american):'—')+'</dd></div><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+pp(p.edge)+'</dd></div></dl>')
    +'<div>'
    +kv('Engine suggests on this one',isPick?dollars(p.stake):'—')
-   +kv('On your slip',isPick?dollars(scaledStake(p)):'—')
+   +kv('On your slip',isPick&&generation().stakes.has(p.pick_id)?dollars(scaledStake(p)):'—')
    +'</div>'
    +(isPick?bestLine(p):'')
    +'<div class="tp-foot">'+(isPick?verdictBadge(p):'')+'<span class="eng-whybtn">Why this bet'+whyInfo(kind,id,'sim')+'</span></div>'
@@ -825,7 +866,7 @@ const Engine=(()=>{
   +'<details data-ticket="engine-'+p.pick_id+'"><summary>How this was priced</summary>'
   +groq
   +kv('Engine model',pct(p.model_prob))+kv('Market, no vig',pct(p.market_prob))+kv('Edge',pp(p.edge))+kv('After stress',pct(stress))
-  +(p.confidence==null?'':kv('Confidence',p.confidence+' / 100'))+panelRows(p)+kv('Segment',esc(cap(p.segment||'')))+kv('Model version',esc(p.model_version))
+  +(p.confidence==null?'':kv('Confidence score',p.confidence+' / 100'))+panelRows(p)+kv('Segment',esc(cap(p.segment||'')))+kv('Model version',esc(p.model_version))
   +kv('Priced',esc(when(p.priced_at,'stamp'))+' ET · DraftKings')
   +'<p>Locked in the paper ledger before the event. Locked picks are immutable — the engine cannot edit or delete a loser after the fact.</p></details></article>'
  }
@@ -853,7 +894,7 @@ const Engine=(()=>{
   if(feed.passes.length)body+='<div class="eyebrow eng-hero-sub">Target prices · engine passes</div>'
    +'<div class="dk"><div class="dk-grid">'+feed.passes.map(passTicket).join('')+'</div></div>'
   body+=note('Every locked pick as its full ticket, ranked by edge — how it was priced, the model panel’s verdict and the stress test. Passes sit beneath at the target price that would change the engine’s mind.')
-  return panel('Full tickets'+info('panel','model panel'),body)
+  return panel('Full tickets'+info('panel','model panel'),'<details><summary>View '+num(ranked.length)+' tickets and '+num(feed.passes.length)+' target prices</summary>'+body+'</details>')
  }
 
  // -- the view toggle (fork change: two ways into Best Bets —
@@ -865,7 +906,10 @@ const Engine=(()=>{
    +'<button type="button" aria-pressed="'+(bbTab==='place')+'" onclick="Engine.betsTab(\'place\')">Place bets</button>'
    +'<button type="button" aria-pressed="'+(bbTab==='results')+'" onclick="Engine.betsTab(\'results\')">Paper results</button></div>'
  }
- function setBetsTab(t){bbTab=t==='results'?'results':'place';placedNotice=null;slipConfirmId=null;render()}
+ function setBetsTab(t){
+  bbTab=t==='results'?'results':'place';placedNotice=null;slipConfirmId=null;render()
+  if(typeof document!=='undefined')document.querySelector?.('.eng-bettabs [aria-pressed=true]')?.focus?.({preventScroll:true})
+ }
 
  // -- paper results (fork change: how the paper trading is
  // doing, at a glance — computed from the feed's own settled
@@ -892,10 +936,10 @@ const Engine=(()=>{
    +'</div>'
   if(g){
    body+='<div class="eng-gatebar"><div class="tp-bar" aria-hidden="true"><i style="width:'+Math.min(100,(g.settled/g.needed)*100)+'%"></i></div>'
-    +'<p>'+num(g.settled)+' of '+num(g.needed)+' bets settled — the gate needs '+num(g.needed)+' plus positive ROI and positive CLV before real money is even discussed.'
-    +(g.failing&&g.failing.length?' Still to earn: '+esc(g.failing.join(' · '))+'.':' Every check passes.')+'</p></div>'
+    +'<p><b>'+esc(laneLabelFor(g))+'</b> · '+num(g.settled)+' of '+num(g.needed)+' bets settled for model validation.'
+    +(g.failing&&g.failing.length?' '+num(g.failing.length)+' checks still pending.':' All checks passed.')+'</p></div>'
   }
-  if(!st.n)return panel('The engine\'s own paper trading',body+note('No results yet — the first games settle at today\'s noon run.'))
+  if(!st.n)return panel('Engine record · All sports',body+note('No settled results in this feed yet.'))
   const byLane=new Map()
   for(const b of feed.settled){
    if(!byLane.has(b.lane))byLane.set(b.lane,{label:laneLabelFor(b),n:0,w:0,l:0,push:0,profit:0})
@@ -911,7 +955,7 @@ const Engine=(()=>{
     +(b.clv!=null?'<span class="eng-dclv">CLV '+epct(b.clv)+'</span>':'')
     +'<span class="eng-dprofit '+color(b.profit)+'">'+sd(b.profit)+'</span></div>'
   }).join('')
-  return panel('The engine\'s own paper trading',body)
+  return panel('Engine record · All sports',body)
  }
  // -- the group's own placed slips (fork change: the Paper
  // results dashboard leads with OUR paper bets — every slip
@@ -941,8 +985,8 @@ const Engine=(()=>{
    +'<details><summary>See the bets</summary>'+rows+'</details>'+foot+'</article>'
  }
  function groupBlock(){
-  if(groupSlips===null)return panel('Our paper bets',note(slipsError?'Could not load your paper bets — reopen this tab in a moment.':'Loading your paper bets…'))
-  if(!groupSlips.length)return panel('Our paper bets',note('No paper bets placed yet — generate a slip and tap Place these paper bets.'))
+  if(groupSlips===null)return panel('Your paper slips',note(slipsError?'Could not load your paper bets — reopen this tab in a moment.':'Loading your paper bets…'))
+  if(!groupSlips.length)return panel('Your paper slips',note('No paper bets placed yet — generate a slip and tap Place these paper bets.'))
   const results=settledByPick()
   let totIn=0,totBack=0,totSettledStakes=0,pendLines=0,pendStakes=0
   const grades=groupSlips.map(s=>{
@@ -960,7 +1004,7 @@ const Engine=(()=>{
    +'</div>'
   if(pendLines)body+='<p class="eng-groupsub">'+dollars(pendStakes)+' still riding on '+num(pendLines)+' unsettled bet'+(pendLines===1?'':'s')+' — profit counts settled bets only.</p>'
   body+=groupSlips.map((s,i)=>slipCard(s,grades[i])).join('')
-  return panel('Our paper bets',body)
+  return panel('Your paper slips',body)
  }
  function resultsBlock(){
   return groupBlock()+engineRecordBlock()
@@ -971,6 +1015,7 @@ const Engine=(()=>{
   const s=feed.simulation
   if(!s)return ''
   return panel('Engine simulation'+info('sim','engine simulation'),
+   '<p class="eng-summary">'+esc(laneLabelFor(s)||'Engine')+' · '+num(s.n_picks)+' picks · '+dollars(s.starting_bankroll)+' starting bankroll</p>'+
    '<div class="tiles">'
    +tile('Median ending',dollars(s.median_ending),s.median_ending>=s.starting_bankroll?'green':'red')
    +tile('Mean ending',dollars(s.mean_ending))
@@ -984,12 +1029,12 @@ const Engine=(()=>{
  }
  function gatePanel(){
   const g=feed.gate
-  return panel('The gate'+info('gate','the gate'),
+  return panel('Model validation · '+esc(laneLabelFor(g))+info('gate','the gate'),
    '<div class="tiles">'
    +tile('Gate status',esc(g.status),g.status==='READY'?'green':'red')
    +tile('Settled bets',num(g.settled)+' / '+num(g.needed))
    +tile('Criteria failing',num(g.failing.length))
-   +tile('Open picks',num(feed.picks.length))+'</div>'
+   +tile('All open picks',num(feed.picks.length))+'</div>'
    +grid(['Check','Status','Now'],g.criteria.map(c=>[esc(c.name),c.ok?'<span class="green">Pass</span>':'<span class="red">Not yet</span>',esc(c.detail)]))
    +note('The engine stays on paper until every check passes on '+num(g.needed)+' settled bets. No manual override exists in the engine — a lane earns real-money consideration, it is never granted it.'))
  }
@@ -1050,13 +1095,15 @@ const Engine=(()=>{
   pool.selected=cur;pool.results=null
   render()
  }
+ let poolOpen=false
+ function poolDetails(d){if(d.isConnected)poolOpen=d.open}
  function poolSetRows(){
   if(!feed||!feed.picks.length)return ''
   const rows=rankedPicks().map(p=>{
    const on=!pool.selected||pool.selected.includes(p.pick_id)
    return '<div class="dk-leg eng-pickrow'+(on?'':' eng-off')+'"><span class="avatar"><span>'+esc(initials(p.selection))+'</span></span><div><b>'+esc(p.selection)+'</b><small>Moneyline · vs '+esc(p.opponent||'')+' · Edge '+pp(p.edge)+' · '+esc(cap(p.segment||''))+'</small></div><div class="eng-odds"><strong>'+am(p.odds_american)+'</strong><span class="mini">'+dollars(poolStake(p))+'</span></div><button type="button" class="btn tiny '+(on?'subtle':'primary')+'" onclick="Engine.poolToggle('+p.pick_id+')">'+(on?'Unpick':'Include')+'</button></div>'
   }).join('')
-  return '<div class="eng-set"><div class="eyebrow">The set · ranked by edge</div>'+rows+'</div>'
+  return '<details class="eng-set" id="engPoolSet"'+(poolOpen?' open':'')+' ontoggle="Engine.poolDetails(this)"><summary>Pool selections · '+num(selPicks().length)+' of '+num(feed.picks.length)+'</summary>'+rows+'</details>'
  }
  function runPool(){
   if(!feed||!feed.picks.length){notify('No engine picks to simulate yet.');return}
@@ -1114,8 +1161,8 @@ const Engine=(()=>{
 
  // -- the view -----------------------------------------------------------
  function view(){
-  const stamp=feed&&feed.odds_checked_at?'<div class="sync"><span>Odds checked<b>'+esc(when(feed.odds_checked_at,'stamp'))+' ET</b></span></div>':''
-  const head=pageTitle('Best Bets','Paper trading · DraftKings · Analysis only · No wagers placed',stamp)
+  const stamp=feed&&feed.odds_checked_at?'<span class="eng-stamp">'+icon('clock',15)+' Odds checked '+esc(when(feed.odds_checked_at,'stamp'))+' ET</span>':''
+  const head=`<div class="eng-head"><div><h1>Best Bets</h1><div class="eng-context"><span>DraftKings · Paper trading only</span>${stamp}</div></div>${feed?betsTabsHTML():''}</div>`
   if(!feed)return head+note(loading?'Loading the engine feed…':'Engine feed unavailable. Showing nothing rather than stale numbers — refresh shortly.')
   const h=feed.bankroll.headline,picks=feed.picks
   const expNet=picks.reduce((a,p)=>a+p.stake*(p.model_prob*p.odds_decimal-1),0)
@@ -1125,13 +1172,12 @@ const Engine=(()=>{
   // browsing panel, (c) Pool predictor, (d) the ledger detail
   // (full tickets, bankroll, simulation, settled, gate, training,
   // movement, lanes).
-  out+=betsTabsHTML()
   if(bbTab==='results'){out+=resultsBlock();return out}
   out+=placedNoticeHTML()
   out+=picks.length?slipBlock()+exploreBlock():panel('Top bets',note('No open engine picks right now.'))
   out+=poolPanel()
   out+=ticketsPanel()
-  out+='<div class="tiles">'+tile('Bankroll',dollars(h.total))+tile('Staked · '+picks.length+' live',dollars(h.staked))+tile('Free cash',dollars(h.free))+tile('Expected net',sd(expNet),expNet>0?'green':expNet<0?'red':'')+'</div>'
+  out+='<h3 class="eng-ledger">Engine ledger · '+esc(h.label||laneLabelFor(h))+'</h3><div class="tiles">'+tile('Bankroll',dollars(h.total))+tile('Staked',dollars(h.staked))+tile('Free cash',dollars(h.free))+tile('Expected net · All '+num(picks.length)+' picks',sd(expNet),expNet>0?'green':expNet<0?'red':'')+'</div>'
   out+=simPanel()
   out+=panel('Settled results',feed.settled.length?grid(['Lane','Selection','Result','Stake','P/L'],feed.settled.map(b=>[esc(b.lane),esc(b.selection),esc(cap(b.result)),dollars(b.stake),'<span class="'+color(b.profit)+'">'+sd(b.profit)+'</span>'])):note('No settled engine bets yet.'+(picks.length?' First up: '+esc(picks[0].selection)+' · '+esc(when(picks[0].starts_at,'full'))+'.':'')))
   out+=gatePanel()
@@ -1140,7 +1186,7 @@ const Engine=(()=>{
   out+=lanesPanel()
   return out
  }
- return {view,mount,load,runPool,pickTop,poolToggle,amtSet,amtChip,splitSet,heroSlide,heroSlideEnd,slideMath,whyBet,slipWhy,morePicks,betsTab:setBetsTab,placeSlip,deleteSlip,viewPaperBets,dismissPlaced,removeAsk,removeCancel,poolSort,poolSport,poolWhen,poolTrials,explain,carMove,carGo,searchQ,simCard,addToSim,simShortlist,
+ return {view,mount,load,poolDetails,runPool,pickTop,poolToggle,amtSet,amtChip,splitSet,heroSlide,heroSlideEnd,slideMath,whyBet,slipWhy,morePicks,betsTab:setBetsTab,placeSlip,deleteSlip,viewPaperBets,dismissPlaced,removeAsk,removeCancel,poolSort,poolSport,poolWhen,poolTrials,explain,carMove,carGo,searchQ,simCard,addToSim,simShortlist,
          get feed(){return feed},get pool(){return pool},get lastRun(){return pool.lastRun}}
 })()
 
