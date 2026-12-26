@@ -1,0 +1,62 @@
+// Verify the compiled directory, retry behavior and gated team-logo route offline.
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import app,{config,mockBucket} from './test-client.mjs'
+import worker from '../dist/server/index.js'
+const get=path=>app.fetch(new Request('https://test'+path),{}, {})
+const script=await (await get('/app.js')).text()
+const document={documentElement:{dataset:{}},getElementById:()=>({}),querySelector:()=>({})}
+const window={innerWidth:900,addEventListener(){}}
+const storage={getItem(){return null}}
+const sports=Function('document','window','localStorage','location','innerWidth',
+ script.slice(0,script.indexOf('let sessionTimer'))+';return Sports')(document,window,storage,{hash:''},900)
+const directory=JSON.parse(readFileSync(new URL('../src/players-seed.json',import.meta.url)))
+let count=0
+for(const league of ['nfl','nba','mlb','nhl','wnba','cfl']){
+ for(const team of directory[league].teams){
+  const art=sports.teamMark(league,{name:team.name})
+  assert.equal(art.abbr,team.abbr)
+  if(league==='cfl')assert.match(art.logo,/^https:\/\/content\.cfl\.ca\/logos\/[a-z]+-(primary|dark)\.svg$/)
+  else assert.equal(art.logo,team.logo)
+  assert.ok(sports.logoTag(art.logo).includes(art.logo))
+  count++
+ }
+}
+assert.equal(sports.teamMark('nba',{name:'Los Angeles Clippers'}).abbr,'LAC')
+assert.equal(sports.teamMark('nba',{name:'Portland Trail Blazers'}).label,'Trail Blazers')
+assert.equal(sports.teamMark('mlb',{name:'Boston Red Sox'}).label,'Red Sox')
+assert.equal(sports.teamMark('nhl',{name:'St Louis Blues'}).abbr,'STL')
+assert.equal(sports.teamMark('nba',{name:'Los Angeles Kings'}),null)
+assert.equal(sports.teamMark('nfl',{name:'Philadelphia Eagles',id:'999999'}),null)
+assert.equal(sports.teamMark('nba',{name:'Not the Washington Wizards'}),null)
+
+const url='https://a.espncdn.com/i/teamlogos/nba/500/gs.png'
+const path='/team-logo/nba/gs.png'
+const image={src:url,getAttribute(){return this.src},previousElementSibling:{hidden:true},remove(){this.removed=true}}
+sports.failedLogo(image)
+assert.equal(image.src,path)
+assert.ok(sports.logoTag(url).includes(path))
+sports.failedLogo(image)
+assert.ok(image.removed&&!image.previousElementSibling.hidden)
+assert.equal(sports.logoTag(url),'')
+const calls=[]
+globalThis.fetch=async (source,options)=>{
+ calls.push(source)
+ assert.equal(options.credentials,'omit')
+ assert.equal(options.redirect,'error')
+ assert.equal(options.headers,undefined)
+ return new Response('fixture',{headers:{'Content-Type':'image/png'}})
+}
+const env={...config(),BUCKET:mockBucket()}
+assert.equal((await worker.fetch(new Request('https://test'+path),env,{})).status,401)
+for(const bad of ['/team-logo/unknown/lal.png','/team-logo/nba/example.org.png','/team-logo/nfl/abc.svg']){
+ assert.equal((await get(bad)).status,404)
+}
+assert.equal(calls.length,0)
+const result=await get(path)
+assert.equal(result.status,200)
+assert.equal(result.headers.get('content-type'),'image/png')
+assert.deepEqual(calls,[url])
+globalThis.fetch=async()=>new Response('<html>',{headers:{'Content-Type':'text/html'}})
+assert.equal((await get(path)).status,404)
+console.log(count+' team marks checked. League scoping, blocked images and authenticated retry passed.')

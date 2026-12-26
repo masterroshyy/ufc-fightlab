@@ -108,8 +108,12 @@ const MatchFocus=(()=>{
  function identity(x,i,g,entry=false){
   if(x.person)return photo(x.person,'mf-photo')
   const athlete=g&&LeagueModel.individual(league(g.league)?.kind)
-  const img=athlete&&x.id?Headshots.tag(g.league,x,{src:x.logo,alt:'',lazy:entry}):
-   !athlete&&/^https:\/\/[a-z0-9.-]+\.espncdn\.com\//i.test(x.logo)?'<img referrerpolicy="no-referrer" src="'+esc(x.logo)+'" alt="" onload="this.previousElementSibling.hidden=true" onerror="this.remove()">':''
+  let img=''
+  if(athlete&&x.id)img=Headshots.tag(g.league,x,{src:x.logo,alt:'',lazy:entry})
+  if(g&&!athlete){
+   const logo=/^https:\/\/[a-z0-9.-]+\.espncdn\.com\//i.test(x.logo)?x.logo:Sports.teamMark(g.league,x)?.logo
+   img=Sports.logoTag(logo,false)
+  }
   const cls=entry?'sp-avatar sp-face':athlete?'mf-photo mf-athlete':'mf-photo mf-logo'
   return '<span aria-hidden="true" class="'+cls+'"><span>'+esc(x.abbr||name(x,i).split(' ').map(s=>s[0]).slice(0,2).join(''))+'</span>'+img+'</span>'
  }

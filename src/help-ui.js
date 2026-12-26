@@ -282,7 +282,7 @@ const FightGuide=(()=>{
   if(!node.isConnected||near(node,'button,a,option,[contenteditable=true],.fh-tip,#fh-dictionary,svg,[aria-hidden=true]'))return
   if(near(node,'.irl-filters,.irla-controls,.irla-nav'))return
   if(node.matches('label')&&node.querySelector('label'))return
-  if(one(node,':scope > .fh-info,:scope > .fh-label > .fh-info')||node.matches('select')&&trigger(node.nextElementSibling))return
+  if(one(node,':scope > .eng-info,:scope > .fh-info,:scope > .fh-label > .fh-info')||node.matches('select')&&trigger(node.nextElementSibling))return
   const def=metricHelp(node)
   if(!def?.[1])return
   const btn=named('button','fh-info')

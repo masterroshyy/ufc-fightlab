@@ -97,11 +97,16 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-slipamount b{font:700 clamp(1.33rem,5.5cqw,1.9rem)/1.07 var(--title);overflow-wrap:anywhere}
 .eng-placerow .btn{min-height:45px}
 .eng-slipnote{font-size:.8rem;color:var(--m);line-height:1.35;text-align:center;margin:9px 0 0}
-.eng-ticket .eng-slipwhy{margin:0;padding:10px 14px;background:var(--ds-glass);border:1px solid var(--line);border-radius:10px}
-.eng-slipwhy .kv{gap:12px}
-.eng-slipwhy .kv b{text-align:right}
-.eng-slipwhy .kv span{flex-shrink:0;max-width:40%}
-.eng-slipwhy,.eng-why{overflow-wrap:anywhere;scroll-margin-block:14px calc(var(--dock,0px) + 72px)}
+/* Fork: keep the explanation in the viewport while the slip stays in place. */
+#modal:has(.eng-why){max-height:85dvh;overscroll-behavior:contain}
+#modal:has(.eng-why) .sticky .sbtn{min-width:44px;min-height:44px}
+.eng-why{--pop:var(--g);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.eng-why-match{font-size:1.1rem;line-height:1.35}
+.eng-why-match strong{color:var(--g)}
+.eng-why .kv{gap:12px}
+.eng-why .kv b{text-align:right;min-width:0}
+.eng-why .kv>span{max-width:50%}
+.eng-receipt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px;margin-block:12px}
 @container(max-width:650px){
  .eng-slipline,.eng-columns{gap:5px;grid-template-columns:32px minmax(0,1fr) 52px 52px 74px 40px}
  .eng-slipline{min-height:49px;font-size:.89rem}
@@ -157,7 +162,6 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-guide{margin:18px 0 0;line-height:1.55;color:var(--m);font-size:.85rem}
 .eng-guide svg{vertical-align:-3px;color:var(--sky)}
 .eng-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.eng-warning{padding:10px 12px;background:var(--ds-glass);color:var(--red);font-size:.87rem;line-height:1.45;border-left:3px solid currentColor}
 #engAllocation:not(:empty){border-top:1px solid var(--line);padding-top:16px;margin-top:18px}
 .eng-distribution,.eng-key{display:flex;gap:3px;margin-top:10px}
 .eng-key{flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--soft)}
@@ -168,7 +172,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 #engAllocation :is(.eng-key,.eng-distribution)>:nth-child(3n){--slice:#ffc672}
 #engAllocation :is(.eng-key,.eng-distribution)>:nth-child(4n){--slice:#a2cec6}
 @media(min-width:801px){
- .eng-hero:not(:has(.eng-slipwhy:not([hidden]),#engSlipRest:not([hidden]))) .eng-slipctl{align-self:stretch}
+ .eng-hero:not(:has(#engSlipRest:not([hidden]))) .eng-slipctl{align-self:stretch}
  .eng-slipctl{display:flex;flex-direction:column}
  .eng-slipctl .eng-guide{margin-top:auto;padding-top:14px}
  .eng-herofield .eng-amt{min-height:43px}
@@ -194,6 +198,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 /* Team crests and the v41 portrait fallback. */
 .eng-avatar{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;vertical-align:middle;background:radial-gradient(circle at 50% 20%,color-mix(in srgb,var(--acc,#587aa0) 55%,#3d5069),#1a273b 88%)}
 .eng-avatar b{font-size:.56rem;font-weight:700;color:#eaf1f8;letter-spacing:.02em}
+.eng-avatar b[hidden]{display:none}
 .eng-avatar img,.eng-avatar .fl-athlete{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:0;transition:opacity .2s}
 .eng-avatar img.ds-ready,.eng-avatar .fl-athlete.ds-ready{opacity:1}
 .eng-avatar img.eng-logo{object-fit:contain;padding:2px}
@@ -275,8 +280,6 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-verdict{font-weight:630}
 .eng-verdict.lock{color:var(--g)}
 .eng-whybtn{margin-left:auto;display:inline-flex;align-items:center;gap:2px}
-/* why-this-bet expansion — his .tp-split border treatment */
-.eng-why{border-top:1px solid var(--line);margin-top:12px;padding-top:11px}
 .eng-why p{font-size:.92rem;line-height:1.55;margin:6px 0 10px}
 
 .eng-short,.eng-sortrow{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
@@ -313,8 +316,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-pickrow{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;
  gap:11px;padding:13px 0;border-bottom:1px solid #ffffff0e}
 .eng-pickrow:last-child{border-bottom:none}
-.eng-pickrow .avatar{width:43px;height:43px;font-size:.97rem}
-.eng-pickrow b{display:block;font-size:1.015rem;line-height:1.28;letter-spacing:-.012em;font-weight:685}
+.eng-pickrow>div>b{display:block;font-size:1.015rem;line-height:1.28;letter-spacing:-.012em;font-weight:685}
 .eng-pickrow small{margin-top:3px;font-size:.84rem;color:var(--soft)}
 .eng-odds{display:grid;justify-items:end;gap:2px}
 .eng-odds strong{font:730 1.48rem/1.1 var(--title);letter-spacing:.009em;color:var(--p);white-space:nowrap}
@@ -412,9 +414,9 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-slipcard .eng-drow{grid-template-columns:minmax(0,1fr) minmax(0,43%)}
  .eng-slipcard .eng-dstake2{white-space:normal}
  .eng-slipnote{font-size:.74rem}
- body:has(main[data-page=engine]) #fl-feedback:not([hidden]){min-width:44px;gap:0;padding-inline:11px;justify-content:center;font-size:0}
- body:has(main[data-page=engine]) #fl-feedback>span{display:none}
- body:has(main[data-page=engine]) #fl-feedback>b:not([hidden]){margin-left:5px}
+ body #fl-feedback:not([hidden]){min-width:44px;gap:0;padding-inline:11px;justify-content:center;font-size:0}
+ body #fl-feedback>span{display:none}
+ body #fl-feedback>b:not([hidden]){margin-left:5px}
 }
 @media(max-width:410px){
  .eng-hero .panel{padding:12px}
@@ -424,7 +426,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-placednote span{flex-basis:100%}
  .eng-noteclose{margin-left:auto}
  .eng-pickrow{grid-template-columns:minmax(0,1fr) auto auto}
- .eng-pickrow>.avatar{display:none}
+ .eng-pickrow>.eng-avatar{display:none}
  .eng-slipcard{padding:9px}
 }
 @media(max-width:365px){

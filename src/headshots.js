@@ -4,6 +4,7 @@ const Headshots=(()=>{
   cbb:'mens-college-basketball',wcbb:'womens-college-basketball',atp:'tennis',wta:'tennis',pga:'golf',lpga:'golf',
   eur:'golf',liv:'golf',f1:'f1',indycar:'rpm',nascar:'rpm',ipl:'cricket',bbl:'cricket'}
  for(const c of sportLeagues)if(c.kind==='soccer')routes[c.id]='soccer'
+ const localUFC=new Set(extras.localPortraits)
  const aiReady=()=>document.documentElement?.dataset?.portraitArt==='on'
  const keyOk=id=>/^[-\w]{1,60}$/.test(id)
  const generated=path=>path.startsWith('/illustrations/')||path.startsWith('blob:')
@@ -27,7 +28,8 @@ const Headshots=(()=>{
     const match=/^\/headshots\/(\d+)-headshot-\d+\.webp$/.exec(path)
     return match&&'cfl-'+match[1]===provider?u.href:''
    }
-   if(league==='ufc'&&u.hostname==='d33t2v9cbr12gb.cloudfront.net'&&/^\/fighters\/[\w.-]+$/.test(path))return u.href
+   // Keep calendar thumbnails out of these slots. A 160px full-body
+   // poster still decodes successfully but clips faces in the simulator.
    if(!/(^|\.)(espncdn\.com|espn\.com|espncricinfo\.com|cricinfo\.com)$/i.test(u.hostname))return ''
    if(!/\.(?:png|webp|jpe?g|avif)$/i.test(path))return ''
    if(/\/headshots\//i.test(path)){
@@ -42,16 +44,42 @@ const Headshots=(()=>{
    return u.href
   }catch{return ''}
  }
+ // Official club roster entries matched on full name, club and jersey
+ // number. Keep the provider codes scoped to the matching ESPN player.
+ function clubPhoto(league,id,x){
+  const source=league==='ucl'?'bundesliga':league
+  const match=extras.clubPhotos[source]?.[id]
+  if(!match||norm(match[0])!==norm(x.name)||x.teamId&&String(x.teamId)!==match[1])return ''
+  if(source==='mls')return 'https://images.mlssoccer.com/image/private/w_250,h_250,c_thumb,g_auto,q_auto,f_jpg/mls/'+match[2]
+  return 'https://assets.bundesliga.com/player/dfl-obj-'+match[2]+'-dfl-clu-'+match[3]+'-dfl-sea-0001ka-circle.png'
+ }
  function candidates(league,x,alternate){
   if(!x||league!=='ufc'&&!sportLeagues.some(c=>c.id===league))return []
   const paths=[],id=String(x.id??''),identity=keyOf(league+'/'+id,x.name)
-  // The archive ID is for artwork only. Do not add it to market or model identities.
-  const provider=league==='ufc'?String(x.espn||extras.archivePhotos?.[id]?.[0]||''):id
+  // The photo index can disambiguate namesakes independently of market IDs.
+  const provider=league==='ufc'?String(extras.archivePhotos?.[id]?.[0]||extras.portraits?.[id]?.[0]||x.espn||''):id
   const push=url=>{if(url&&!paths.includes(url)&&!(misses.get(url)>Date.now()))paths.push(url)}
   const numeric=/^[1-9]\d{0,9}$/.test(provider)
-  if(league==='ufc'&&numeric)push('/portraits/'+provider+'.webp')
+  const ufcSource=league==='ufc'&&numeric?'/portraits/'+provider+'.webp':''
+  if(ufcSource&&localUFC.has(provider))push(ufcSource)
   if(id&&x.name)push(successes.get(identity))
+  // These profile photos are indexed by UFC Stats ID. Their ESPN pages
+  // currently have no usable headshot, even when an ESPN ID exists.
+  if(league==='ufc'&&Object.hasOwn(extras.mmaHeadshots,id))push(extras.mmaHeadshots[id])
+  if(ufcSource){
+   // Use the embedded WebP when available. For the rest, avoid waiting
+   // on a proxy timeout before requesting the very same ESPN portrait.
+   push('https://a.espncdn.com/i/headshots/mma/players/full/'+provider+'.png')
+   push(ufcSource)
+  }
   for(const src of [x.photo,x.current?.image,alternate])push(supplied(src,league,provider))
+  // Premier League photo codes matched to ESPN by name, club and birthday.
+  // Champions League shares the ESPN player IDs. Keep stats on those IDs.
+  if(numeric&&(league==='epl'||league==='ucl')){
+   const match=extras.premierPhotos[id]
+   if(match&&norm(match[0])===norm(x.name))push('https://resources.premierleague.com/premierleague25/photos/players/110x140/'+match[1]+'.png')
+  }
+  if(numeric&&(league==='mls'||league==='bundesliga'||league==='ucl'))push(clubPhoto(league,id,x))
   if(routes[league]&&numeric&&league!=='ufc')push('https://a.espncdn.com/i/headshots/'+routes[league]+'/players/full/'+provider+'.png')
   // Only use the provider resolver after an actual source or ID match was unavailable.
   if(keyOk(id)&&league!=='cfl'&&!(league==='ufc'&&numeric))push('/athlete-photo/'+league+'/'+id)
@@ -83,6 +111,8 @@ const Headshots=(()=>{
  function ready(el){
   if(el.naturalWidth<24||el.naturalHeight<24||el.naturalWidth>el.naturalHeight*3)return fail(el)
   const url=el.getAttribute('src')
+  if(el.dataset.athlete.startsWith('ufc/')&&!generated(url)&&
+     (el.naturalWidth<240||el.naturalHeight<180))return fail(el)
   if(!generated(url)&&!el.dataset.athlete.endsWith('/'))remember(successes,keyOf(el.dataset.athlete,el.dataset.person),url)
   el.classList.add('ds-ready')
   decorate(el)

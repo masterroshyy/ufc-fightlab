@@ -51,10 +51,43 @@ const Sports=(()=>{
   if(prev&&norm(prev.name)===norm(x.name)&&(!x.teamId||!prev.teamId||String(prev.teamId)===String(x.teamId)))return prev.photo
   return solo()?x.logo:''
  }
+ // Fork (BetLab): the paper feed uses full names, sometimes with a
+ // different spelling. Match within one league and honor any supplied ID.
+ const cflMarks={1:'bc-primary',6:'cgy-primary',7:'edm-dark',8:'ham-primary',11:'mtl-primary',13:'ott-primary',17:'ssk-primary',19:'tor-primary',20:'wpg-dark'}
+ function teamMark(league,team){
+  if(typeof extras==='undefined'||!Object.hasOwn(extras.teamMarks||{},league))return null
+  let name=norm(team.name)
+  if(league==='nba'&&name==='losangelesclippers')name='laclippers'
+  const match=extras.teamMarks[league].find(([id,full])=>
+   (!team.id||String(team.id)===String(id))&&norm(full)===name)
+  if(!match)return null
+  const [id,full,abbr,source,color]=match
+  const cfl=league==='cfl'&&cflMarks[id]
+  const logo=cfl?'https://content.cfl.ca/logos/'+cfl+'.svg':source
+  const nickname=/(Trail Blazers|Maple Leafs|Golden Knights|Blue Jackets|Red Wings|White Sox|Red Sox|Blue Jays|Blue Bombers|Red Blacks)$/.exec(full)
+  return {logo,abbr,color:teamColor({color},'#587aa0'),label:nickname?.[0]||full.split(' ').pop()}
+ }
+ function logoSource(url){
+  if(!/^https:\/\//.test(url))return ''
+  if(!(brokenArt.get(url)>Date.now()))return url
+  // Some browsers block third-party images. Retry a known provider logo
+  // once through the authenticated app. Never forward the original URL.
+  const match=/^https:\/\/a\.espncdn\.com\/i\/teamlogos\/(nfl|nba|nhl|mlb|wnba|ncaa|soccer|cricket|rugby\/teams)\/500\/(?:scoreboard\/)?([a-z0-9]{1,10}\.png)$/.exec(url)
+  if(!match)return ''
+  const proxy='/team-logo/'+match[1]+'/'+match[2]
+  return brokenArt.get(proxy)>Date.now()?'':proxy
+ }
+ function logoTag(url,lazy=true,cls=''){
+  const src=logoSource(url)
+  if(!src)return ''
+  return '<img class="'+e(cls)+'" loading="'+(lazy?'lazy':'eager')+'" alt="" referrerpolicy="no-referrer" src="'+e(src)+'" onload="this.classList.add(\'ds-ready\');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)">'
+ }
  function failedLogo(img){
   const url=img.getAttribute('src')
   if(brokenArt.size>=256)brokenArt.delete(brokenArt.keys().next().value)
   brokenArt.set(url,Date.now()+60000)
+  const retry=logoSource(url)
+  if(retry){img.src=retry;return}
   if(img.previousElementSibling)img.previousElementSibling.hidden=false
   img.remove()
  }
@@ -71,9 +104,8 @@ const Sports=(()=>{
    if(teamArt.size>=512&&!teamArt.has(key))teamArt.delete(teamArt.keys().next().value)
    teamArt.set(key,x.logo)
   }
-  const url=x?.logo||teamArt.get(key)||''
-  const show=/^https:\/\//.test(url)&&!(brokenArt.get(url)>Date.now())
-  return `<span aria-hidden="true" class="sp-avatar ${cl}" style="--acc:${teamColor(x,'#587aa0')}"><b>${initials}</b>${show?`<img loading="${lazy?'lazy':'eager'}" src="${e(url)}" alt="" onload="this.classList.add('ds-ready');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)" referrerpolicy="no-referrer">`:''}</span>`
+  const url=x?.logo||teamArt.get(key)||(key&&teamMark(c.id,x)?.logo)
+  return `<span aria-hidden="true" class="sp-avatar ${cl}" style="--acc:${teamColor(x,'#587aa0')}"><b>${initials}</b>${logoTag(url,lazy)}</span>`
  }
  const empty=(h,p,cta='')=>`<div class="sp-empty">${icon('info',22)}<h3>${e(h)}</h3>${sub(e(p))}${cta}</div>`
  const loading=(name='games')=>`<div class="loading sp-loading"><span></span>Loading ${e(name)}…</div>`
@@ -542,5 +574,5 @@ const Sports=(()=>{
   if(i>=0&&list[i+dir])pick(getId(list[i+dir]),true)
  }
  return {archiveNav,adjacent,focusEvent,favorites:()=>favorites.slice(),pulseField:()=>current()&&field()?{c,g:state?.events?.find(x=>getId(x)===pickedEvent)}:null,pulseEvent:()=>current()&&me()?{g:me(),c}:null,syncFavorites:v=>{favorites=v;try{accountStorage.setItem('fl2-favorites',JSON.stringify(v))}catch{}},resume,open,toggleRecap,leave,route,current,leagueBar,renderPage,allSports,more,search,sources,refreshAll,clearFilters,filter,pick,changeDate,findGame,findToggle,focusView,
-  failedLogo,...detailActions,...wagerActions,...weatherActions}
+  teamMark,logoTag,failedLogo,...detailActions,...wagerActions,...weatherActions}
 })()

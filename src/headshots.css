@@ -8,3 +8,11 @@
 .rf-related>div{display:flex;align-items:center;flex-wrap:wrap;gap:1rem 1.5rem}
 .rf-related>.btn{margin-top:.65rem}
 .fl-illustration img{object-position:50% 16%}
+/* ACA supplies a square torso shot. Keep Gasanov's eyes on the same
+   line as the head-and-shoulders photos in the avatar and matchup. */
+.hero .heroPerson .portrait img[src^="https://www.aca-mma.com/"],
+.avatar img[src^="https://www.aca-mma.com/"],
+.rf-photo img[src^="https://www.aca-mma.com/"],
+.mf-photo img[src^="https://www.aca-mma.com/"]{
+ object-position:50% 0;transform-origin:46% 0;scale:1.38;translate:3% 11%
+}

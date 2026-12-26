@@ -39,11 +39,12 @@ for(const code of ['',triage.pin,chris.pin]){
  assert.equal(picker.status,200)
  assert.match(await picker.text(),/class="profile" data-account="zach" disabled/)
 }
-function checkBrand(html,width){
+// Fork (BetLab): only the account picker uses the full animated SVG.
+function checkPickerBrand(html){
  assert(html.includes('<link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">'))
  const mark=html.match(/<svg class="fl-brand".*?<\/svg>/s)?.[0]
- assert(mark?.includes('aria-label="FightLab"'))
- assert(mark.includes('viewBox="0 0 '+width+' 100"'))
+ assert(mark?.includes('aria-label="BetLab"'))
+ assert(mark.includes('viewBox="0 0 389 100"'))
  assert.equal(mark.match(/rotate\(/g)?.length,6)
  assert.equal(mark.match(/class="fl-iris"/g)?.length,5)
  assert.equal(mark.match(/class="fl-sweep"/g)?.length,3)
@@ -57,7 +58,7 @@ function checkBrand(html,width){
  const trace=mark.match(/<polyline points="([^"]+)"/)[1].split(' ').map(p=>p.split(',').map(Number))
  assert.deepEqual(trace.slice(-6),trace.slice(0,6).map(([x,y])=>[x+56,y]))
 }
-checkBrand(page,464)
+checkPickerBrand(page)
 const icon=await get('/access/fightlab.svg')
 assert.equal(icon.headers.get('content-type'),'image/svg+xml')
 const iconSvg=await icon.text()
@@ -79,7 +80,7 @@ for(const {account,pin} of [triage,chris,zach]){
  assert.match(avatar.headers.get('content-type'),/^image\/webp/)
  assert.equal(Buffer.from(await avatar.arrayBuffer()).toString('ascii',8,12),'WEBP')
 }
-for(const path of ['/api/rounds','/api/journal','/api/markets','/api/arbitrage','/app.js','/main.css','/api/news','/api/session','/api/history','/api/roster','/api/books','/api/status','/api/dk-props','/portraits/3155420.webp']){
+for(const path of ['/feed.json','/api/slips','/api/metrics','/api/rounds','/api/journal','/api/markets','/api/arbitrage','/app.js','/main.css','/api/news','/api/session','/api/history','/api/roster','/api/books','/api/status','/api/dk-props','/portraits/3155420.webp']){
  assert.equal((await get(path)).status,401,path)
 }
 assert.equal((await post('/api/refresh/markets')).status,401)
@@ -94,9 +95,9 @@ for(const body of [{...triage,pin:chris.pin},{...chris,pin:triage.pin},{...zach,
 }
 const cookie=await login(triage)
 const dashboard=await (await get('/',cookie)).text()
-checkBrand(dashboard,435)
-assert.match(dashboard,/<button class="logo" onclick="Sports.open\(homeSport\)" aria-label="FightLab home"><svg class="fl-brand"/)
-assert.match(dashboard,/#fl-arrival\.show ~ header \.fl-brand [^{]*\{animation-play-state:paused/)
+assert(dashboard.includes('<link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">'))
+assert.match(dashboard,/<button class="logo" onclick="Sports.open\(homeSport\)" aria-label="BetLab home"><span class="fl-brand fl-compact" role="img" aria-label="BetLab">/)
+assert.match(dashboard,/#fl-arrival\.show ~ header \.fl-compact [^{]*\{animation-play-state:paused/)
 assert.match(dashboard,/app\.js/)
 assert.equal((await get('/api/status',cookie)).status,200)
 assert.equal((await get('/api/journal',cookie)).status,403)

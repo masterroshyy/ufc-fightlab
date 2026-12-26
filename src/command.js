@@ -8,7 +8,9 @@ const Arena=(()=>{
  const leagues=()=>[['ufc','UFC'],...sportLeagues.map(c=>[c.id,c.label])]
  const sportTitle=id=>leagues().find(r=>r[0]===id)?.[1]||id
  const btnA=(s,js,c='subtle',ic='')=>btn(s,'Arena.'+js,c,ic)
- const date=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(t)
+ const dateET=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'})
+ const hourET=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'})
+ const date=t=>dateET.format(t)
  const defaultSport=homeSport==='card'?'ufc':homeSport
  const defaults={layout:Object.keys(labels),large:['live','model'],hidden:[],fighters:[],pins:[],mute:[],sports:[...new Set([defaultSport,'ufc','nfl','nba','nhl','mlb'])],haptic:false,start:false}
  let config={...defaults,...read('prefs',{})},page='home',editor=false,drag='',jobs=0,scheduled=false,hydrated=false,revision=0,chain=Promise.resolve(),lastPoll=0
@@ -191,8 +193,11 @@ const Arena=(()=>{
  async function poll(force=false){
   if(blind()||!roster||busyFeed||(document.hidden&&!hasPiP())||!force&&Date.now()-lastPoll<24000)return
   lastPoll=Date.now();busyFeed=true;scheduled=true
+  let progressTimer=null
   try{
    const ids=sourceList(),work=ids.filter(id=>{const item=cache.get(id);return force||!item||Date.now()-item.t>(item.live?24000:110000)})
+   // Fork (BetLab): coalesce quick responses, with progressive updates for
+   // slow sources. Bound the delay without waiting for the slowest league.
    const part=async()=>{while(work.length){
     const id=work.shift()
     try{
@@ -203,11 +208,20 @@ const Arena=(()=>{
      Ringside.buffer('multi-'+id,data);if(typeof Ringside.observe==='function'&&id==='ufc')Ringside.observe(data)
      if(!data.stale&&data.origin!=='saved')diff('feed-'+id,'ok','health',sportTitle(id)+' feed recovered',{league:id})
     }catch{cache.set(id,{t:Date.now(),error:true});diff('feed-'+id,'gap','health',sportTitle(id)+' feed interrupted',{league:id},true)}
-    paint()
+    if(progressTimer===null&&(isWatching()||hasPiP()||el('ar-pop'))){
+     progressTimer=setTimeout(()=>{
+      progressTimer=null
+      if(!document.hidden||hasPiP())paint()
+     },350)
+    }
    }}
    await Promise.all(Array.from({length:3},part))
-   scan();paint()
-  }finally{busyFeed=false}
+   // Only share results inside this synchronous pass. No saved predictions
+   // or prices are carried into a later update.
+   const probabilities=new Map()
+   scan(probabilities)
+   paint(probabilities)
+  }finally{clearTimeout(progressTimer);busyFeed=false}
  }
  function add(type,message,where={},key=''){
   if(config.mute.includes(type)||hidden()||page==='club'&&active==='arena'&&['odds','target','model','final'].includes(type))return
@@ -224,13 +238,14 @@ const Arena=(()=>{
  function target(w){
   add('target',w.home+' vs '+w.away+' · DraftKings '+am(w.price)+' observed at '+when(w.at,'time')+' ET. Recheck the price.',{league:w.league,id:w.id,a:w.home,b:w.away,side:w.key,target:w.target},'target'+w.uid+w.at)
  }
- function scan(){
+ function scan(probabilities){
   if(hidden()||!board)return
   const now=Date.now()
   for(const f of all()){
    const loc={league:'ufc',id:f.id,a:f.a,b:f.b},label=f.a+' vs '+f.b
    const key='ufc-'+f.id,old=previous[key]
    const p=roundDB?forecast(f)?.p:null
+   probabilities?.set(f,p)
    const value={a:f.a,b:f.b,p,o:f.odds,t:f.asof}
    if(old&&old.a===f.a&&old.b===f.b){
     if(Number.isFinite(old.p)&&Number.isFinite(p)&&Math.abs(old.p-p)>=.03)add('model',label+' · '+pct(old.p)+' to '+pct(p)+' for '+f.a,loc)
@@ -375,7 +390,7 @@ const Arena=(()=>{
  const alertListOrEmpty=xs=>xs.length?alertList(xs):''
  function schedule(upcoming){
   const today=date(Date.now()),same=upcoming.filter(g=>date(Date.parse(g.start))===today)
-  const tonight=same.filter(g=>!g.dateOnly&&Number(new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23'}).format(Date.parse(g.start)))>=17)
+  const tonight=same.filter(g=>!g.dateOnly&&Number(hourET.format(Date.parse(g.start)))>=17)
   const block=(name,xs)=>xs.length?'<h4>'+name+'</h4>'+xs.slice(0,4).map(g=>card(g)).join('')+
     (xs.length>4?'<details><summary>Show '+(xs.length-4)+' more</summary>'+xs.slice(4).map(g=>card(g)).join('')+'</details>':''):''
   return block('Tonight · 5 PM onwards ET',tonight)+block('Also today',same.filter(g=>!tonight.includes(g)))+
@@ -395,12 +410,12 @@ const Arena=(()=>{
    if(!sourceList().includes(id))items.push(...normalize(id,Ringside.buffer('multi-'+id)))
   }catch{}
  }
- function boardWidgets(){
+ function boardWidgets(probabilities){
   const activeGames=items.filter(g=>g.state==='in'&&!g.stale&&fresh(g.stamp)),up=items.filter(g=>upcomingAt(g)),stars=items.filter(g=>g.favorite)
   const stats=BankDesk.summarize(books()),ok=AccountJournal.ready(0)&&AccountJournal.ready(1)
   const upcoming=up.slice().sort((a,b)=>Date.parse(a.start)-Date.parse(b.start))
   const watched=roster.filter(z=>config.fighters.includes(z.id))
-  const featured=all().map(f=>({f,p:roundDB?forecast(f)?.p:null})).filter(x=>x.p!=null).map(x=>({...x,old:opening['ufc-'+x.f.id]}))
+  const featured=all().map(f=>({f,p:probabilities?.has(f)?probabilities.get(f):roundDB?forecast(f)?.p:null})).filter(x=>x.p!=null).map(x=>({...x,old:opening['ufc-'+x.f.id]}))
   const movement=x=>x.old&&x.old.a===x.f.a&&x.old.b===x.f.b&&Number.isFinite(x.old.p)?x.p-x.old.p:null
   featured.sort((a,b)=>Math.abs(movement(b))-Math.abs(movement(a)))
   const news=(newsDB?.articles||[]).slice().sort((a,b)=>+watched.some(z=>norm(b.title).includes(norm(z.name)))-+watched.some(z=>norm(a.title).includes(norm(z.name))))
@@ -429,14 +444,24 @@ const Arena=(()=>{
   const missing=config.pins.filter(k=>!items.some(g=>g.id===k))
   return `${hidden()?sub((protectedScores()?'Results hidden':'Scores delayed by '+Ringside.delay()+'s')+'. Full sports boards use current feeds.'):''}<div class="ar-wall">${focus.map(g=>card(g,true)).join('')||sub(hidden()?'Buffering delayed snapshots…':'Checking your competitions…')}</div>${missing.length?sub(missing.length+' pinned events are outside the available schedule.'):''}<div class="ar-queue"><h3>All matchups</h3>${items.slice(0,130).map(x=>card(x)).join('')}</div>`
  }
- function paint(){
+ // Fork (BetLab): background refreshes should leave an unchanged panel
+ // intact. Keep expanded schedules and keyboard focus when the scores change.
+ const lastHTML=new WeakMap()
+ function updateBox(node,html){
+  if(lastHTML.get(node)===html)return
+  const restore=typeof ViewPosition!=='undefined'?ViewPosition.capture(node):null
+  node.innerHTML=html
+  lastHTML.set(node,html)
+  restore?.()
+ }
+ function paint(probabilities){
   if(!roster||blind())return
   items=list()
   if(typeof MatchFocus!=='undefined')MatchFocus.refresh()
   const box=el('ar-grid'),wallEl=el('ar-multi'),inb=el('ar-alerts')
-  if(box&&!drag)box.innerHTML=boardWidgets()
-  if(wallEl)wallEl.innerHTML=wall()
-  if(inb&&!modal.open)inb.innerHTML=panel('Recent updates',alertList(alerts)+sub('Observed on this device. Periodic checks can miss changes. Each alert links to the affected item.'))
+  if(box&&!drag)updateBox(box,boardWidgets(probabilities))
+  if(wallEl)updateBox(wallEl,wall())
+  if(inb&&!modal.open)updateBox(inb,panel('Recent updates',alertList(alerts)+sub('Observed on this device. Periodic checks can miss changes. Each alert links to the affected item.')))
   if(hasPiP()||el('ar-pop'))paintFloat()
  }
  function floatRows(){

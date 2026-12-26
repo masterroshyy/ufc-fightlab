@@ -15,3 +15,46 @@
  .fl-sweep:nth-child(3){--end:-380.37}
  #fl-arrival.show ~ header .fl-brand :is(.fl-iris,.fl-sweep,.fl-scroll,.fl-tip){animation-play-state:paused}
 }
+
+/* Fork (BetLab): only the header uses independently composited artwork.
+   A 76-unit emblem centered vertically in a 360 × 100 wordmark. */
+.fl-compact{position:relative;pointer-events:none}
+.fl-compact svg{display:block;width:100%;height:auto}
+.fl-compact .fl-emblem{position:absolute;left:0;top:12%;width:21.111111%;height:76%;transform-origin:center}
+.fl-compact .fl-emblem>span{position:absolute;inset:0}
+.fl-compact .fl-emblem svg{height:100%}
+.fl-compact .fl-emblem>.fl-clip{inset:37% 35% 37% 34%;overflow:hidden}
+.fl-compact .fl-tape{display:block;width:361.290323%;height:100%;margin-left:-80.645161%}
+.fl-compact .fl-cursor{transform:translateY(-7%)}
+.fl-compact .fl-beacon{transform:translate(-19.47%,-47%) rotate(-45deg)}
+@media(prefers-reduced-motion:no-preference){
+ .fl-compact :is(.fl-rotor,.fl-beacon,.fl-tape,.fl-cursor){will-change:transform}
+ .fl-compact .fl-rotor{animation:fl-rotor 3.2s ease-in-out infinite alternate}
+ .fl-compact .fl-beacon{animation:fl-beacon 3.2s linear infinite}
+ .fl-compact .fl-tape{animation:fl-tape 4.8s linear infinite}
+ .fl-compact .fl-cursor{animation:fl-cursor 4.8s linear infinite}
+ #fl-arrival.show ~ header .fl-compact :is(.fl-rotor,.fl-beacon,.fl-tape,.fl-cursor){animation-play-state:paused}
+ @keyframes fl-rotor{from{transform:rotate(0deg)}to{transform:rotate(21deg)}}
+ @keyframes fl-tape{from{transform:translate3d(0,0,0)}to{transform:translate3d(-50%,0,0)}}
+ /* The tip follows the octagon at constant speed. Turn the tail over the
+    first 40% of each edge, then keep it aligned until the next corner. */
+ @keyframes fl-beacon{
+  0%{transform:translate3d(-19.47%,-47%,0) rotate(-45deg)}
+  5%{transform:translate3d(-3.89%,-47%,0) rotate(0deg)}
+  12.5%{transform:translate3d(19.47%,-47%,0) rotate(0deg)}
+  17.5%{transform:translate3d(30.48%,-35.99%,0) rotate(45deg)}
+  25%{transform:translate3d(47%,-19.47%,0) rotate(45deg)}
+  30%{transform:translate3d(47%,-3.89%,0) rotate(90deg)}
+  37.5%{transform:translate3d(47%,19.47%,0) rotate(90deg)}
+  42.5%{transform:translate3d(35.99%,30.48%,0) rotate(135deg)}
+  50%{transform:translate3d(19.47%,47%,0) rotate(135deg)}
+  55%{transform:translate3d(3.89%,47%,0) rotate(180deg)}
+  62.5%{transform:translate3d(-19.47%,47%,0) rotate(180deg)}
+  67.5%{transform:translate3d(-30.48%,35.99%,0) rotate(225deg)}
+  75%{transform:translate3d(-47%,19.47%,0) rotate(225deg)}
+  80%{transform:translate3d(-47%,3.89%,0) rotate(270deg)}
+  87.5%{transform:translate3d(-47%,-19.47%,0) rotate(270deg)}
+  92.5%{transform:translate3d(-35.99%,-30.48%,0) rotate(315deg)}
+  100%{transform:translate3d(-19.47%,-47%,0) rotate(315deg)}
+ }
+}

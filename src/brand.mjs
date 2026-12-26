@@ -1,9 +1,10 @@
 const rim='M-20.71-50H20.71L50-20.71V20.71L20.71 50H-20.71L-50 20.71V-20.71Z'
 
+const samples=[-7,-2,-5,6,2,8,-3,1]
+
 // Both wordmarks use a decorative price trace. Repeat the lead-in at
 // the end so both the line and its illuminated tip loop without a jump.
 function signal(){
- const samples=[-7,-2,-5,6,2,8,-3,1]
  const step=7,tip=15,lead=5
  const line=[...samples.slice(-lead),...samples,samples[0]]
   .map((y,i)=>(tip+(i-lead)*step)+','+y).join(' ')
@@ -39,21 +40,24 @@ function signal(){
 function octagon(size){
  const [count,weight,inset,step]={
   full:[6,3.25,47,5.1],
+  frame:[1,3.25,47,5.1],
+  rotor:[5,3.25,41.9,5.1],
   icon:[2,9.5,42,17]
  }[size]
  const rings=Array.from({length:count},(_,i)=>{
   const scale=(inset-i*step)/50
-  const angle=-i*(size==='full'?9:20)
+  const angle=-(i+Number(size==='rotor'))*(size==='icon'?20:9)
   const ring=`<path transform="rotate(${angle}) scale(${scale.toFixed(3)})" stroke-width="${(weight/scale).toFixed(2)}" d="${rim}"/>`
   return size==='full'&&i?`<g class="fl-iris" style="--turn:${i*7}deg">${ring}</g>`:ring
  })
+ const id=['frame','rotor'].includes(size)?'fl-ruby-'+size:'fl-ruby'
  return `<defs>
-  <linearGradient id="fl-ruby" x1="0" y1="0" x2=".79" y2="1">
+  <linearGradient id="${id}" x1="0" y1="0" x2=".79" y2="1">
    <stop stop-color="#ff435a"/><stop offset=".23" stop-color="#eb173c"/>
    <stop offset=".56" stop-color="#a6092b"/><stop offset=".81" stop-color="#ac1230"/><stop offset="1" stop-color="#81112b"/>
   </linearGradient>
  </defs>
- <g transform="translate(50 50)" fill="none" stroke="url(#fl-ruby)" stroke-linejoin="round">
+ <g transform="translate(50 50)" fill="none" stroke="url(#${id})" stroke-linejoin="round">
   ${rings.join('\n  ')}
   ${size==='full'?signal():''}
  </g>`
@@ -71,13 +75,47 @@ const lettering=`<g fill="#f6f5f4" fill-rule="evenodd">
  </g>
 </g>`
 
+// Fork (BetLab): the header mark is only 24–33 CSS pixels wide. Keep
+// the gradients, rings and spark as static artwork. Animate their HTML
+// wrappers so the compositor can move each surface without repainting paths.
+function compactLogo(){
+ const layer=(name,art)=>`<span class="${name}"><svg viewBox="0 0 100 100" aria-hidden="true">${art}</svg></span>`
+ // Two identical 56-unit periods. At the right edge of the window, the
+ // moving line and the dot sample the same point, including at wraparound.
+ const trace=[...samples,...samples,samples[0]].map((v,i)=>`${i*7},${13+v}`).join(' ')
+ const tip=samples.map((v,i)=>`${100*i/samples.length}%{transform:translate3d(0,${v}%,0)}`).join('')
+ return `<span class="fl-brand fl-compact" role="img" aria-label="BetLab">
+ <svg viewBox="0 0 360 100" aria-hidden="true"><g transform="translate(91 34)">${lettering}</g></svg>
+ <span class="fl-emblem" aria-hidden="true">
+  ${layer('fl-frame-ring',octagon('frame'))}
+  ${layer('fl-rotor',octagon('rotor'))}
+  ${layer('fl-beacon',`<defs><linearGradient id="fl-glint">
+    <stop stop-color="#ff3556" stop-opacity="0"/><stop offset=".54" stop-color="#ff3556"/><stop offset="1" stop-color="#ff98a6"/>
+   </linearGradient></defs>
+   <rect x="29" y="47.9" width="21" height="4.2" rx="2.1" fill="url(#fl-glint)"/>
+   <circle cx="50" cy="50" r="2.9" fill="#fff0e9"/>`)}
+  <span class="fl-clip"><span class="fl-tape">
+   <svg viewBox="0 0 112 26" preserveAspectRatio="none" aria-hidden="true">
+    <defs><linearGradient id="fl-header-fill" x2="0" y2="1">
+     <stop stop-color="#ff214f" stop-opacity=".55"/><stop offset="1" stop-color="#ff214f" stop-opacity="0"/>
+    </linearGradient></defs>
+    <polygon points="${trace} 112,26 0,26" fill="url(#fl-header-fill)"/>
+    <polyline points="${trace}" fill="none" stroke="#ff4764" stroke-width="3.6" stroke-linejoin="round"/>
+   </svg>
+  </span></span>
+  ${layer('fl-cursor','<circle cx="65" cy="50" r="5.2" fill="#ff174c" opacity=".35"/><circle cx="65" cy="50" r="2.9" fill="#ffe9e9"/>')}
+ </span>
+ <style>@keyframes fl-cursor{${tip}100%{transform:translate3d(0,${samples[0]}%,0)}}</style>
+</span>`
+}
+
 export function logo(compact=false){
- const width=compact?360:389
- return `<svg class="fl-brand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 100" role="img" aria-label="BetLab">
- <g transform="${compact?'translate(0 12) scale(.76)':'scale(1)'}">
+ if(compact)return compactLogo()
+ return `<svg class="fl-brand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 389 100" role="img" aria-label="BetLab">
+ <g transform="scale(1)">
   <g class="fl-emblem">${octagon('full')}</g>
  </g>
- <g transform="translate(${width-269} 34)">${lettering}</g>
+ <g transform="translate(120 34)">${lettering}</g>
 </svg>`
 }
 

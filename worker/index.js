@@ -1,5 +1,21 @@
 function bytes(x){const s=atob(x),b=new Uint8Array(s.length);for(let i=0;i<s.length;i++)b[i]=s.charCodeAt(i);return b}
-async function base(k){return new Response(new Response(bytes(files[k])).body.pipeThrough(new DecompressionStream('gzip'))).json()}
+function inflateFile(k){
+ return new Response(bytes(files[k])).body.pipeThrough(new DecompressionStream('gzip'))
+}
+async function base(k){
+ const data=await new Response(inflateFile(k)).json()
+ if(k.startsWith('players-seed/')||k.startsWith('solo-seed/')){
+  // Expand the build-time directory references before any feed or image lookup.
+  const teams=new Map((data.teams||[]).map(t=>[t.id,t.name]))
+  const expand=player=>{
+   if(Array.isArray(player.photo))player.photo='https://a.espncdn.com/i/headshots/'+player.photo[0]+'/players/full/'+player.id+'.png'
+   if(player.team===true)player.team=teams.get(player.teamId)
+  }
+  for(const player of data.players||[])expand(player)
+  for(const event of data.events||[])event.field?.forEach(expand)
+ }
+ return data
+}
 function response(data,type='application/json',status=200,cache='no-store'){
  return new Response(type==='application/json'?JSON.stringify(data):data,{status,headers:{'Content-Type':type,'Cache-Control':cache,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}})
 }
@@ -206,7 +222,21 @@ export default {async fetch(req,env,ctx,account,owner){
  const url=new URL(req.url),path=url.pathname,b=env.BUCKET
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')==='cross-site'||!req.headers.get('content-type')?.startsWith('application/json')))return json({error:'Invalid request'},403)
  if(path==='/')return response(web[path].replace('data-account=""',(AthletePhoto.enabled(env)?'data-portrait-art="on" ':'')+'data-account="'+account+'" data-owner="'+owner+'" data-identity="'+(req.headers.get('oai-authenticated-user-id')?'user':'pin')+'"'),'text/html; charset=utf-8')
+ if(path==='/feed.json')return response(web[path],'application/json; charset=utf-8')
  if(Object.hasOwn(web,path))return response(web[path],path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css')
+ // Fork (BetLab): serve a blocked CDN logo through the existing gate.
+ // Accept only known league paths and filenames, never a target URL.
+ const teamLogo=/^\/team-logo\/(nfl|nba|nhl|mlb|wnba|ncaa|soccer|cricket|rugby\/teams)\/([a-z0-9]{1,10}\.png)$/.exec(path)
+ if(teamLogo&&account&&req.method==='GET'){
+  try{
+   const target='https://a.espncdn.com/i/teamlogos/'+teamLogo[1]+'/500/'+teamLogo[2]
+   const image=await fetch(target,{redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(5000)})
+   if(image.ok&&!image.redirected&&image.headers.get('content-type')?.split(';')[0]==='image/png'&&Number(image.headers.get('content-length'))<2000000){
+    return response(image.body,'image/png',200,'private, max-age=86400')
+   }
+  }catch{}
+  return response('','text/plain',404,'private, max-age=300')
+ }
  const portrait=/^\/(athlete-photo|api\/portrait-art)\/([a-z0-9-]{2,20})\/([a-zA-Z0-9_-]{1,60})$/.exec(path)
  if(portrait&&account){
   const [,mode,league,id]=portrait
@@ -214,7 +244,10 @@ export default {async fetch(req,env,ctx,account,owner){
   if(mode==='api/portrait-art'&&req.method==='POST')return await AthletePhoto.art(req,env,league,id,account,owner)
   return json({},405)
  }
- if(Object.hasOwn(files,path))return response(bytes(files[path]),path.endsWith('webp')?'image/webp':path.endsWith('ttf')?'font/ttf':'text/plain',200,'private,max-age=604800')
+ if(Object.hasOwn(files,path)){
+  const font=path.endsWith('.ttf')
+  return response(font?inflateFile(path):bytes(files[path]),font?'font/ttf':path.endsWith('.webp')?'image/webp':'text/plain',200,'private,max-age=604800')
+ }
  if(/^\/portraits\/\d{1,10}\.webp$/.test(path)){
   try{
    const r=await fetch('https://a.espncdn.com/i/headshots/mma/players/full/'+path.split('/')[2].split('.')[0]+'.png',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(5000)})

@@ -32,18 +32,58 @@ for(const [uid,[id]] of Object.entries({...extras.portraits,...extras.archivePho
  assert.ok(!paintings.has(id),'Duplicate ESPN image '+id)
  paintings.add(id)
 }
-assert.equal(paintings.size,1685)
-for(const [name,entry] of Object.entries(read('legend-photos'))){
- const expected='/portraits/'+entry.photo.split('/').pop().replace('.png','.webp')
- const profile=resolve(name)
- assert.equal(h.candidates('ufc',profile)[0],expected,name)
- const r=await get(expected)
- assert.equal(r.status,200,expected)
+assert.equal(paintings.size,2159)
+// Validate every bundled portrait through the authenticated worker, plus
+// both fallback paths when the host cannot resolve a dynamic image.
+const embedded=new Set(extras.localPortraits)
+for(const id of embedded){
+ const path='/portraits/'+id+'.webp'
+ const r=await get(path)
+ assert.equal(r.status,200,path)
  assert.equal(r.headers.get('content-type'),'image/webp')
  const bytes=Buffer.from(await r.arrayBuffer())
  assert.ok(bytes.length>1500)
  assert.equal(bytes.toString('ascii',8,12),'WEBP')
- assert.deepEqual(bytes,readFileSync(new URL('../assets'+expected,import.meta.url)))
+ assert.deepEqual(bytes,readFileSync(new URL('../assets'+path,import.meta.url)))
+}
+const alternate=new Set()
+for(const [uid,url] of Object.entries(extras.mmaHeadshots)){
+ assert(ids.has(uid)&&!alternate.has(url),uid)
+ assert.match(url,/^https:\/\/www\.(?:ufc\.com\/images\/|sherdog\.com\/image_crop\/460\/334\/_images\/fighter\/|aca-mma\.com\/Upload\/Pictures\/Fighters\/)/)
+ assert.doesNotMatch(url,/comingsoon|silhouette|placeholder/i)
+ alternate.add(url)
+}
+const roster=(await (await get('/api/roster')).json()).fighters
+assert(roster.length>=793)
+for(const row of roster){
+ const player={...row,id:row.uid,current:row}
+ const sources=h.candidates('ufc',player)
+ const id=extras.archivePhotos[row.uid]?.[0]||extras.portraits[row.uid]?.[0]||row.espn
+ const path='/portraits/'+id+'.webp'
+ const full='https://a.espncdn.com/i/headshots/mma/players/full/'+id+'.png'
+ assert(!sources.some(src=>src.includes('.s160.')),row.name)
+ if(row.rank===0)assert(embedded.has(id),row.name)
+ if(embedded.has(id))assert.equal(sources[0],path,row.name)
+ else if(extras.mmaHeadshots[row.uid])assert.equal(sources[0],extras.mmaHeadshots[row.uid],row.name)
+ else assert.deepEqual(sources.slice(0,2),[full,path],row.name)
+ if(id)assert(sources.includes(full)&&sources.includes(path),row.name)
+}
+const islam=resolve('Islam Makhachev')
+assert.match(photo(islam,'portrait'),/src="\/portraits\/3332412.webp"/)
+assert.match(photo(islam),/src="\/portraits\/3332412.webp"/)
+// The two Anthony Romeros have different UFC IDs and different photos.
+const romeros=history.fighters.filter(x=>x.name==='Anthony Romero')
+assert.equal(romeros.length,2)
+const genius=h.candidates('ufc',romeros.find(x=>x.nick==='The Genius'))
+const bully=h.candidates('ufc',romeros.find(x=>x.nick==='The Bully'))
+assert.match(genius[0],/4684470/)
+assert.match(bully[0],/ROMERO_ANTHONY_10-03/)
+assert(!bully.some(src=>genius.includes(src)))
+for(const [name,entry] of Object.entries(read('legend-photos'))){
+ const expected='/portraits/'+entry.photo.split('/').pop().replace('.png','.webp')
+ const profile=resolve(name)
+ assert.equal(h.candidates('ufc',profile)[0],expected,name)
+ assert(embedded.has(expected.split('/').pop().split('.')[0]))
 }
 const teams=read('players-seed'),solo=read('solo-seed')
 let rows=0,provided=0
@@ -62,6 +102,38 @@ for(const c of sportLeagues){
 }
 assert.equal(rows,36628)
 assert.equal(provided,27390,'Retain every non-placeholder source in the seed')
+// Alternate league photos must match both the ESPN identity and its name.
+const premierPlayers=new Map(teams.epl.players.map(x=>[x.id,x]))
+const photoCodes=new Set()
+for(const [id,[name,code]] of Object.entries(extras.premierPhotos)){
+ const player=premierPlayers.get(id)
+ assert.equal(player?.name,name)
+ assert(Number.isSafeInteger(code)&&code>0&&!photoCodes.has(code))
+ photoCodes.add(code)
+ const url='https://resources.premierleague.com/premierleague25/photos/players/110x140/'+code+'.png'
+ assert.equal(h.candidates('epl',player)[0],url)
+ assert(h.candidates('ucl',player).includes(url))
+ assert(!h.candidates('epl',{id,name:'Other athlete'}).includes(url))
+ assert(!h.candidates('nba',player).includes(url))
+}
+assert.equal(photoCodes.size,502)
+const clubImageURLs=new Set()
+for(const league of ['mls','bundesliga']){
+ const players=new Map(teams[league].players.map(x=>[x.id,x]))
+ for(const [id,[name,teamId]] of Object.entries(extras.clubPhotos[league])){
+  const player=players.get(id)
+  assert.equal(player?.name,name)
+  assert.equal(player.teamId,teamId)
+  const url=h.candidates(league,player)[0]
+  assert.equal(new URL(url).hostname,league==='mls'?'images.mlssoccer.com':'assets.bundesliga.com')
+  assert(!clubImageURLs.has(url))
+  clubImageURLs.add(url)
+  assert(!h.candidates(league,{...player,teamId:'unrelated'}).includes(url))
+  assert(!h.candidates(league,{...player,name:'Unrelated'}).includes(url))
+  assert.equal(h.candidates('ucl',player).includes(url),league==='bundesliga')
+ }
+}
+assert(clubImageURLs.size>900)
 for(const [key,name] of Object.entries(illustrations)){
  const [league,id]=key.split('-')
  const row=(league==='ufc'?history.fighters:solo.boxing.players).find(x=>x.id===id)

@@ -82,7 +82,7 @@ function popup(title,body,wide=false,scope=''){
   restore()
   return
  }
- modal.className=wide?'wide':'';modal.innerHTML=`<div class="sectiontitle sticky"><h3>${title}</h3><button class="sbtn" aria-label="Close" onclick="modal.close()">${icon('x',21)}</button></div><div class="dialogbody">${body}</div>`
+ modal.className=wide?'wide':'';modal.innerHTML=`<div class="sectiontitle sticky"><h3 id="popupTitle">${title}</h3><button class="sbtn" aria-label="Close" onclick="modal.close()">${icon('x',21)}</button></div><div class="dialogbody">${body}</div>`
  if(!modal.open)modal.showModal();modal.scrollTop=0
 }
 async function api(path,body){
@@ -132,9 +132,9 @@ function go(name,nav=false){
  if(nav&&name==='journal'){betPage='Top plays';if(active==='card')DKCards.route(eventNow()?.id)}
  active=name
  if(typeof window!=='undefined'&&window.location&&window.history){
-  // For a profile that starts on NFL, an explicit UFC selection needs its own URL.
+  // Fork (BetLab): a bare URL belongs to Best Bets. Preserve an explicit UFC selection on reload.
   const route=name==='journal'?({'Top plays':'plays','Card picks':'picks',Slip:'calculator'})[betPage]||name:name
-  window.history.replaceState(null,'',name==='card'&&homeSport==='card'?window.location.pathname:'#'+route)
+  window.history.replaceState(null,'','#'+route)
  }
  render()
  window.scrollTo({top:0,behavior:'instant'})
@@ -155,6 +155,11 @@ function render(){
  const section=active==='card'?[eventId,fightId]:active==='journal'?betPage:active==='markets'?marketPage:active==='roster'?currentTab:''
  const restore=ViewPosition.capture(main,'ufc/'+active+'/'+section)
  if(main.getAttribute?.('data-page')!==active){
+  if(typeof Engine!=='undefined'&&typeof document!=='undefined'){
+   document.body?.classList?.remove('sp-mode')
+   main.removeAttribute?.('data-league')
+   document.title=(titles[active]?.[1]||'Sports dashboard')+' • BetLab'
+  }
   if(typeof window!=='undefined'&&window.location)Sports.leagueBar()
   setNav()
  }
@@ -310,7 +315,7 @@ const AccountJournal=(()=>{
    }).join(',')).join('\r\n')
    const a=document.createElement('a')
    a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}))
-   a.download='FightLab-'+accountName+'-'+section+'-journal.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+   a.download='BetLab-'+accountName+'-'+section+'-journal.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
   }catch{notify('Export paused. Reconnect and verify your account.')}
  }
  function listen(){

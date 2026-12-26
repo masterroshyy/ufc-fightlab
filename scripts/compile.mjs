@@ -21,14 +21,39 @@ if(fs.existsSync('src/irl-seed.json')){
  for(const [id,rows] of Object.entries(JSON.parse(read('src/irl-seed.json'))))
   files['irl-seed/'+id]=z.gzipSync(JSON.stringify(rows),{level:9}).toString('base64')
 }
+// Fork (BetLab): reuse the directory's canonical logo URLs. A team's
+// display abbreviation isn't necessarily the filename used by the CDN.
+const teamMarks={},teamColors=new Map()
+// Save space for offline headshots. Only compact fields that can be
+// reconstructed exactly from this player's own ID and league directory.
+function compactDirectory(value){
+ const teams=new Map((value.teams||[]).map(t=>[t.id,t.name]))
+ const compact=player=>{
+  const photo=/^https:\/\/a\.espncdn\.com\/i\/headshots\/([a-z-]+)\/players\/full\/(\d+)\.png$/.exec(player.photo)
+  if(photo&&photo[2]===String(player.id))player.photo=[photo[1]]
+  if(player.team&&teams.get(player.teamId)===player.team)player.team=true
+ }
+ for(const player of value.players||[])compact(player)
+ for(const event of value.events||[])event.field?.forEach(compact)
+}
 for(const name of ['team','players','solo']){
  const groups=JSON.parse(read('src/'+name+'-seed.json'))
  for(const [id,value] of Object.entries(groups)){
+  if(name==='players'||name==='solo')compactDirectory(value)
   files[name+'-seed/'+id]=z.gzipSync(JSON.stringify(value),{level:9}).toString('base64')
+  if(!['nfl','nba','nhl','mlb','wnba','cfl'].includes(id))continue
+  if(name==='team'){
+   for(const [teamId,,,,color] of value.teams)teamColors.set(id+'/'+teamId,color)
+  }
+  if(name==='players'){
+   teamMarks[id]=value.teams.map(t=>[t.id,t.name,t.abbr,t.logo,t.color||teamColors.get(id+'/'+t.id)])
+  }
  }
 }
 for(let p of fs.readdirSync('assets',{recursive:true}))if(fs.statSync('assets/'+p).isFile()){
- files['/'+p]=fs.readFileSync('assets/'+p).toString('base64')
+ const asset=fs.readFileSync('assets/'+p)
+ // Compress raw fonts before base64 encoding to leave room for photos.
+ files['/'+p]=(p.endsWith('.ttf')?z.gzipSync(asset,{level:9}):asset).toString('base64')
 }
 for(let name of ['news','history','rounds','pro','matrix','rosterSources','watch','roster','moves','sherdog']) files[name]=z.gzipSync(read('src/'+name+'.json'),{level:9}).toString('base64')
 out+='const lookup='+JSON.stringify(Object.fromEntries(['extra','uids','direct'].map(k=>[k,JSON.parse(read('src/'+k+'.json'))])))+',sdUrls='+JSON.stringify(JSON.parse(read('src/extras.json')).sdLinks)+';\n'
@@ -39,7 +64,12 @@ const urls=[...new Set(Object.values(scales).map(r=>r[2]))]
 for(const w of Object.values(scales))w[2]=urls.indexOf(w[2])
 const compact='(()=>{const list='+JSON.stringify(urls)+',rows='+JSON.stringify(scales)+';for(const w of Object.values(rows))w[2]=list[w[2]];return rows})()'
 const extras=JSON.parse(read('src/extras.json'))
+extras.mmaHeadshots=JSON.parse(read('src/ufc-photos.json'))
 extras.archivePhotos=JSON.parse(read('src/legends.json'))
+extras.premierPhotos=JSON.parse(read('src/premier-photos.json'))
+extras.clubPhotos=JSON.parse(read('src/club-photos.json'))
+extras.localPortraits=Object.keys(files).flatMap(path=>path.match(/^\/portraits\/(\d+)\.webp$/)?.slice(1)||[])
+extras.teamMarks=teamMarks
 const content={'/feed.json':read('src/feed.json'),'/':portraits(read('src/index.html')).replace('<!-- logo -->',()=>logo(true)).replace('<!-- arrival -->',()=>branded('src/arrival.html')),'/main.css':read('src/main.css')+'\n'+read('src/paths.css')+'\n'+['weight','reserves','replay','news','movement','daily','ideas','arena','editorial','markets-ui','fighter-ui','optimizer','outcome-grid','dk-cards','slips','conformal'].map(n=>read('src/'+n+'.css')).join('\n'),'/app.js':'"use strict";\nconst priceSnapshots='+read('src/price-snapshots.json')+',lineArchive='+read('src/line-archive.json')+',roundFit='+read('src/round-fit.json')+',replayData='+read('src/replay.json')+',scaleLedger='+compact+',weights='+read('src/weights.json')+';\n'+ 'const extras='+JSON.stringify(extras)+';const parseTapology=(()=>{'+read('src/import.mjs').replace(/^export /gm,'')+';return parseTapology})();\n'+['model','weight','endurance','trends','view-position','app','directory','analysis','weight-ui','theory','reserves','replay','round-data','paths','profiles','proview','recaps','recent-form','bets','ideas','profit','settlements','value-screen','money-math','book-history','outcome-grid','tickets','optimizer','conformal','dk-model','slips','dk-cards','daily','movement','news-ui','audit','visuals','feedback','top-plays','ufc-shortlist','engine-feed','engine','boot'].map(n=>read('src/'+n+'.js')).join('\n;\n')}
 content['/main.css']+='\n'+['sports','live-recap','venue-art','studio','chart-finish','weather','help','irl','irl-archive','feedback','top-plays','bank','octagon','engines','pulse','engine'].map(k=>read('src/'+k+'.css')).join('\n')
 const added=['headshots','intelligence','evidence','ringside','analyst','club','viewing','command','focus','observatory']

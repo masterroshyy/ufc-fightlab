@@ -86,16 +86,35 @@ const SchoolPortraits=(()=>{
   for(const [,key,a,b] of tag.matchAll(/\s([a-z0-9_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi))d[key.toLowerCase()]=decode(a??b)
   return d
  }
- function imagePath(link,root){
+ // Sidearm has one shared CDN. Only trust a school's own tenant and
+ // filenames containing the athlete's name, even on a matching profile.
+ const tenants={
+  'goheels.com':'unc.sidearmsports.com',
+  'goprincetontigers.com':'princeton.sidearmsports.com',
+  'richmondspiders.com':'richmond.sidearmsports.com',
+  'brownbears.com':'brownuni.sidearmsports.com'
+ }
+ function imagePath(link,p){
+  const {root,name}=p
   if(!link||link.length>2048)return null
   try{
    let u=new URL(link,root)
    // An image resizer may encode the official, unmodified image URL.
    // Only inspect the string. Never contact the resizer or accept its host.
    if(u.searchParams.has('url'))u=new URL(u.searchParams.get('url'),root)
-   if(u.origin!==root||u.username||u.password||u.hash)return null
-   if(!/^\/images\/[a-z0-9_.+%/-]+\.(?:png|jpe?g|webp|avif)$/i.test(u.pathname))return null
-   const path=decodeURIComponent(u.pathname).toLowerCase()
+   if(u.username||u.password||u.hash)return null
+   let relative=u.pathname
+   if(u.origin!==root){
+    const school=new URL(root).hostname
+    const prefix='/sidearm.nextgen.sites/'+(tenants[school]||school)
+    if(u.origin!=='https://dxbhsrqyrr690.cloudfront.net'||!relative.startsWith(prefix+'/images/'))return null
+    relative=relative.slice(prefix.length)
+    const filename=clean(decodeURIComponent(relative.split('/').pop()).replace(/\.[^.]+$/,''))
+    const parts=name.trim().split(/\s+/).map(clean)
+    if(parts.length<2||!filename.includes(parts.join(''))&&!filename.includes(parts.reverse().join('')))return null
+   }
+   if(!/^\/images\/[a-z0-9_.+%/-]+\.(?:png|jpe?g|webp|avif)$/i.test(relative))return null
+   const path=decodeURIComponent(relative).toLowerCase()
    if(/(?:\.{2}|[\\?#%]|logo|sponsor|banner|placeholder|default|no[_ -]?(?:image|photo)|team[_ -]?photo|silhouette|favicon|generic|action[_ -]?shot)/.test(path))return null
    u.search=''
    return u.href
@@ -116,33 +135,42 @@ const SchoolPortraits=(()=>{
   for(const [tag] of body.matchAll(/<img\s[^<>]{1,4200}>/gi)){
    const a=attrs(tag)
    if(clean((a.alt||'').replace(/^(?:portrait|headshot|photo) of | (?:portrait|headshot)$/gi,''))!==target)continue
-   const url=imagePath(a['data-src']||a['data-original']||a.src,p.root)
+   const url=imagePath(a['data-src']||a['data-original']||a.src,p)
    if(url)matched.add(url)
   }
-  const og=imagePath(meta['og:image']||meta['og:image:url'],p.root)
-  if(og&&meta['og:image:alt']&&clean(meta['og:image:alt'])!==target&&matched.has(og))return null
-  if(og&&(matched.has(og)||clean(meta['og:image:alt'])===target&&matched.size===0))return og
+  const og=imagePath(meta['og:image']||meta['og:image:url'],p)
+  const alt=clean((meta['og:image:alt']||'').split(/\s+[|–—-]\s+/)[0])
+  if(og&&meta['og:image:alt']&&alt!==target&&matched.has(og))return null
+  if(og&&(matched.has(og)||alt===target&&matched.size===0))return og
   return matched.size===1?[...matched][0]:null
  }
- async function page(res){
-  if(!res.body||!/^text\/html\b/i.test(res.headers.get('content-type')||'')||Number(res.headers.get('content-length'))>1500000)return null
+ async function page(res,p){
+  if(!res.body||!/^text\/html\b/i.test(res.headers.get('content-type')||''))return null
+  const oversized=Number(res.headers.get('content-length'))>1500000
   const reader=res.body.getReader(),decoder=new TextDecoder()
-  let html='',size=0
+  let html='',size=0,checkedHead=false
   while(true){
    const item=await reader.read()
-   if(item.done)return html+decoder.decode()
+   if(item.done)return oversized?null:discover(html+decoder.decode(),p)
    size+=item.value.byteLength
    if(size>1500000){await reader.cancel();return null}
    html+=decoder.decode(item.value,{stream:true})
+   // Sidearm roster pages can exceed the full-page limit. Their verified
+   // Open Graph portrait is already in the head, ahead of the roster grid.
+   if(!checkedHead&&html.includes('</head>')){
+    checkedHead=true
+    const url=discover(html.slice(0,html.indexOf('</head>')),p)
+    if(url||oversized){await reader.cancel();return url}
+   }
   }
  }
  async function request(p){
-  const options={redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(5200)}
+  const options={redirect:'manual',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)}
   const res=await fetch(p.link,options)
   if(res.status!==200||res.redirected||res.url&&res.url!==p.link)return null
-  const html=await page(res),url=html&&discover(html,p)
+  const url=await page(res,p)
   if(!url)return null
-  const image=await fetch(url,{...options,method:'HEAD'})
+  const image=await fetch(url,{...options,method:'HEAD',signal:AbortSignal.timeout(10000)})
   if(image.status!==200||image.redirected||image.url&&image.url!==url)return null
   const type=(image.headers.get('content-type')||'').split(';')[0].trim()
   const length=image.headers.get('content-length')

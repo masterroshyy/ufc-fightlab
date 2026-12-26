@@ -12,7 +12,7 @@ const ViewPosition=(()=>{
    root.innerHTML=html
    return
   }
-  const selector='.sp-avatar > img,.avatar > img,span.portrait > img,.rf-photo > img,.nw-photo > img'
+  const selector='.sp-avatar > img,.eng-avatar > img,.avatar > img,span.portrait > img,.rf-photo > img,.nw-photo > img'
   // The same starting URL (including a pending placeholder) can lead to
   // different portraits. Never move an athlete's retry queue to another row.
   const key=img=>JSON.stringify([img.parentElement.classList[0],img.parentElement.classList.contains('sp-crest'),

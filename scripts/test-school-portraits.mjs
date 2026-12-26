@@ -49,6 +49,29 @@ for(const [league,players] of Object.entries(sample)){
  assert.deepEqual(lookups,['players-seed/'+league])
 }
 assert.equal(total,2364)
+// Official roster pages use a shared Sidearm CDN and append the position
+// to the athlete name. A logo or a different school must never qualify.
+{
+ const row=sample.lacrosse.find(x=>x.id==='school-2182-12059')
+ const cdn='https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/'
+ const photo=cdn+'drexeldragons.com/images/2026/10/15/_0028_24-Aaron-Goldstein.png'
+ function page(url,alt){
+  return '<head>'+title(row)+'<meta property="og:image" content="https://images.sidearmdev.com/resize?url='+
+   encodeURIComponent(url)+'&amp;width=1600"><meta property="og:image:alt" content="'+alt+'"></head>'
+ }
+ const alt=row.name+' - Midfield'
+ for(const [url,caption,expected] of [
+  [photo,alt,photo],[photo,'Different Player - Midfield',null],
+  [photo.replace('drexeldragons.com','goduke.com'),alt,null],
+  [photo.replace('cloudfront.net','cloudfront.net.invalid'),alt,null],
+  [photo.replace('Aaron-Goldstein','Jack-Goldstein'),alt,null],
+  [photo.replace('Aaron-Goldstein','Spartan_Head_RGB'),alt,null]
+ ]){
+  const {service,calls}=setup(()=>mocked(page(url,caption),200,'text/html',{'Content-Length':'1700000'}),undefined,sample)
+  assert.equal(await service.find('lacrosse',row.id),expected)
+  check(calls,expected?[row.link,photo]:[row.link])
+ }
+}
 {
  const {service,calls}=setup(()=>null)
  for(const [league,id] of [['nba',p.id],['constructor',p.id],['lacrosse',p.id],[null,p.id],[testLeague,'school-200-1'],[testLeague,p.link],[testLeague,'../'+p.id],[testLeague,p.id+'?id=2'],[testLeague,null]]){

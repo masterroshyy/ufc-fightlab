@@ -84,16 +84,33 @@ async function test(account,pin,previous,home,link,linked){
  assert.equal(shown,false)
  assert.equal(history.state,null)
  const script=await (await request('/app.js')).text()
- globals.fetch=async path=>path==='/api/session'?request(path):Response.json(feeds[path.slice(5)]||{})
+ const feed=await (await request('/feed.json')).json()
+ globals.fetch=async path=>{
+  if(path==='/api/session')return request(path)
+  if(path==='/feed.json')return Response.json(feed)
+  return Response.json(feeds[path.slice(5)]||{})
+ }
  async function boot(league){
   for(const id of ['sportBar','nav','main'])el(id).innerHTML=''
   await run(script.replace(/\ninit\(\)\s*$/,'\nreturn init()'))
   const ufc=league==='card'
   assert.equal(document.documentElement.dataset.scheme,({triage:'oxblood',chris:'slate',zach:'gold'})[account])
+  // Fork (BetLab): the shared landing loads the bundled paper feed asynchronously.
+  if(league==='engine'){
+   await new Promise(setImmediate)
+   assert(el('sportBar').innerHTML.includes('data-pick="engine" aria-current="page"'))
+   assert(el('nav').innerHTML.includes('nav-engine active'))
+   assert(el('main').innerHTML.includes('<h1>Best Bets</h1>'))
+   assert(el('main').innerHTML.includes('class="tp-tabs eng-bettabs"'))
+   return
+  }
   assert(el('sportBar').innerHTML.includes('data-pick="'+league+'" aria-current="true"'),account+' → '+league)
   assert(el('nav').innerHTML.includes(ufc?'nav-card active':'sp-nav-board active'))
   assert(el('main').innerHTML.includes(ufc?'No confirmed matchups':'<h1>Scoreboard</h1>'))
  }
+ assert.equal(location.hash,'')
+ await boot('engine')
+ location.hash=home==='card'?'#card':'#sport/'+home+'/board'
  await boot(home)
  location.hash=link
  await boot(linked)
@@ -101,4 +118,4 @@ async function test(account,pin,previous,home,link,linked){
 await test('chris',env.FIGHTLAB_CHRIS_PIN,'#sport/nba/odds','nfl','#card','card')
 await test('triage',env.FIGHTLAB_TRIAGE_PIN,'#sport/nfl/board','card','#sport/nba/board','nba')
 await test('zach',env.FIGHTLAB_ZACH_PIN,'#sport/nfl/board','mlb','#sport/nhl/board','nhl')
-console.log('SysAdmin, Chris and Zach sign in to their own dashboards and retain explicit routes when signed in.')
+console.log('All profiles land on Best Bets and retain their home sport and explicit routes when signed in.')
