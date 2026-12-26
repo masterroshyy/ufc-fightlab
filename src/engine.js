@@ -37,7 +37,7 @@ const Engine=(()=>{
   loading=false
   if(active==='engine')render()
  }
- function mount(){load();loadSlips();heroMount()}
+ function mount(){load();loadSlips();loadMetrics();heroMount()}
 
  // -- model panel verdict (feed panel block; absent on older feeds) --
  function panelNote(p){
@@ -907,17 +907,21 @@ const Engine=(()=>{
   return panel('Full tickets'+info('panel','model panel'),'<details><summary>View '+num(ranked.length)+' tickets and '+num(feed.passes.length)+' target prices</summary>'+body+'</details>')
  }
 
- // -- the view toggle (fork change: two ways into Best Bets —
- // place the paper bets, or see how the paper trading is doing.
- // His .tp-tabs segmented control; Place bets is the landing
- // state and the slip below is untouched by switching.) --
+ // -- the view toggle (fork change: three ways into Best Bets —
+ // place the paper bets, see how the paper trading is doing, or
+ // open the metrics dashboard. His .tp-tabs segmented control;
+ // Place bets is the landing state and the slip below is
+ // untouched by switching.) --
  function betsTabsHTML(){
   return '<div class="tp-tabs eng-bettabs" role="group" aria-label="Best Bets view">'
    +'<button type="button" aria-pressed="'+(bbTab==='place')+'" onclick="Engine.betsTab(\'place\')">Place bets</button>'
-   +'<button type="button" aria-pressed="'+(bbTab==='results')+'" onclick="Engine.betsTab(\'results\')">Paper results</button></div>'
+   +'<button type="button" aria-pressed="'+(bbTab==='results')+'" onclick="Engine.betsTab(\'results\')">Paper results</button>'
+   +'<button type="button" aria-pressed="'+(bbTab==='metrics')+'" onclick="Engine.betsTab(\'metrics\')">Metrics</button></div>'
  }
  function setBetsTab(t){
-  bbTab=t==='results'?'results':'place';placedNotice=null;slipConfirmId=null;render()
+  bbTab=(t==='results'||t==='metrics')?t:'place';placedNotice=null;slipConfirmId=null
+  if(bbTab==='metrics')loadMetrics()
+  render()
   if(typeof document!=='undefined')document.querySelector?.('.eng-bettabs [aria-pressed=true]')?.focus?.({preventScroll:true})
  }
 
@@ -1018,6 +1022,77 @@ const Engine=(()=>{
  }
  function resultsBlock(){
   return groupBlock()+engineRecordBlock()
+ }
+
+ // -- metrics dashboard (fork change: the standing roll-up —
+ // the engine's combined record from the feed's metrics block,
+ // the group's own slip totals from /api/metrics (aggregates
+ // only, served by worker/group-slips.js), and the picks due
+ // in the next 24 hours. Every number is the ledger's or the
+ // slips store's; nothing is computed up here beyond display.) --
+ let groupMetrics=null,metricsBusy=false,metricsError=false
+ async function loadMetrics(){
+  if(metricsBusy)return
+  metricsBusy=true
+  try{
+   if(typeof api==='function'){
+    const r=await api('metrics')
+    if(r&&Array.isArray(r.accounts)&&r.combined)groupMetrics=r
+    else metricsError=true
+   }
+  }catch(e){metricsError=true}
+  metricsBusy=false
+  if(typeof active!=='undefined'&&active==='engine')render()
+ }
+ function groupMetricsPanel(){
+  if(groupMetrics===null)return panel('Group paper slips',note(metricsError?'Could not load the group numbers — reopen this tab in a moment.':'Loading the group numbers…'))
+  const row=a=>[
+   esc(cap(a.account)),num(a.slips),num(a.settled_lines),
+   a.wins+'–'+a.losses+(a.pushes?'–'+a.pushes:''),
+   '<span class="'+color(a.profit)+'">'+sd(a.profit)+'</span>',
+   a.roi==null?'—':epct(a.roi)]
+  const c=groupMetrics.combined
+  const rows=groupMetrics.accounts.map(row)
+  rows.push(['<b>Everyone</b>','<b>'+num(c.slips)+'</b>','<b>'+num(c.settled_lines)+'</b>',
+   '<b>'+c.wins+'–'+c.losses+(c.pushes?'–'+c.pushes:'')+'</b>',
+   '<b class="'+color(c.profit)+'">'+sd(c.profit)+'</b>',
+   '<b>'+(c.roi==null?'—':epct(c.roi))+'</b>'])
+  return panel('Group paper slips',
+   grid(['Account','Slips','Settled bets','W–L','Profit','ROI'],rows)
+   +note('Placed paper slips, graded at each slip’s own stakes and prices. Totals only — your own slips, line by line, live in Paper results.'))
+ }
+ function dueSoonPanel(){
+  const due=(feed.metrics&&feed.metrics.due_soon)||[]
+  if(!due.length)return panel('Due soon',note('No open picks start in the next 24 hours.'))
+  const rows=due.map(d=>'<div class="eng-drow"><span class="eng-dname">'+engAvatar(d,20)+' '+esc(d.selection)+(d.opponent?' <small>vs '+esc(d.opponent)+'</small>':'')+'</span><span class="eng-dres">'+esc(String(d.sport||'').split('(')[0].trim())+'</span><span class="eng-dclv">'+esc(dueLabel(d))+'</span><span class="eng-dprofit">'+am(d.odds_american)+'</span></div>').join('')
+  return panel('Due soon · next 24 hours',rows+note('Open engine picks starting in the next day, soonest first. Times are Eastern.'))
+ }
+ function metricsBlock(){
+  const m=feed.metrics
+  if(!m)return panel('Metrics',note('No metrics in this feed yet — they arrive with the next engine update.'))+groupMetricsPanel()+dueSoonPanel()
+  const g=m.gate||{settled:0,needed:300,status:'RED',failing:[]}
+  const gateWord=g.status==='READY'?'Gate passed':g.status==='WATCH'?'Getting closer':'Still proving itself'
+  const gateCls=g.status==='READY'?'green':g.status==='WATCH'?'':'red'
+  let body='<div class="tiles">'
+   +tile('Paper profit',sd(m.profit),m.profit>0?'green':m.profit<0?'red':'')
+   +tile('Record',m.wins+'–'+m.losses+(m.pushes?'–'+m.pushes:''))
+   +tile('ROI',m.roi==null?'—':epct(m.roi),m.roi!=null&&m.roi>0?'green':m.roi!=null&&m.roi<0?'red':'')
+   +tile('Gate progress',num(g.settled)+' of '+num(g.needed))
+   +'</div>'
+  body+='<div class="eng-gatebar"><div class="tp-bar" aria-hidden="true"><i style="width:'+Math.min(100,(g.settled/g.needed)*100)+'%"></i></div>'
+   +'<p><b class="'+gateCls+'">'+esc(gateWord)+'</b> · '+num(g.settled)+' of '+num(g.needed)+' settled bets before real money is even discussed.'
+   +(g.failing&&g.failing.length?' Still to prove: '+esc(g.failing.join(' · '))+'.':' Every gate check passes.')+'</p></div>'
+  body+='<div>'
+   +kv('Model accuracy · Brier',(m.brier_model==null?'—':N(m.brier_model,3))+' · market '+(m.brier_market==null?'—':N(m.brier_market,3)))
+   +kv('Average closing-line value',m.clv==null?'—':epct(m.clv))
+   +'</div>'
+  body+=grid(['Sport','Settled','W–L','Profit','ROI','Avg CLV','Bankroll'],
+   (m.lanes||[]).map(l=>[esc(l.sport),num(l.settled),l.wins+'–'+l.losses+(l.pushes?'–'+l.pushes:''),
+    '<span class="'+color(l.profit)+'">'+sd(l.profit)+'</span>',
+    l.roi==null?'—':epct(l.roi),l.clv==null?'—':epct(l.clv),
+    l.bankroll==null?'—':dollars(l.bankroll)]))
+  body+=note('Every lane started with $1,000 paper. Brier scores prediction accuracy — lower is better, and the model only adds value where it beats the market’s number. Closing-line value says whether the prices we took beat the final market price.')
+  return panel('Engine metrics',body)+groupMetricsPanel()+dueSoonPanel()
  }
 
  // -- panels -----------------------------------------------------------
@@ -1183,6 +1258,7 @@ const Engine=(()=>{
   // (full tickets, bankroll, simulation, settled, gate, training,
   // movement, lanes).
   if(bbTab==='results'){out+=resultsBlock();return out}
+  if(bbTab==='metrics'){out+=metricsBlock();return out}
   out+=placedNoticeHTML()
   out+=picks.length?slipBlock()+exploreBlock():panel('Top bets',note('No open engine picks right now.'))
   out+=poolPanel()

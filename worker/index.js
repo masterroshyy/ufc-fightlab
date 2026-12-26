@@ -285,6 +285,7 @@ export default {async fetch(req,env,ctx,account,owner){
  if(req.method==='GET'&&/^\/api\/splits\/[a-z0-9-]{2,20}$/.test(path))return json(await PublicSplits.get(b,key))
  if(path==='/api/feedback'||path==='/api/feedback/status')return await feedbackEndpoint(req,url,b,account)
  if(path==='/api/slips'||path.startsWith('/api/slips/'))return await GroupSlips.route(req,url,env,account,owner)
+ if(path==='/api/metrics')return await GroupSlips.metrics(req,url,env,account)
  if(path==='/api/journal'||path==='/api/journal/sports')return await JournalStore.serve(req,b,account,owner,path.endsWith('/sports'))
  return json({error:'Unavailable'},404)
  }catch(e){return json({error:'Data temporarily unavailable'},503)}

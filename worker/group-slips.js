@@ -1,10 +1,14 @@
 // Group paper slips (fork addition, BetLab): the Best Bets page's
 // "Place these paper bets" button saves the generated slip as the
 // account's own paper portfolio entry, and the Paper results view
-// reads the list back. Identity comes from the gate-verified
-// session (the account argument the gate passes in), never from
-// the payload, so one account can never see or touch another's
-// slips. Storage prefers a real Cloudflare KV namespace
+// reads the list back. A second route, GET /api/metrics, serves
+// the Metrics view: per-account slip AGGREGATES for the whole
+// group (counts, settled record, P&L, ROI — totals only, never
+// another account's line-by-line slips). Identity comes from the
+// gate-verified session (the account argument the gate passes
+// in), never from the payload, so one account can never see or
+// touch another's slips. Storage prefers a real Cloudflare KV
+// namespace
 // (env.SLIPS_KV, created and bound by the deploy tooling) and
 // falls back to his BUCKET store — on this account a per-isolate
 // in-memory shim, so the GET response names the store in use and
@@ -68,6 +72,62 @@ const GroupSlips=(()=>{
    return s
   }catch{return null}
  }
+ // Settled outcomes per pick_id (win / loss / push), from the
+ // same baked feed the removal guard and the dashboard grade
+ // against. Null when the feed cannot be read — callers refuse
+ // rather than guess.
+ function settledOutcomes(){
+  try{
+   const raw=(typeof web!=='undefined'&&web)?web['/feed.json']:null
+   if(!raw)return null
+   const f=JSON.parse(raw),m=new Map()
+   for(const b of (f&&f.settled)||[])if(b&&b.pick_id!=null)m.set(b.pick_id,b.result)
+   return m
+  }catch{return null}
+ }
+ // The group's accounts (the gate's profiles). The metrics route
+ // reads every account's doc to build the group roll-up.
+ const ACCOUNTS=['triage','chris','zach']
+ const round2=v=>Math.round(v*100)/100
+ // One account's slips graded line by line at each line's own
+ // stake and price — the Paper results math, reduced to totals.
+ function gradeDoc(doc,outcomes){
+  let settled=0,wins=0,losses=0,pushes=0,pending=0,profit=0,settledStakes=0
+  for(const s of doc.slips)for(const l of s.lines){
+   const r=outcomes.get(l.pick_id)
+   if(!r){pending++;continue}
+   settled++;settledStakes+=l.stake
+   if(r==='win'){wins++;profit+=l.stake*(l.odds_decimal-1)}
+   else if(r==='loss'){losses++;profit-=l.stake}
+   else pushes++
+  }
+  return {slips:doc.slips.length,settled_lines:settled,wins,losses,pushes,
+   pending_lines:pending,profit:round2(profit),settled_stakes:round2(settledStakes),
+   roi:settledStakes>0?round2(profit/settledStakes*10000)/10000:null}
+ }
+ // GET /api/metrics — session-gated group aggregates for the
+ // Metrics view. Any signed-in account may see the group's
+ // totals (a friends' paper game); no line detail leaves the
+ // owner's own /api/slips route.
+ async function metrics(req,url,env,account){
+  if(!account)return json({error:'Sign in first.'},403)
+  if(req.method!=='GET')return json({error:'Method not allowed'},405)
+  const st=storeOf(env)
+  if(!st)return json({error:'Slip storage unavailable.'},503)
+  const outcomes=settledOutcomes()
+  if(!outcomes)return json({error:'Results unavailable — try again in a moment.'},503)
+  const accounts=[]
+  for(const a of ACCOUNTS){
+   const {doc}=await readDoc(st,a)
+   accounts.push({account:a,...gradeDoc(doc,outcomes)})
+  }
+  const combined={account:'combined',slips:0,settled_lines:0,wins:0,losses:0,
+   pushes:0,pending_lines:0,profit:0,settled_stakes:0,roi:null}
+  for(const a of accounts)for(const k of ['slips','settled_lines','wins','losses','pushes','pending_lines','profit','settled_stakes'])combined[k]+=a[k]
+  combined.profit=round2(combined.profit);combined.settled_stakes=round2(combined.settled_stakes)
+  combined.roi=combined.settled_stakes>0?round2(combined.profit/combined.settled_stakes*10000)/10000:null
+  return json({accounts,combined,store:st.kind})
+ }
  async function route(req,url,env,account){
   if(!account)return json({error:'Sign in first.'},403)
   const st=storeOf(env)
@@ -109,5 +169,5 @@ const GroupSlips=(()=>{
   }
   return json({error:'Method not allowed'},405)
  }
- return {route}
+ return {route,metrics}
 })()

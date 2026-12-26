@@ -1,11 +1,11 @@
 {
  "version": 1,
  "generator": "engine/feed.py",
- "generated_at": "2026-12-26T17:26:03Z",
+ "generated_at": "2026-12-26T20:19:39Z",
  "simulation": {
   "lane": "fightlab",
   "computed_by": "engine/simulator.py monte_carlo (server-side, at feed build)",
-  "run_at": "2026-12-26T17:26:03Z",
+  "run_at": "2026-12-26T20:19:39Z",
   "seed": 42,
   "sims": 10000,
   "n_picks": 6,
@@ -2109,6 +2109,372 @@
    "positive ROI",
    "Brier beats market",
    "calibration < 5pts"
+  ]
+ },
+ "metrics": {
+  "settled": 6,
+  "wins": 3,
+  "losses": 3,
+  "pushes": 0,
+  "profit": 3.02,
+  "roi": 0.027360028990759178,
+  "clv": -0.042897090562390695,
+  "brier_model": 0.23808669080731867,
+  "brier_market": 0.2069,
+  "gate": {
+   "status": "RED",
+   "settled": 6,
+   "needed": 300,
+   "criteria": [
+    {
+     "name": "300+ bets",
+     "ok": false
+    },
+    {
+     "name": "positive CLV",
+     "ok": false
+    },
+    {
+     "name": "positive ROI",
+     "ok": true
+    },
+    {
+     "name": "Brier beats market",
+     "ok": false
+    },
+    {
+     "name": "calibration < 5pts",
+     "ok": false
+    },
+    {
+     "name": "drawdown < 25%",
+     "ok": true
+    }
+   ],
+   "failing": [
+    "300+ bets",
+    "positive CLV",
+    "Brier beats market",
+    "calibration < 5pts"
+   ]
+  },
+  "lanes": [
+   {
+    "lane": "fightlab",
+    "sport": "MMA",
+    "label": "MMA \u00b7 BetLab model",
+    "settled": 0,
+    "wins": 0,
+    "losses": 0,
+    "pushes": 0,
+    "profit": 0,
+    "roi": null,
+    "clv": null,
+    "brier": null,
+    "bankroll": 1000.0,
+    "starting": 1000.0
+   },
+   {
+    "lane": "nba",
+    "sport": "NBA",
+    "label": "NBA \u00b7 Elo",
+    "settled": 4,
+    "wins": 3,
+    "losses": 1,
+    "pushes": 0,
+    "profit": 33.4,
+    "roi": 0.4175,
+    "clv": -0.0442098624041484,
+    "brier": 0.24845884095021997,
+    "bankroll": 1033.4,
+    "starting": 1000.0
+   },
+   {
+    "lane": "nfl",
+    "sport": "NFL",
+    "label": "NFL \u00b7 Elo",
+    "settled": 2,
+    "wins": 0,
+    "losses": 2,
+    "pushes": 0,
+    "profit": -30.38,
+    "roi": -1.0,
+    "clv": -0.0402715468788753,
+    "brier": 0.21734239052151608,
+    "bankroll": 969.62,
+    "starting": 1000.0
+   },
+   {
+    "lane": "nhl",
+    "sport": "NHL",
+    "label": "NHL \u00b7 Elo",
+    "settled": 0,
+    "wins": 0,
+    "losses": 0,
+    "pushes": 0,
+    "profit": 0,
+    "roi": null,
+    "clv": null,
+    "brier": null,
+    "bankroll": 1000.0,
+    "starting": 1000.0
+   },
+   {
+    "lane": "mlb",
+    "sport": "MLB",
+    "label": "MLB \u00b7 Elo",
+    "settled": 0,
+    "wins": 0,
+    "losses": 0,
+    "pushes": 0,
+    "profit": 0,
+    "roi": null,
+    "clv": null,
+    "brier": null,
+    "bankroll": 1000.0,
+    "starting": 1000.0
+   },
+   {
+    "lane": "atp",
+    "sport": "ATP",
+    "label": "Tennis ATP \u00b7 Elo",
+    "settled": 0,
+    "wins": 0,
+    "losses": 0,
+    "pushes": 0,
+    "profit": 0,
+    "roi": null,
+    "clv": null,
+    "brier": null,
+    "bankroll": 1000.0,
+    "starting": 1000.0
+   },
+   {
+    "lane": "wta",
+    "sport": "WTA",
+    "label": "Tennis WTA \u00b7 Elo",
+    "settled": 0,
+    "wins": 0,
+    "losses": 0,
+    "pushes": 0,
+    "profit": 0,
+    "roi": null,
+    "clv": null,
+    "brier": null,
+    "bankroll": 1000.0,
+    "starting": 1000.0
+   }
+  ],
+  "due_soon": [
+   {
+    "pick_id": 38,
+    "selection": "Atlanta Hawks",
+    "opponent": "Charlotte Hornets",
+    "sport": "NBA",
+    "sport_key": "basketball_nba",
+    "lane": "nba",
+    "starts_at": "2026-12-26T20:40:00Z",
+    "odds_american": -223,
+    "odds_decimal": 1.4484
+   },
+   {
+    "pick_id": 13,
+    "selection": "Indianapolis Colts",
+    "opponent": "Cincinnati Bengals",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-26T21:30:00Z",
+    "odds_american": 313,
+    "odds_decimal": 4.13
+   },
+   {
+    "pick_id": 39,
+    "selection": "Brooklyn Nets",
+    "opponent": "New Orleans Pelicans",
+    "sport": "NBA",
+    "sport_key": "basketball_nba",
+    "lane": "nba",
+    "starts_at": "2026-12-26T23:10:00Z",
+    "odds_american": -135,
+    "odds_decimal": 1.7407
+   },
+   {
+    "pick_id": 32,
+    "selection": "Boston Bruins",
+    "opponent": "New York Islanders",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T00:00:00Z",
+    "odds_american": -125,
+    "odds_decimal": 1.8
+   },
+   {
+    "pick_id": 33,
+    "selection": "Buffalo Sabres",
+    "opponent": "New Jersey Devils",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T00:00:00Z",
+    "odds_american": 120,
+    "odds_decimal": 2.2
+   },
+   {
+    "pick_id": 34,
+    "selection": "Carolina Hurricanes",
+    "opponent": "Pittsburgh Penguins",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T00:00:00Z",
+    "odds_american": -325,
+    "odds_decimal": 1.3077
+   },
+   {
+    "pick_id": 43,
+    "selection": "Nashville Predators",
+    "opponent": "Detroit Red Wings",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T00:00:00Z",
+    "odds_american": -135,
+    "odds_decimal": 1.7407
+   },
+   {
+    "pick_id": 44,
+    "selection": "Winnipeg Jets",
+    "opponent": "Minnesota Wild",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T00:00:00Z",
+    "odds_american": 180,
+    "odds_decimal": 2.8
+   },
+   {
+    "pick_id": 40,
+    "selection": "Orlando Magic",
+    "opponent": "Toronto Raptors",
+    "sport": "NBA",
+    "sport_key": "basketball_nba",
+    "lane": "nba",
+    "starts_at": "2026-12-27T00:10:00Z",
+    "odds_american": -161,
+    "odds_decimal": 1.6211
+   },
+   {
+    "pick_id": 41,
+    "selection": "Detroit Pistons",
+    "opponent": "Chicago Bulls",
+    "sport": "NBA",
+    "sport_key": "basketball_nba",
+    "lane": "nba",
+    "starts_at": "2026-12-27T01:10:00Z",
+    "odds_american": -192,
+    "odds_decimal": 1.5208
+   },
+   {
+    "pick_id": 35,
+    "selection": "Calgary Flames",
+    "opponent": "Vancouver Canucks",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T03:00:00Z",
+    "odds_american": -180,
+    "odds_decimal": 1.5556
+   },
+   {
+    "pick_id": 36,
+    "selection": "San Jose Sharks",
+    "opponent": "Vegas Golden Knights",
+    "sport": "NHL",
+    "sport_key": "icehockey_nhl",
+    "lane": "nhl",
+    "starts_at": "2026-12-27T03:00:00Z",
+    "odds_american": 140,
+    "odds_decimal": 2.4
+   },
+   {
+    "pick_id": 42,
+    "selection": "Los Angeles Clippers",
+    "opponent": "Memphis Grizzlies",
+    "sport": "NBA",
+    "sport_key": "basketball_nba",
+    "lane": "nba",
+    "starts_at": "2026-12-27T03:40:00Z",
+    "odds_american": 286,
+    "odds_decimal": 3.86
+   },
+   {
+    "pick_id": 14,
+    "selection": "Arizona Cardinals",
+    "opponent": "New Orleans Saints",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": 233,
+    "odds_decimal": 3.33
+   },
+   {
+    "pick_id": 15,
+    "selection": "Atlanta Falcons",
+    "opponent": "Tampa Bay Buccaneers",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": 129,
+    "odds_decimal": 2.29
+   },
+   {
+    "pick_id": 16,
+    "selection": "Baltimore Ravens",
+    "opponent": "Cleveland Browns",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": -162,
+    "odds_decimal": 1.6173
+   },
+   {
+    "pick_id": 17,
+    "selection": "Pittsburgh Steelers",
+    "opponent": "Carolina Panthers",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": 126,
+    "odds_decimal": 2.26
+   },
+   {
+    "pick_id": 18,
+    "selection": "Miami Dolphins",
+    "opponent": "Los Angeles Chargers",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": 174,
+    "odds_decimal": 2.74
+   },
+   {
+    "pick_id": 19,
+    "selection": "New England Patriots",
+    "opponent": "New York Jets",
+    "sport": "NFL",
+    "sport_key": "americanfootball_nfl",
+    "lane": "nfl",
+    "starts_at": "2026-12-27T18:00:00Z",
+    "odds_american": 126,
+    "odds_decimal": 2.26
+   }
   ]
  },
  "training": {

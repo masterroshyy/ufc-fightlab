@@ -43,6 +43,7 @@ Read it before changing anything on this branch.
 | Best Bets view (the engine UI) | `src/engine.js`, `src/engine.css` |
 | Feed snapshot consumed by the view | `src/engine-feed.js`, `src/feed.json` (both generated) |
 | Group paper slips API | `worker/group-slips.js`, routed from `worker/index.js` |
+| Metrics view + group metrics API | `src/engine.js` (third Best Bets tab), `GET /api/metrics` in `worker/group-slips.js` — the feed's `metrics` block plus per-account slip aggregates (totals only) |
 | Account gate (fork hunks only) | `worker/gate.js`, `worker/lock.html` |
 | Nav / landing wiring (fork hunks) | `src/command.js`, `src/sports.js`, `src/boot.js` |
 | Build wiring for the above | `scripts/compile.mjs` (fork hunks) |
