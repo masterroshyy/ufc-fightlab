@@ -70,10 +70,12 @@ const Engine=(()=>{
  // better than the model's own chance — expected value per $1 =
  // model chance × decimal odds − 1, above zero. Stakes weight
  // by that value: $5 steps, $5 minimum, $150 maximum per bet,
- // at most 8 bets. Rounding dust goes to the top bet, so the
- // stakes sum exactly to the amount put in; whatever cannot be
- // placed under those rules is reported as left over, never
- // silently dropped. Deterministic: same feed, amount and
+ // at most 8 bets. Rounding dust goes back in $5 steps, in
+ // rank order, never past the cap, so the stakes sum exactly
+ // to the amount put in whenever the rules allow; whatever
+ // cannot be placed under those rules is reported as left
+ // over, never silently dropped. Deterministic: same feed,
+ // amount and
  // filters in — the same slip out.
  const GEN={step:5,min:5,cap:150,maxBets:8}
  function genSlip(picks,amount){
@@ -102,7 +104,19 @@ const Engine=(()=>{
    .filter(l=>l.stake>=GEN.min)
   if(!lines.length)return empty
   let placed=lines.reduce((a,l)=>a+l.stake,0)
-  if(placeable&&placed<A){lines[0].stake+=A-placed;placed=A}
+  if(placeable&&placed<A){
+   // Rounding dust goes back in $5 steps, in rank order, but
+   // the cap is absolute: a line already at the cap takes
+   // nothing, and whatever cannot be placed without breaking
+   // the cap (or the $5 step) stays left over below.
+   let dust=A-placed
+   for(const l of lines){
+    if(dust<GEN.step)break
+    const room=Math.floor((GEN.cap-l.stake)/GEN.step)*GEN.step
+    const add=Math.min(room,Math.floor(dust/GEN.step)*GEN.step)
+    if(add>0){l.stake+=add;placed+=add;dust-=add}
+   }
+  }
   const stakes=new Map(lines.map(l=>[l.p.pick_id,l.stake]))
   const disp=[...lines].sort((a,b)=>(b.stake*(b.p.odds_decimal-1)-a.stake*(a.p.odds_decimal-1))||(b.ev-a.ev)||(a.p.pick_id-b.p.pick_id))
    .map(l=>({p:l.p,stake:l.stake,win:l.stake*(l.p.odds_decimal-1)}))
