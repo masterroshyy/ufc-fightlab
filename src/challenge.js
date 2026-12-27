@@ -4,6 +4,7 @@ const Challenge=(()=>{
  const guarded=()=>typeof Viewing!=='undefined'&&Viewing.on()
  const root=()=>el('ar-challenge')
  const leagues=()=>[['ufc','UFC'],...sportLeagues.filter(l=>!['soccer','golf','racing','rugby'].includes(l.kind)).map(l=>[l.id,l.label])]
+ const mark=(id,name)=>typeof Sports!=='undefined'&&Sports.competitor?Sports.competitor(id,name):''
  const label=r=>leagues().find(([id])=>id===r.league)?.[1]||r.league
  const time=t=>esc(when(t,'stamp'))+' ET'
  const title=r=>esc(r.home)+' vs '+esc(r.away)
@@ -51,7 +52,7 @@ const Challenge=(()=>{
  function compare(r){
   const same=(r.percent>50)===(r.model>.5)
   const bar=(name,p)=>'<div class="bm-comparison"><span>'+name+'</span><b>'+pct(p)+'</b><i><u style="width:'+p*100+'%"></u></i><b>'+pct(1-p)+'</b></div>'
-  return '<div class="bm-pair"><strong>'+esc(r.home)+'</strong><strong>'+esc(r.away)+'</strong></div>'+
+  return '<div class="bm-pair"><strong>'+mark(r.league,r.home)+esc(r.home)+'</strong><strong>'+mark(r.league,r.away)+esc(r.away)+'</strong></div>'+
    bar('You',r.percent/100)+bar('BetLab',r.model)+
    sub((same?'You both picked ':'You picked different sides. BetLab picked ')+esc(r.model>.5?r.home:r.away)+'.')+
    '<small>Model recorded '+time(r.capturedAt)+'<br>Your call locked '+time(r.lockedAt)+'</small>'
@@ -69,7 +70,7 @@ const Challenge=(()=>{
   const menu='<div class="bm-league"><select aria-label="Challenge sport" onchange="Challenge.sport(this.value)">'+opts(leagues(),league)+'</select>'+
    action('Refresh','load()','text')+'</div>'
   if(!g)return menu+empty()
-  const pick=k=>'<button id="bm-'+k+'" aria-pressed="'+(k===side)+'" onclick="Challenge.choose(\''+k+'\')">'+esc(g[k])+'</button>'
+  const pick=k=>'<button id="bm-'+k+'" aria-pressed="'+(k===side)+'" onclick="Challenge.choose(\''+k+'\')">'+mark(league,g[k])+esc(g[k])+'</button>'
   return menu+'<select aria-label="Challenge matchup" onchange="Challenge.change(this.value)">'+
    opts(slate.map((r,i)=>[i,r.home+' vs '+r.away+' · '+when(r.start,'stamp')+' ET']),idx)+'</select>'+
    '<small>'+time(g.start)+(league==='ufc'?' · Card start':'')+'</small>'+

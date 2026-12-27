@@ -102,7 +102,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 #modal:has(.eng-why){max-height:85dvh;overscroll-behavior:contain}
 #modal:has(.eng-why) .sticky .sbtn{min-width:44px;min-height:44px}
 .eng-why{--pop:var(--g);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.eng-why-match{font-size:1.1rem;line-height:1.35}
+.eng-why-match{display:flex;align-items:center;gap:10px;font-size:1.1rem;line-height:1.35}
 .eng-why-match strong{color:var(--g)}
 .eng-why .kv{gap:12px}
 .eng-why .kv b{text-align:right;min-width:0}
@@ -127,9 +127,10 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-slipamount{padding:11px 0}
 }
 @container(max-width:320px){
- .eng-slipline,.eng-columns{grid-template-columns:minmax(0,1fr) 40px 60px 36px;gap:3px}
- .eng-slipline .eng-avatar,.eng-ticket .mini{display:none}
- .eng-columns span:first-child{grid-column:1}
+ .eng-slipline,.eng-columns{grid-template-columns:24px minmax(0,1fr) 40px 60px 36px;gap:3px}
+ .eng-slipline .eng-avatar{width:24px!important;height:24px!important}
+ .eng-ticket .mini{display:none}
+ .eng-slipdue{text-wrap:balance}
  .eng-slipamount small{font-size:.68rem}
  .eng-slipamount b{font-size:1.2rem}
  .eng-slipamount>div+div{padding-left:5px}
@@ -196,20 +197,23 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-herofield .eng-amt{grid-column:1/-1;min-height:38px}
 }
 
-/* Team crests and the v41 portrait fallback. */
+/* Fork (BetLab): use scoreboard artwork at the size of the slip or pairing. */
 .eng-avatar{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;overflow:hidden;vertical-align:middle;background:radial-gradient(circle at 50% 20%,color-mix(in srgb,var(--acc,#587aa0) 55%,#3d5069),#1a273b 88%)}
-.eng-avatar b{font-size:.56rem;font-weight:700;color:#eaf1f8;letter-spacing:.02em}
-.eng-avatar b[hidden]{display:none}
-.eng-avatar img,.eng-avatar .fl-athlete{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%;opacity:0;transition:opacity .2s}
-.eng-avatar img.ds-ready,.eng-avatar .fl-athlete.ds-ready{opacity:1}
-.eng-avatar img.eng-logo{object-fit:contain;padding:2px}
+.eng-avatar>b{font-size:.56rem;font-weight:700;color:#eaf1f8;letter-spacing:.02em}
+.eng-avatar>b[hidden]{display:none}
+.eng-avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 12%;border-radius:50%;opacity:0;transition:opacity .2s}
+.eng-avatar>img.ds-ready{opacity:1}
+.eng-avatar.eng-sport{background:none;border-radius:0;overflow:visible}
+.eng-avatar>.sp-avatar{width:100%;height:100%}
+.eng-avatar>.sp-avatar:not(.sp-face)>img{filter:drop-shadow(0 0 1.5px #fff6)}
+.eng-pair-art{display:inline-flex;flex:none;align-items:center;gap:3px}
 
 .eng-dname .eng-avatar{vertical-align:-5px}
 .eng-pcard{padding:0;overflow:hidden}
 .eng-pcard-main{padding:12px 14px 13px}
 .eng-matchup{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:center;padding:12px 14px;background:radial-gradient(ellipse 55% 85% at 16% 15%,color-mix(in srgb,var(--left) 55%,transparent),transparent),radial-gradient(ellipse 55% 85% at 84% 15%,color-mix(in srgb,var(--right) 60%,transparent),transparent),linear-gradient(130deg,#1a2636,#101825 58%,#131c29)}
 .eng-mside{display:flex;align-items:center;gap:8px;min-width:0}
-.eng-mside b{font-size:.8rem;overflow-wrap:anywhere}
+.eng-mside>b{font-size:.8rem;overflow-wrap:anywhere}
 .eng-mright{flex-direction:row-reverse;text-align:right}
 .eng-mvs{color:var(--soft);font-size:.8rem;font-weight:600}
 
@@ -271,7 +275,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-dk-guidebox li{font-size:.92rem;line-height:1.5;color:var(--soft)}
 .eng-dk-guidebox li::marker{color:var(--pop);font-weight:700}
 .eng-dk-row{border-top:1px solid var(--line);padding:13px 0 12px;margin-top:13px}
-.eng-dk-main{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;font-size:1rem}
+.eng-dk-main{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:1rem}
 .eng-dk-main small{color:var(--soft)}
 .eng-dk-due{margin-left:auto;color:var(--m);font-size:.8rem;white-space:nowrap}
 .eng-dk-guide{font-size:.94rem;line-height:1.45;margin:7px 0 0;color:var(--soft)}
@@ -346,6 +350,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-dstake{color:var(--soft);width:52px;text-align:right;flex:none}
 
 .eng-search{margin-top:18px;display:grid;gap:7px}
+.eng-search-label{display:grid;min-width:0;flex:1;gap:3px;overflow-wrap:anywhere}
 .eng-simcard{width:100%;margin-top:6px}
 
 /* pool panel — controls row and the pick set (his .dk-leg values,
@@ -450,7 +455,7 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-car .eng-card{flex-basis:93%}
  .eng-pcard .eng-matchup{gap:5px;padding:10px}
  .eng-mside{gap:5px}
- .eng-mside b{font-size:.75rem}
+ .eng-mside>b{font-size:.75rem}
  .eng-pcard .eng-pcard-main{padding:12px}
  .eng-slipcard .eng-drow{grid-template-columns:minmax(0,1fr) minmax(0,43%)}
  .eng-slipcard .eng-dstake2{white-space:normal}
@@ -466,8 +471,12 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  .eng-placednote{flex-wrap:wrap;gap:5px}
  .eng-placednote span{flex-basis:100%}
  .eng-noteclose{margin-left:auto}
- .eng-pickrow{grid-template-columns:minmax(0,1fr) auto auto}
- .eng-pickrow>.eng-avatar{display:none}
+ .eng-pickrow{grid-template-columns:28px minmax(0,1fr) auto;gap:5px}
+ .eng-pickrow>.eng-avatar{width:28px!important;height:28px!important;grid-row:span 2}
+ .eng-pickrow>div:nth-child(2){grid-row:span 2;overflow-wrap:anywhere}
+ .eng-pickrow>.eng-odds{justify-items:center}
+ #engSearchOut .eventrow{gap:6px;padding-inline:3px}
+ #engSearchOut .eng-pair-art{flex-direction:column}
  .eng-slipcard{padding:9px}
 }
 @media(max-width:365px){

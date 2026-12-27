@@ -165,9 +165,41 @@ for(const league of ['ucl','laliga','seriea','ligue1','epl','bundesliga']){
 assert.equal(uefaImages.size,Object.keys(extras.clubPhotos.ucl).length)
 assert.equal(uefaImages.size,592)
 assert.equal(covered,887)
+// Additional club coverage is keyed by the roster's ESPN identity. The
+// same person can appear in both domestic and Champions League squads.
+const clubs=new Set()
+const added={}
+const iplHosts=['royalchallengers.com','delhicapitals.in','lucknowsupergiants.in','gujarattitansipl.com','punjabkingsipl.in','rajasthanroyals.com','kkr.in']
+for(const {id,kind} of sportLeagues.filter(c=>c.kind==='soccer'||c.kind==='cricket')){
+ const index=extras.clubPhotos[kind==='soccer'?'fotmob':id]
+ added[id]=0
+ for(const player of teams[id].players){
+  const match=index[player.id]
+  if(!match)continue
+  const [name,team,src]=match
+  assert.equal(player.name,name)
+  assert.equal(player.teamId,team)
+  const url=kind==='soccer'?'https://images.fotmob.com/image_resources/playerimages/'+src+'.png':src
+  assert.equal(new URL(url).protocol,'https:')
+  if(kind==='soccer')assert(Number.isSafeInteger(src)&&src>0)
+  else if(id==='ipl')assert(iplHosts.some(host=>new URL(url).hostname==='www.'+host))
+  else assert.equal(new URL(url).hostname,'resources.'+player.team.toLowerCase().replaceAll(' ','-')+'.pulselive.com')
+  assert.equal(h.candidates(id,player)[0],url)
+  assert(!h.candidates(id,{...player,teamId:'unrelated'}).includes(url))
+  assert(!h.candidates(id,{...player,name:'Other player'}).includes(url))
+  assert(!h.candidates('nba',player).includes(url))
+  clubs.add(url)
+  added[id]++
+ }
+ assert(added[id]>0,id)
+}
+assert.equal(clubs.size,1726)
+assert.equal(added.ipl,36)
+assert.equal(added.bbl,31)
+console.log('Additional club photo coverage',added)
 for(const [key,name] of Object.entries(illustrations)){
  const [league,id]=key.split('-')
- const row=(league==='ufc'?history.fighters:solo.boxing.players).find(x=>x.id===id)
+ const row=(league==='ufc'?history.fighters:(solo[league]||teams[league]).players).find(x=>x.id===id)
  assert.equal(row.name,name)
  const path='/illustrations/'+key+'.webp'
  assert(h.candidates(league,row).includes(path))

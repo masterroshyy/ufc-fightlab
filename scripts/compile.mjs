@@ -23,7 +23,19 @@ if(fs.existsSync('src/irl-seed.json')){
 }
 // Fork (BetLab): reuse the directory's canonical logo URLs. A team's
 // display abbreviation isn't necessarily the filename used by the CDN.
-const teamMarks={},teamColors=new Map()
+const teamMarks={},soloNames={}
+function mergeTeamMarks(league,teams){
+ const board=new Map(teamMarks[league].map(row=>[String(row[0]),row]))
+ for(const team of teams){
+  const key=String(team.id)
+  const existing=board.get(key)
+  const sameName=existing?.[1]===team.name
+  const logo=team.logo||(sameName&&existing[3])
+  const color=team.color||(sameName&&existing[4])
+  board.set(key,[key,team.name,team.abbr,logo||'',color||''])
+ }
+ return [...board.values()].filter(([,,abbr,logo])=>abbr&&(logo||league==='cfl'))
+}
 // Save space for offline headshots. Only compact fields that can be
 // reconstructed exactly from this player's own ID and league directory.
 function compactDirectory(value){
@@ -39,15 +51,13 @@ function compactDirectory(value){
 for(const name of ['team','players','solo']){
  const groups=JSON.parse(read('src/'+name+'-seed.json'))
  for(const [id,value] of Object.entries(groups)){
+  if(name==='solo')soloNames[id]=value.players.map(x=>id==='boxing'&&x.photo?[x.id,x.name,x.photo]:[x.id,x.name])
   if(name==='players'||name==='solo')compactDirectory(value)
   files[name+'-seed/'+id]=z.gzipSync(JSON.stringify(value),{level:9}).toString('base64')
-  if(!['nfl','nba','nhl','mlb','wnba','cfl'].includes(id))continue
-  if(name==='team'){
-   for(const [teamId,,,,color] of value.teams)teamColors.set(id+'/'+teamId,color)
-  }
-  if(name==='players'){
-   teamMarks[id]=value.teams.map(t=>[t.id,t.name,t.abbr,t.logo,t.color||teamColors.get(id+'/'+t.id)])
-  }
+  // Fork (BetLab): include tournament opponents and teams absent from
+  // this week's board. Keep each sport's ID namespace separate.
+  if(name==='team')teamMarks[id]=value.teams
+  if(name==='players'&&teamMarks[id])teamMarks[id]=mergeTeamMarks(id,value.teams)
  }
 }
 for(let p of fs.readdirSync('assets',{recursive:true}))if(fs.statSync('assets/'+p).isFile()){
@@ -55,7 +65,31 @@ for(let p of fs.readdirSync('assets',{recursive:true}))if(fs.statSync('assets/'+
  // Compress raw fonts before base64 encoding to leave room for photos.
  files['/'+p]=(p.endsWith('.ttf')?z.gzipSync(asset,{level:9}):asset).toString('base64')
 }
-for(let name of ['news','history','rounds','pro','matrix','rosterSources','watch','roster','moves','sherdog']) files[name]=z.gzipSync(read('src/'+name+'.json'),{level:9}).toString('base64')
+// Fork (BetLab): group repeated fields for gzip. The worker rebuilds the
+// original objects before handing anything to the model or the API.
+function packArchive(name,value){
+ if(name==='rounds'){
+  const fights=Object.values(value)
+  if(fights.some(rows=>rows.some(r=>r.length!==2||r.some(side=>side.length!==22))))throw Error('Unexpected round shape')
+  const sides=fights.flat(2)
+  return [Object.keys(value),fights.map(r=>r.length),Array.from({length:22},(_,j)=>sides.map(side=>side[j]))]
+ }
+ for(const [group,rows] of Object.entries(value)){
+  const keys=Object.keys(rows[0]).filter(k=>rows.every(r=>Object.hasOwn(r,k)))
+  const columns=keys.map(k=>rows.map(r=>r[k]))
+  const more=[]
+  rows.forEach((row,i)=>{
+   for(const k of Object.keys(row))if(!keys.includes(k))more.push([i,k,row[k]])
+  })
+  value[group]=[keys,columns,more]
+ }
+ return value
+}
+for(const name of ['history','rounds']){
+ const packed=packArchive(name,JSON.parse(read('src/'+name+'.json')))
+ files[name]=z.gzipSync(JSON.stringify(packed),{level:9}).toString('base64')
+}
+for(let name of ['news','pro','matrix','rosterSources','watch','roster','moves','sherdog']) files[name]=z.gzipSync(read('src/'+name+'.json'),{level:9}).toString('base64')
 out+='const lookup='+JSON.stringify(Object.fromEntries(['extra','uids','direct'].map(k=>[k,JSON.parse(read('src/'+k+'.json'))])))+',sdUrls='+JSON.stringify(JSON.parse(read('src/extras.json')).sdLinks)+';\n'
 files['/access/fightlab.svg']=Buffer.from(icon).toString('base64')
 out+='const files='+JSON.stringify(files)+',seed='+read('src/seed.json')+';\n'
@@ -70,6 +104,8 @@ extras.premierPhotos=JSON.parse(read('src/premier-photos.json'))
 extras.clubPhotos=JSON.parse(read('src/club-photos.json'))
 extras.localPortraits=Object.keys(files).flatMap(path=>path.match(/^\/portraits\/(\d+)\.webp$/)?.slice(1)||[])
 extras.teamMarks=teamMarks
+extras.soloNames=soloNames
+extras.competitionPhotos=JSON.parse(read('src/competition-photos.json'))
 const content={'/feed.json':read('src/feed.json'),'/':portraits(read('src/index.html')).replace('<!-- logo -->',()=>logo(true)).replace('<!-- arrival -->',()=>branded('src/arrival.html')),'/main.css':read('src/main.css')+'\n'+read('src/paths.css')+'\n'+['weight','reserves','replay','news','movement','daily','ideas','arena','editorial','markets-ui','fighter-ui','optimizer','outcome-grid','dk-cards','slips','conformal'].map(n=>read('src/'+n+'.css')).join('\n'),'/app.js':'"use strict";\nconst priceSnapshots='+read('src/price-snapshots.json')+',lineArchive='+read('src/line-archive.json')+',roundFit='+read('src/round-fit.json')+',replayData='+read('src/replay.json')+',scaleLedger='+compact+',weights='+read('src/weights.json')+';\n'+ 'const extras='+JSON.stringify(extras)+';const parseTapology=(()=>{'+read('src/import.mjs').replace(/^export /gm,'')+';return parseTapology})();\n'+['model','weight','endurance','trends','view-position','app','directory','analysis','weight-ui','theory','reserves','replay','round-data','paths','profiles','proview','recaps','recent-form','bets','ideas','profit','settlements','value-screen','money-math','book-history','outcome-grid','tickets','optimizer','conformal','dk-model','slips','dk-cards','daily','movement','news-ui','audit','visuals','feedback','top-plays','ufc-shortlist','engine-feed','engine','boot'].map(n=>read('src/'+n+'.js')).join('\n;\n')}
 content['/main.css']+='\n'+['sports','live-recap','venue-art','studio','chart-finish','weather','help','irl','irl-archive','feedback','top-plays','bank','octagon','engines','pulse','engine'].map(k=>read('src/'+k+'.css')).join('\n')
 const added=['headshots','intelligence','evidence','ringside','analyst','club','viewing','command','focus','observatory','briefing','challenge','report-card']

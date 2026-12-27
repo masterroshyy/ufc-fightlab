@@ -1,4 +1,4 @@
-# BetLab v42.1
+# BetLab v43
 
 BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to open the new views. The dashboard covers UFC and 33 other competitions. Coverage depends on the event and source.
 
@@ -9,6 +9,14 @@ BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to
 - **My hub → Following** manages exact targets and event reminders. Choose every qualifying update, one per Eastern day, or mute each watch. Frequency settings and read history stay on this device, scoped to your profile. Existing background checks are unchanged.
 
 The challenge uses the current authenticated session and the existing object bucket. No new account, billing, key, scheduled job or storage binding is required. The existing deployment owner handles publishing.
+
+### Changes in 43
+
+- **Athlete shortcuts.** From an athlete profile in any of the 33 non-MMA competitions, choose **Pin athlete**. Open **Athletes** in the same league or use global **Search**. Pins belong to this profile on this device. Opening a shortcut searches the current directory. It never restores old stats or changes the simulation pool. To remove a pin, open the athlete profile and choose **Unpin athlete**.
+- **Consistent artwork.** Best Bets, Briefing, Home, Multiview, Beat the Model and the league pages use the same team and individual lookups. The release adds 268 source-backed team rows for a total of 2,728 of 2,770 across 23 team competitions. The remaining entries use a locally drawn shield. Unknown athletes get a sport-specific uniform or symbol with their number or initials.
+- **Headshots.** Added 1,973 distinct photo references for 2,019 roster entries. The [club index](src/club-photos.json) covers additional FotMob, IPL and Big Bash portraits. The [competition index](src/competition-photos.json) adds rugby and boxing photos from Premiership Rugby, Exeter Chiefs, Scottish Rugby, FOX Sports, ESPN and The Ring. Each entry keeps the athlete name, source and optional display framing for that exact file. Twelve new [AI illustrations](src/illustrations.json) use reference photos of the specific athletes. They carry the AI badge and appear after photo sources fail. Remote availability may change.
+- **Profile stats.** Shirt numbers and positions stay in the appearance log and are excluded from performance charts.
+- **Build.** The bundled history and rounds use compact columns. A release test reconstructs and compares every value with the source. No new service, recurring job or deployment configuration is required.
 
 ### Changes in 42.1
 
@@ -24,7 +32,7 @@ Search **GSP** or **Georges St-Pierre** in the UFC roster. The default roster se
 
 The portrait resolver covers 34 competitions. The release adds 442 UFC photo identities and bundles 63 more ESPN photos. See [source links](src/legend-photos.json). Photo IDs stay separate from forecast and market eligibility. If a source fails, the dashboard tries eligible alternatives. For an unmapped former fighter, it can check an archived opponent and event date or validate a unique directory result against a birth date. For supported college rosters, it checks an official athletics profile. An external match or a candidate URL does not guarantee a working photograph.
 
-The [illustration index](src/illustrations.json) lists 36 AI-generated likenesses. The dashboard shows them only after photo lookup fails and labels them **AI**. A player without a usable source or matching artwork keeps their initials. No team logo or another player's headshot is used as a substitute.
+Version 41 included 36 AI-generated likenesses in the [illustration index](src/illustrations.json). The dashboard shows them only after photo lookup fails and labels them **AI**. A player without a usable source or matching artwork keeps their initials. No team logo or another player's headshot is used as a substitute.
 
 Additional on-demand image generation is off by default. The optional worker path requires storage and server-only settings for `FIGHTLAB_PORTRAIT_KEY`, `FIGHTLAB_PORTRAIT_MODEL` and a positive `FIGHTLAB_PORTRAIT_DAILY_LIMIT`. Enabling it sends the athlete name and sport to the image provider and can incur charges. Attempts count toward the UTC limit even if they fail. Keep all credentials outside the repository.
 

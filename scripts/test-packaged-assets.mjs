@@ -5,6 +5,10 @@ import fs from 'node:fs'
 const source=fs.readFileSync('dist/server/index.js','utf8')
 const {base,dashboard}=await import('data:text/javascript;base64,'+
  Buffer.from(source+'\nexport {base,dashboard}').toString('base64'))
+for(const key of ['history','rounds']){
+ const input=JSON.parse(fs.readFileSync('src/'+key+'.json','utf8'))
+ assert.deepEqual(await base(key),input,key)
+}
 let directories=0,assets=0
 for(const name of ['players','solo']){
  const input=JSON.parse(fs.readFileSync('src/'+name+'-seed.json','utf8'))

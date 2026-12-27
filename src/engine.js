@@ -361,7 +361,7 @@ const Engine=(()=>{
   const time=due&&Date.parse(p.starts_at)>Date.now()?due+' ET':due
   const context=[sportOf(p),time].filter(Boolean).map(esc).join(' · ')
   const model=p.model_version?'<p class="muted">Model · '+esc(p.model_version)+'</p>':''
-  popup(title,'<div class="eng-why"><div class="eng-why-match"><strong>'+esc(p.selection)+'</strong>'+opponent+'</div>'+
+  popup(title,'<div class="eng-why"><div class="eng-why-match">'+pairArt(p,30)+'<span><strong>'+esc(p.selection)+'</strong>'+opponent+'</span></div>'+
    '<p class="muted">'+context+'</p>'+body+model+'</div>')
  }
  function slideMath(input,outId,dec){
@@ -670,7 +670,7 @@ const Engine=(()=>{
  }
  function dkRowHTML(l,marks){
   const m=marks[l.pick_id]||{}
-  const head='<div class="eng-dk-main"><b>'+esc(l.selection)+'</b>'+(l.opponent?'<small> vs '+esc(l.opponent)+'</small>':'')
+  const head='<div class="eng-dk-main">'+engAvatar(l,24)+'<b>'+esc(l.selection)+'</b>'+(l.opponent?'<small> vs '+esc(l.opponent)+'</small>':'')
    +'<span class="eng-dk-due">'+esc(dueLabel(l))+'</span></div>'
   if(dkStarted(l)){
    return '<div id="dk-row-'+l.pick_id+'" class="eng-dk-row eng-dk-started">'+head
@@ -946,7 +946,7 @@ const Engine=(()=>{
   const opponent=p.opponent?' vs '+esc(p.opponent):''
   return `<div class="eng-slipitem">
    <div class="eng-slipline" data-slip="${id}">
-    ${engAvatar(p,34)}
+    ${engAvatar(p,34,false)}
     <span class="eng-slipmain">
      <span class="eng-slipname"><span class="eng-fullname">${esc(p.selection)}</span><span class="eng-shortname">${esc(shortName(p))}</span></span>
      <span class="eng-slipdue">${esc(due)}<span class="eng-opponent">${opponent}</span></span>
@@ -968,8 +968,29 @@ const Engine=(()=>{
  // Fork (BetLab): use the same team identities and logo sources as
  // the scoreboard. Partial nickname matches can pair unrelated teams.
  const isMMA=p=>/mma|ufc/i.test(sportOf(p))
+ // The feed stores full names and external competition keys. Older
+ // slips only carry a sport label. Resolve the league before either side.
+ const artKeys={
+  americanfootball_ncaaf:'cfb',americanfootball_cfl:'cfl',basketball_ncaab:'cbb',
+  basketball_wncaab:'wcbb',basketball_wnba:'wnba',baseball_ncaa:'collegebase',
+  soccer_epl:'epl',soccer_uefa_champs_league:'ucl',soccer_usa_mls:'mls',
+  soccer_spain_la_liga:'laliga',soccer_italy_serie_a:'seriea',soccer_germany_bundesliga:'bundesliga',
+  soccer_france_ligue_one:'ligue1',soccer_mexico_ligamx:'liga-mx',soccer_usa_nwsl:'nwsl',
+  cricket_ipl:'ipl',cricket_big_bash:'bbl',boxing_boxing:'boxing'
+ }
+ const artLeagues=new Map()
+ function artLeague(p){
+  if(isMMA(p))return null
+  if(!artLeagues.size){
+   for(const c of sportLeagues)for(const label of [c.id,c.label,c.league])artLeagues.set(norm(label),c)
+  }
+  const key=String(p.sport_key||'')
+  const code=Object.hasOwn(artKeys,key)?artKeys[key]:/^tennis_(atp|wta)_/.exec(key)?.[1]
+  return artLeagues.get(norm(code||sportLabel(key)||key))||artLeagues.get(norm(sportOf(p)||p.lane))
+ }
  function teamArt(p){
-  return Sports.teamMark(sportOf(p).toLowerCase(),{name:p.selection})
+  const league=artLeague(p)
+  return league&&!LeagueModel.individual(league.kind)?Sports.teamMark(league.id,{name:p.selection}):null
  }
  // The hero slip line's short name (fork change: full names
  // truncated to "Philadelphia Ea…" at phone width — the line
@@ -986,20 +1007,26 @@ const Engine=(()=>{
  function initialsOf(name){
   return String(name||'').split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'–'
  }
- function engAvatar(p,size){
+ function engAvatar(p,size,lazy=true){
   const s=size||26,name=String(p.selection||'')
+  const league=artLeague(p)
+  if(league){
+   const art=Sports.badge(league.id,{name},LeagueModel.individual(league.kind),'',lazy)
+   return '<span class="eng-avatar eng-sport" style="width:'+s+'px;height:'+s+'px">'+art+'</span>'
+  }
+  let img=''
   if(isMMA(p)){
    let z=byName&&resolve(name)
    // This feed appends Jr. to Garcia's roster name. Match only his
    // verified UFC ID for the picture and keep the ledger name intact.
    if(!z&&norm(name)==='stevegarciajr')z=roster?.find(x=>x.id==='97cf1a2c7c5e7889')
-   const img=z?Headshots.tag('ufc',z,{lazy:true,className:'eng-avatar-img'}):''
-   return '<span class="eng-avatar" style="width:'+s+'px;height:'+s+'px" aria-hidden="true"><b>'+esc(initialsOf(name))+'</b>'+img+'</span>'
+   if(z)img=Headshots.tag('ufc',z,{lazy,className:'eng-avatar-img'})
   }
-  const art=teamArt(p)
-  const label=art?art.abbr.toUpperCase():initialsOf(name)
-  const img=art?Sports.logoTag(art.logo,true,'eng-avatar-img eng-logo'):''
-  return '<span class="eng-avatar" style="width:'+s+'px;height:'+s+'px;--acc:'+(art?art.color:'#587aa0')+'" aria-hidden="true"><b>'+esc(label)+'</b>'+img+'</span>'
+  return '<span class="eng-avatar" style="width:'+s+'px;height:'+s+'px" aria-hidden="true"><b>'+esc(initialsOf(name))+'</b>'+img+'</span>'
+ }
+ function pairArt(p,size){
+  const rival=p.opponent?engAvatar({...p,selection:p.opponent},size):''
+  return '<span class="eng-pair-art">'+engAvatar(p,size)+rival+'</span>'
  }
  function matchupHTML(p){
   const a=teamArt(p),b=teamArt({...p,selection:p.opponent||''})
@@ -1148,14 +1175,14 @@ const Engine=(()=>{
   const q=String(v||'').trim().toLowerCase()
   if(q.length<2){out.innerHTML='';return}
   const hits=searchIndex().filter(e=>(e.p.selection+' '+(e.p.opponent||'')+' '+(e.p.event||'')).toLowerCase().includes(q)).slice(0,6)
-  out.innerHTML=hits.length?hits.map(e=>'<button type="button" class="eventrow" data-kind="'+esc(e.kind)+'" data-id="'+esc(e.id)+'" onclick="Engine.simCard(this.dataset.kind,this.dataset.id)"><span><b>'+esc(e.label)+'</b><small>'+esc(e.sub)+'</small></span><span><span class="green">Simulate</span></span></button>').join('')
+  out.innerHTML=hits.length?hits.map(e=>'<button type="button" class="eventrow" data-kind="'+esc(e.kind)+'" data-id="'+esc(e.id)+'" onclick="Engine.simCard(this.dataset.kind,this.dataset.id)">'+pairArt(e.p,24)+'<span class="eng-search-label"><b>'+esc(e.label)+'</b><small>'+esc(e.sub)+'</small></span><span><span class="green">Simulate</span></span></button>').join('')
    :note('Nothing priced matches that — search covers the engine’s current picks and its target-price passes only.')
  }
  function simCard(kind,id){
   const e=searchIndex().find(x=>x.kind===kind&&String(x.id)===String(id));if(!e)return
   const p=e.p,box=el('engSimCard');if(!box)return
   const isPick=kind==='pick',inSel=isPick&&(!pool.selected||pool.selected.includes(p.pick_id)),due=dueLabel(p)
-  box.innerHTML='<article class="tp-card eng-card eng-simcard">'
+  box.innerHTML='<article class="tp-card eng-card eng-simcard eng-pcard">'+matchupHTML(p)+'<div class="eng-pcard-main">'
    +'<div class="tp-meta"><span>'+(isPick?'Engine pick':'Engine pass')+' · Moneyline</span>'+(due?'<time>'+esc(due)+'</time>':'')+'</div>'
    +'<div class="tp-pick"><h3>'+esc(p.selection)+'</h3><b>'+am(p.odds_american)+'</b></div>'
    +'<p class="tp-match">vs '+esc(p.opponent||'')+' · '+esc(p.lane_label||p.sport||cap(p.lane||''))+'</p>'
@@ -1175,7 +1202,7 @@ const Engine=(()=>{
    +(isPick
      ?(inSel?note('Already in your simulation.'):'<div class="eng-cta">'+btn('Add to my simulation','Engine.addToSim('+p.pick_id+')','primary full','bolt')+'</div>')
      :note(esc(p.reason)+'. The engine bets this only at '+am(p.target_american)+' or better, so it stays out of the simulation at today’s price.'))
-   +'</article>'
+   +'</div></article>'
   if(box.scrollIntoView)box.scrollIntoView({block:'nearest'})
  }
  function addToSim(id){
@@ -1291,7 +1318,7 @@ const Engine=(()=>{
   body+='<div class="eyebrow eng-hero-sub">Latest results</div>'
   body+=feed.settled.slice(0,8).map(b=>{
    const res=b.result==='win'?'<span class="green">Won</span>':b.result==='loss'?'<span class="red">Lost</span>':'<span>Push</span>'
-   return '<div class="eng-drow"><span class="eng-dname">'+esc(b.selection)+'</span><span class="eng-dres">'+res+'</span>'
+   return '<div class="eng-drow"><span class="eng-dname">'+engAvatar(b,20)+' '+esc(b.selection)+'</span><span class="eng-dres">'+res+'</span>'
     +(b.clv!=null?'<span class="eng-dclv">CLV '+epct(b.clv)+'</span>':'')
     +'<span class="eng-dprofit '+color(b.profit)+'">'+sd(b.profit)+'</span></div>'
   }).join('')

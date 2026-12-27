@@ -73,6 +73,10 @@ const Headshots=(()=>{
    push(ufcSource)
   }
   for(const src of [x.photo,x.current?.image,alternate])push(supplied(src,league,provider))
+  // Fork (BetLab): only use reference photos indexed for this competition
+  // and identity. A matching name alone cannot select a photo.
+  const ref=extras.competitionPhotos?.[league]?.[id]
+  if(Array.isArray(ref)&&norm(x.name)===norm(ref[0])&&ref[1]?.startsWith('https://'))push(ref[1])
   // Premier League photo codes matched to ESPN by name, club and birthday.
   // Champions League shares the ESPN player IDs. Keep stats on those IDs.
   if(numeric&&(league==='epl'||league==='ucl')){
@@ -86,6 +90,18 @@ const Headshots=(()=>{
    const match=extras.clubPhotos.ucl?.[id]
    if(match&&String(x.teamId)===match[1]&&norm(x.name)===norm(match[0])){
     push('https://img.uefa.com/imgml/TP/players/1/2027/324x324/'+match[2]+'.jpg')
+   }
+  }
+  // Cross-check the club as well as the ESPN ID and player name. The
+  // FotMob roster matches were also verified against the shirt number.
+  if(numeric&&x.teamId){
+   const soccer=routes[league]==='soccer'
+   const source=soccer?'fotmob':league
+   if(soccer||league==='ipl'||league==='bbl'){
+    const match=extras.clubPhotos?.[source]?.[id]
+    if(match&&String(x.teamId)===match[1]&&norm(x.name)===norm(match[0])){
+     push(soccer?'https://images.fotmob.com/image_resources/playerimages/'+match[2]+'.png':match[2])
+    }
    }
   }
   if(routes[league]&&numeric&&league!=='ufc')push('https://a.espncdn.com/i/headshots/'+routes[league]+'/players/full/'+provider+'.png')
@@ -119,6 +135,14 @@ const Headshots=(()=>{
  function ready(el){
   if(el.naturalWidth<24||el.naturalHeight<24||el.naturalWidth>el.naturalHeight*3)return fail(el)
   const url=el.getAttribute('src')
+  // Fork (BetLab): a roster pose needs different framing from a portrait.
+  // Apply coordinates only to the exact file measured, never to a retry.
+  const [league,id]=el.dataset.athlete.split('/')
+  const ref=extras.competitionPhotos?.[league]?.[id]
+  if(ref?.[2]&&url===ref[1]&&norm(el.dataset.person)===norm(ref[0])&&el.style){
+   const [x,y,z]=ref[2]
+   el.style.setProperty('--bl-frame','translate('+x+'%,'+y+'%) scale('+z+')')
+  }else el.style?.removeProperty?.('--bl-frame')
   if(el.dataset.athlete.startsWith('ufc/')&&!generated(url)&&
      (el.naturalWidth<240||el.naturalHeight<180))return fail(el)
   if(!generated(url)&&!el.dataset.athlete.endsWith('/'))remember(successes,keyOf(el.dataset.athlete,el.dataset.person),url)

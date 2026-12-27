@@ -4,6 +4,25 @@ function inflateFile(k){
 }
 async function base(k){
  const data=await new Response(inflateFile(k)).json()
+ // Fork (BetLab): restore the bundled archive only. Live snapshots and
+ // cached provider responses keep their normal, unmodified structure.
+ if(k==='rounds'){
+  const [ids,counts,columns]=data
+  let offset=0
+  const side=()=>{const i=offset++;return columns.map(col=>col[i])}
+  return Object.fromEntries(ids.map((id,i)=>[id,Array.from({length:counts[i]},()=>[side(),side()])]))
+ }
+ if(k==='history'){
+  for(const [group,[keys,columns,more]] of Object.entries(data)){
+   const rows=columns[0].map((_,i)=>{
+    const row={}
+    keys.forEach((key,j)=>{row[key]=columns[j][i]})
+    return row
+   })
+   for(const [i,key,value] of more)rows[i][key]=value
+   data[group]=rows
+  }
+ }
  if(k.startsWith('players-seed/')||k.startsWith('solo-seed/')){
   // Expand the build-time directory references before any feed or image lookup.
   const teams=new Map((data.teams||[]).map(t=>[t.id,t.name]))

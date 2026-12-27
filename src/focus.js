@@ -108,6 +108,9 @@ const MatchFocus=(()=>{
  function identity(x,i,g,entry=false){
   if(x.person)return photo(x.person,'mf-photo')
   const athlete=g&&LeagueModel.individual(league(g.league)?.kind)
+  // Fork (BetLab): share team and player artwork with the match card.
+  if(g&&g.league!=='ufc'&&typeof Sports!=='undefined'&&Sports.badge)
+   return Sports.badge(g.league,x,athlete,'',entry,entry?'':athlete?'mf-photo mf-athlete':'mf-photo mf-logo')
   let img=''
   if(athlete&&x.id)img=Headshots.tag(g.league,x,{src:x.logo,alt:'',lazy:entry})
   if(g&&!athlete){

@@ -12,7 +12,9 @@ const Headshots={
  },
  decorate(img){redrawn.push(img.dataset.athlete)}
 }
+const saved=new Map()
 const globals={
+ accountStorage:{getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)},notify() {},
  sportLeagues,Headshots,AthletePortraits:Headshots,esc:s=>String(s??'').replaceAll('<','&lt;'),
  norm:s=>String(s||'').toLowerCase(),venueArt:()=>'',Arena:{timeLabel:()=>''},
  LeagueModel:{individual:k=>['boxing','tennis','racing','golf'].includes(k)},
@@ -23,6 +25,7 @@ const run=source=>Function(...Object.keys(globals),source)(...Object.values(glob
 const sport=run(read('sports.js').split(' return {archiveNav,')[0]
  .replace('/* DETAILS */',()=>read('sport-detail.js'))+`
  return {face,bioCard,portrait,athletes,rememberPhotos,profileData,canDuel,
+  pinPlayer,pinnedPlayers,logChart,pinned,select(p){selectedPlayer=p},
   reset(id){c=leagues.get(id);athleteArt.clear();extra.clear();data={players:[]};state={games:[],fieldPlayers:[]}},
   search(players){extra.set('results',players)}}
 })();return Sports`)
@@ -59,6 +62,25 @@ for(const {id,kind} of sportLeagues){
  }
 }
 assert.equal(sportLeagues.length,33)
+sport.reset('rugby')
+const jersey={logs:[{stats:[{label:'Jersey',value:'6'}]}]}
+assert.equal(sport.logChart(jersey),'')
+assert.equal(sport.logChart(jersey,'Jersey'),'')
+const shortcut={dataset:{id:'73',league:'rugby'},setAttribute(k,v){this[k]=v}}
+sport.select(full)
+sport.pinPlayer(shortcut)
+assert(sport.pinned(full))
+assert.equal(shortcut['aria-pressed'],'true')
+assert.deepEqual(sport.pinnedPlayers(),[{league:'rugby',id:full.id,name:full.name}])
+assert(!sport.pinned({...full,name:'Another player'}))
+sport.reset('nba')
+assert(!sport.pinned(full))
+sport.pinPlayer(shortcut)
+assert.equal(sport.pinnedPlayers().length,1)
+sport.reset('rugby')
+sport.pinPlayer(shortcut)
+assert.equal(shortcut['aria-pressed'],'false')
+assert.equal(sport.pinnedPlayers().length,0)
 sport.reset('nba')
 sport.rememberPhotos([full])
 sport.face(person)

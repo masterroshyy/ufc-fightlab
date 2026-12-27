@@ -163,7 +163,10 @@ const Arena=(()=>{
   const i=items.indexOf(g),n=related(g).length,p=config.pins.includes(g.id),old=g.stale||!fresh(g.stamp)
   if(protectedScores()&&g.state!=='pre')g={...g,score:'',status:'Results hidden'}
   const current=protectedScores()&&g.state!=='pre'?'Hidden':g.state==='in'?(hidden()?'Delayed':old?'Last report':'Live'):g.state==='post'?'Final':upcomingAt(g)?timeLabel(g):'Awaiting report'
-  return `<div class="ar-fixture ${full?'ar-wide':''}"><button class="ar-info" onclick="Arena.jump(${i})"><small>${esc(sportTitle(g.league))} &nbsp; · &nbsp; ${esc(current)}${g.favorite?' &nbsp; ★':''}</small><strong>${esc(g.a)}${g.b?' <em>vs</em> '+esc(g.b):''}</strong>${g.score?'<b>'+esc(g.score)+'</b>':''}<small>${esc(g.status||'')}${g.stamp?' · '+esc(when(g.stamp,'time'))+' ET':''}${old?' · saved':''}</small></button><div class="ar-stack">${!g.tournament&&!hidden()?btnA('Focus','focus('+i+')','text'):''}${btnA(p?'Unpin':'Pin','pin('+i+')','text','pin')}${n?btnA(n+' linked','links('+i+')','text'):''}</div></div>`
+  // Fork (BetLab): the same identities on Home and Multiview.
+  const marks=!g.tournament&&g.a&&g.b&&typeof Sports.competitor==='function'?[g.a,g.b].map(n=>Sports.competitor(g.league,n,!full)):[]
+  const pair=marks.length&&marks.every(Boolean)?'<span class="bl-fixture">'+marks.join('')+'</span>':''
+  return `<div class="ar-fixture ${full?'ar-wide':''}"><button class="ar-info" onclick="Arena.jump(${i})"><small>${esc(sportTitle(g.league))} &nbsp; · &nbsp; ${esc(current)}${g.favorite?' &nbsp; ★':''}</small>${pair}<strong>${esc(g.a)}${g.b?' <em>vs</em> '+esc(g.b):''}</strong>${g.score?'<b>'+esc(g.score)+'</b>':''}<small>${esc(g.status||'')}${g.stamp?' · '+esc(when(g.stamp,'time'))+' ET':''}${old?' · saved':''}</small></button><div class="ar-stack">${!g.tournament&&!hidden()?btnA('Focus','focus('+i+')','text'):''}${btnA(p?'Unpin':'Pin','pin('+i+')','text','pin')}${n?btnA(n+' linked','links('+i+')','text'):''}</div></div>`
  }
  function links(i){
   const g=items[i]
@@ -550,6 +553,16 @@ const Arena=(()=>{
  function find(query){
   const q=norm(query);queryActions=[]
   const add=(kind,name,action)=>{if(!q||norm(name+' '+kind).includes(q))queryActions.push({kind,name,action})}
+  // A global shortcut searches the live directory by name. It cannot
+  // restore an outdated profile under a recycled ID.
+  if(!hidden()&&typeof Sports!=='undefined'&&Sports.pinnedPlayers){
+   for(const p of Sports.pinnedPlayers())add('Pinned · '+sportTitle(p.league),p.name,()=>{
+    Sports.open(p.league,'players')
+    Sports.selectTeam('')
+    Sports.filterPlayers(p.name)
+    if(el('sp-query'))el('sp-query').value=p.name
+   })
+  }
   Object.entries(pages).forEach(([k,[n]])=>add('Page',n,()=>open(k)))
   if(hidden()){
    queryActions=queryActions.filter(x=>['Home','Multiview','Ringside','Analyst'].includes(x.name))

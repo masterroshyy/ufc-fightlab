@@ -52,8 +52,52 @@ for(const league of ['cfb','collegebase','cbb','wcbb']){
   count++
  }
 }
-assert.equal(schools.size,49)
-assert.equal(schoolRows,70)
+assert.equal(schools.size,157)
+assert.equal(schoolRows,196)
+// Names are common in paper slips. Boards also supply the league-scoped
+// team ID. Exercise both paths against every bundled team, including games
+// between opponents absent from the main league directory.
+let total=0,resolved=0,covered=0
+const codes=new Set()
+for(const [league,board] of Object.entries(boards)){
+ const teams=new Map(board.teams.map(([id,name,abbr,logo])=>[id,{id,name,abbr,logo}]))
+ for(const team of directory[league].teams)teams.set(team.id,team)
+ let found=0
+ for(const team of teams.values()){
+  total++
+  const art=sports.teamMark(league,team)
+  if(team.logo)assert.ok(art,league+' '+team.name)
+  if(!art)continue
+  found++
+  assert.equal(art.id,String(team.id))
+  assert.equal(art.name,team.name)
+  assert.ok(sports.logoTag(art.logo).includes(art.logo))
+  assert.equal(sports.teamMark(league,{name:team.name,id:'wrong'}),null)
+  if(art.logo.includes('ncaa.com/sites/default/files/'))codes.add(art.logo)
+  const named=sports.teamMark(league,{name:team.name})
+  if(league==='collegebase'&&team.name==='Boise State Broncos')assert.equal(named,null)
+  else assert.deepEqual(named,art)
+ }
+ if(found)covered++
+ if(!['cfb','cbb','wcbb','collegebase','wnba'].includes(league))assert.equal(found,teams.size,league)
+ resolved+=found
+}
+assert.equal(covered,23)
+assert.equal(codes.size,28)
+assert.ok(resolved>=2728)
+assert.equal(sports.teamMark('cfb',{name:'Avila University Eagles',id:2048}).logo,'https://www.kcacsports.com/images/2024/1/12/New_AU_Logo200x200_33.png')
+assert.equal(sports.teamMark('wcbb',{name:'Avila Eagles',id:2048}),null)
+assert.equal(sports.teamMark('cfb',{name:'Culver-Stockton College Wildcats'}).logo,sports.teamMark('wcbb',{name:'Culver Stockton Wildcats'}).logo)
+console.log(resolved+' of '+total+' team records have a reference across '+covered+' competitions.')
+assert.equal(sports.teamMark('seriea',{name:'Inter Milan'}).name,'Internazionale')
+assert.equal(sports.teamMark('epl',{name:'Inter Milan'}),null)
+assert.equal(sports.teamMark('epl',{name:'Manchester Utd',id:'382'}),null)
+assert.equal(sports.teamMark('epl',{name:'Manchester Utd',id:'360'}).name,'Manchester United')
+assert.equal(sports.teamMark('cbb',{name:'Thomas College Terriers',id:2645}).logo,'https://thomasathletics.com/images/logos/site/site.png')
+assert.equal(sports.teamMark('wcbb',{name:'Thomas Night Hawks',id:2645}).logo,'https://tunighthawks.com/images/logos/site/site.png')
+assert.equal(sports.teamMark('wcbb',{name:'Thomas College Terriers',id:2645}),null)
+assert.equal(sports.teamMark('cbb',{name:'Tigers'}),null)
+assert.equal(sports.teamMark('collegebase',{name:'TBD'}),null)
 assert.equal(sports.teamMark('nba',{name:'Los Angeles Clippers'}).abbr,'LAC')
 assert.equal(sports.teamMark('nba',{name:'Portland Trail Blazers'}).label,'Trail Blazers')
 assert.equal(sports.teamMark('mlb',{name:'Boston Red Sox'}).label,'Red Sox')

@@ -24,3 +24,47 @@
 #mf-screen .mf-photo img[src*="/image_crop/460/690/"]{
  object-fit:cover;object-position:center top;transform-origin:center top;transform:none
 }
+
+/* Fork (BetLab): local kit art survives a missing player photo, an
+   unavailable club crest or an offline redraw. Never cover a loaded image. */
+.bl-art{container-type:size}
+.bl-art>b[hidden]{display:none!important}
+.bl-art>b.bl-kit,.bl-art>b.bl-shield{
+ --ink:color-mix(in srgb,var(--acc) 70%,#101b30);
+ --trim:color-mix(in srgb,var(--acc) 30%,white);
+ --seam:linear-gradient(90deg,#0002,transparent 29% 71%,#0002);
+ width:94%;height:94%;border:0;border-radius:0;box-sizing:border-box;
+ color:#fff;font:800 32cqmin/1 var(--title);letter-spacing:.01em;
+ text-shadow:0 1px 2px #0009;-webkit-text-stroke:.015em #0c1429;
+}
+.bl-art>b.bl-kit:not([hidden]),.bl-art>b.bl-shield:not([hidden]){display:grid;place-items:center}
+.bl-art>b.bl-wide{font-size:23cqmin}
+.bl-art>b.bl-shield{
+ clip-path:polygon(50% 0,96% 13%,93% 62%,83% 78%,50% 100%,17% 78%,7% 62%,4% 13%);
+ background:linear-gradient(180deg,var(--trim) 0 9%,transparent 9% 15%,var(--trim) 15% 19%,transparent 19% 76%,var(--trim) 76% 80%,transparent 80%),linear-gradient(113deg,var(--ink) 45%,#0002 45% 59%,var(--ink) 59%),var(--ink)
+}
+.bl-art>b.bl-kit{
+ clip-path:polygon(0 24%,30% 7%,40% 7%,50% 18%,60% 7%,70% 7%,100% 24%,93% 49%,81% 44%,81% 95%,19% 95%,19% 44%,7% 49%);
+ background:var(--seam),linear-gradient(var(--ink) 25%,var(--trim) 25% 29%,var(--ink) 29% 80%,var(--trim) 80% 85%,var(--ink) 85%);
+ padding-top:12%
+}
+.bl-art>b.bl-basketball{clip-path:polygon(21% 5%,35% 5%,42% 15%,58% 15%,65% 5%,79% 5%,78% 26%,86% 39%,86% 95%,14% 95%,14% 39%,22% 26%);background:linear-gradient(90deg,var(--trim) 20%,var(--ink) 20% 80%,var(--trim) 80%)}
+.bl-art>b.bl-baseball,.bl-art>b.bl-soccer{background:var(--seam),repeating-linear-gradient(90deg,var(--ink) 0 13%,color-mix(in srgb,var(--ink) 78%,white) 13% 23%)}
+.bl-art>b.bl-hockey,.bl-art>b.bl-rugby{background:linear-gradient(var(--ink) 20%,var(--trim) 20% 32%,var(--ink) 32% 74%,var(--trim) 74% 86%,var(--ink) 86%)}
+.bl-art>b.bl-golf,.bl-art>b.bl-tennis,.bl-art>b.bl-cricket{background:linear-gradient(148deg,var(--trim) 26%,var(--ink) 26% 75%,var(--acc) 75%)}
+.bl-art>b.bl-boxing{clip-path:polygon(9% 57%,4% 41%,10% 30%,17% 29%,20% 15%,35% 6%,74% 6%,89% 16%,96% 43%,91% 63%,83% 73%,83% 94%,20% 94%,20% 71%);background:linear-gradient(180deg,var(--acc),var(--ink) 68%,var(--trim) 68% 73%,var(--ink) 73%);padding-top:0}
+.bl-art>b.bl-racing{clip-path:polygon(4% 77%,5% 41%,14% 22%,29% 10%,52% 5%,74% 10%,88% 26%,96% 49%,88% 50%,98% 81%,97% 89%,40% 89%);background:linear-gradient(var(--acc) 25%,var(--trim) 25% 30%,#0e192a 30% 65%,var(--trim) 65% 71%,var(--ink) 71%);padding-top:0}
+
+
+.bl-pins{margin:0 0 15px}
+.bl-pins h4{margin:4px 0}
+.bl-pins>div{display:flex;gap:8px;overflow:auto;padding:4px 0 8px}
+.bl-pins .sp-name{flex:0 0 190px;border:1px solid var(--line);padding:8px 10px;border-radius:12px;background:var(--card)}
+.bl-pins .sp-avatar{width:38px;height:38px}
+.ar-info .bl-fixture{display:flex;gap:6px;margin:8px 0}
+.ar-info .bl-fixture>:is(.avatar,.sp-avatar){width:30px;height:30px}
+.ar-wide .bl-fixture>:is(.avatar,.sp-avatar){width:48px;height:48px}
+.ar-info .bl-fixture b[hidden]{display:none!important}
+.bl-art>img:not(.ds-ready){opacity:0}
+
+.bl-art.sp-face>img[style*="--bl-frame"]{object-fit:cover;object-position:center top;transform-origin:left top;transform:var(--bl-frame)}

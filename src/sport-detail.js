@@ -313,14 +313,43 @@
    if(tab==='players')renderPage()
   }catch{if(focusTeam===id)notify('Live roster unavailable')}
  }
+ // Fork (BetLab): profile-local shortcuts. Store only a scoped identity,
+ // never a stat line, a forecast or a photo. A pin cannot enter a model.
+ function pinnedPlayers(){
+  const list=get('athlete-pins',[])
+  return Array.isArray(list)?list.filter(p=>p&&leagues.has(p.league)&&typeof p.id==='string'&&p.id&&sid(p.id)===p.id&&typeof p.name==='string'&&p.name):[]
+ }
+ function pinned(x,pins=pinnedPlayers()){
+  return pins.some(p=>p.league===c.id&&p.id===getId(x)&&norm(p.name)===norm(x.name))
+ }
+ function pinPlayer(button){
+  const x=selectedPlayer
+  if(!x||!getId(x)||!x.name||!c||button.dataset.league!==c.id||button.dataset.id!==getId(x))return
+  const list=pinnedPlayers(),on=pinned(x,list)
+  const updated=list.filter(p=>p.league!==c.id||p.id!==getId(x))
+  if(!on)updated.unshift({league:c.id,id:getId(x),name:x.name})
+  if(!save('athlete-pins',updated))return notify('Could not save this shortcut on this device.')
+  button.setAttribute('aria-pressed',String(!on))
+  button.textContent=on?'Pin athlete':'Unpin athlete'
+  if(tab==='players')drawNames()
+  notify(on?'Removed from pinned athletes':'Pinned to Athletes and Search on this device.')
+ }
+ function pinControl(x){
+  if(!getId(x)||!x.name||x.name==='Athlete'||sid(x.id)!==getId(x))return ''
+  const on=pinned(x)
+  return '<button class="btn subtle" data-league="'+e(c.id)+'" data-id="'+sid(x.id)+'" aria-pressed="'+on+'" onclick="Sports.pinPlayer(this)">'+(on?'Unpin athlete':'Pin athlete')+'</button>'
+ }
  function playerResults(){
   const term=norm(matchSearch)
   const all=athletes(true).filter(x=>(!focusTeam||String(x.teamId)===focusTeam)&&(!term||norm([x.name,x.team,x.position,x.country,x.division].join(' ')).includes(term)))
   const preferred=x=>compare.some(p=>p.id===x.id)?1:0
+  const pins=pinnedPlayers().filter(p=>p.league===c.id),index=new Map(all.map(x=>[getId(x),x]))
+  const shortcuts=pins.map(p=>index.get(p.id)).filter(x=>x&&pinned(x,pins))
+  const rail=shortcuts.length?'<div class="bl-pins"><h4>Pinned athletes</h4><div>'+shortcuts.map(x=>face(x)).join('')+'</div></div>':''
   all.sort((a,b)=>preferred(b)-preferred(a)||(a.rank||9999)-(b.rank||9999)||a.name.localeCompare(b.name))
   if(!all.length)return !directory&&!solo()?loading('rosters'):empty('No matching athletes','Choose a team for the full available roster, or try another name.')
   const n=extra.get('limit')||72
-  return `<div class="sp-info"><small>${num(all.length)} indexed · showing ${Math.min(all.length,n)}</small><small>${e(directory?.rosterChecked?'Roster index · '+when(directory.rosterChecked):'')}</small></div><div class="sp-players">${all.slice(0,n).map(x=>`<div class="sp-player-card">${face(x)}<div>${x.rank?badge('#'+x.rank):x.number?badge('#'+x.number):''}<button class="sp-compare ${preferred(x)?'sp-on':''}" title="Compare athletes" aria-label="Compare ${e(x.name)}" onclick="Sports.comparePlayer('${sid(x.id)}')">${icon(preferred(x)?'x':'plus',17)}</button></div></div>`).join('')}</div>${all.length>n?action('Show more','showMore()','subtle'):''}`
+  return rail+`<div class="sp-info"><small>${num(all.length)} indexed · showing ${Math.min(all.length,n)}</small><small>${e(directory?.rosterChecked?'Roster index · '+when(directory.rosterChecked):'')}</small></div><div class="sp-players">${all.slice(0,n).map(x=>`<div class="sp-player-card">${face(x)}<div>${x.rank?badge('#'+x.rank):x.number?badge('#'+x.number):''}<button class="sp-compare ${preferred(x)?'sp-on':''}" title="Compare athletes" aria-label="Compare ${e(x.name)}" onclick="Sports.comparePlayer('${sid(x.id)}')">${icon(preferred(x)?'x':'plus',17)}</button></div></div>`).join('')}</div>${all.length>n?action('Show more','showMore()','subtle'):''}`
  }
  function showMore(){extra.set('limit',(extra.get('limit')||72)+100);drawNames()}
  function playersPage(){
@@ -403,8 +432,9 @@
  }
  function logChart(x,key,limit=10,line=null){
   const rows=(x.logs||[]).slice(0,20)
-  const keys=[...new Set(rows.flatMap(g=>g.stats?.filter(s=>Number.isFinite(parseFloat(s.value))&&/^-?[\d.]+%?$/.test(s.value)).map(s=>s.label)||[]))]
-  const col=key||(keys.includes('Finish')?'Finish':keys.includes('PTS')?'PTS':null)||keys.find(k=>/^(PTS|G|YDS|H|R1|REB|Goals|Runs|Points|Finish)$/i.test(k))||keys[0]
+  // Fork (BetLab): a squad number identifies a player, not a result.
+  const keys=[...new Set(rows.flatMap(g=>g.stats?.filter(s=>!/^\s*(?:jersey(?: number)?|shirt(?: number)?|position|squad number)\s*$/i.test(s.label)&&Number.isFinite(parseFloat(s.value))&&/^-?[\d.]+%?$/.test(s.value)).map(s=>s.label)||[]))]
+  const col=(keys.includes(key)?key:null)||(keys.includes('Finish')?'Finish':keys.includes('PTS')?'PTS':null)||keys.find(k=>/^(PTS|G|YDS|H|R1|REB|Goals|Runs|Points|Finish)$/i.test(k))||keys[0]
   if(!col)return ''
   const scale=rows.map(g=>[g,parseFloat(g.stats?.find(s=>s.label===col)?.value)]).filter(x=>Number.isFinite(x[1])).reverse()
   if(!scale.length)return ''
@@ -460,7 +490,7 @@
   selectedPlayer=x
   const logs=x.logs||[],headers=[...new Set(logs.flatMap(x=>x.stats?.map(k=>k.label)||[]))].slice(0,22)
   const relevant=props?.rows?.filter(r=>norm(r.name)===norm(x.name))||[]
-  return `<div class="sp">${bioCard(x)}${x.stale?badge('Saved profile · '+textDate(x.checked)):''}<div class="sp-wrap">${action('Compare',`comparePlayer('${sid(x.id)}',true)`,'subtle','plus')}${x.teamId&&home()?action('Team roster',`team('${sid(x.teamId)}')`):''}${canDuel(x)?action('Simulate',`duel('${sid(x.id)}')`,'primary','sim'):''}${x.link?link(x.link,'Profile source'):''}</div>
+  return `<div class="sp">${bioCard(x)}${x.stale?badge('Saved profile · '+textDate(x.checked)):''}<div class="sp-wrap">${pinControl(x)}${action('Compare',`comparePlayer('${sid(x.id)}',true)`,'subtle','plus')}${x.teamId&&home()?action('Team roster',`team('${sid(x.teamId)}')`):''}${canDuel(x)?action('Simulate',`duel('${sid(x.id)}')`,'primary','sim'):''}${x.link?link(x.link,'Profile source'):''}</div>
   ${(x.injuries||[]).map(v=>note(e(v))).join('')}${x.stats?.length?`<h4>${e(x.season||'Statistics')}</h4>`+statsTable(x.stats,64):''}
   ${pending?loading('profile'):!x.stats?.length&&!logs.length?sub('No detailed statistics returned for this athlete.'):''}
   ${relevant.length?'<h4>DraftKings player lines</h4>'+propsTable(relevant):''}
@@ -894,7 +924,7 @@
     (rows.length?`<div class="sp-stories">${rows.map(story).join('')}</div>`:empty('Coverage unavailable','There are no dated stories in this window.'))
  }
  function changeNews(mode){newsMode=mode;renderPage()}
- const detailActions={runField,lapDriver,openBracket,bracketEdit,lineup,scenarioInput,toggleEngine,tip,pointKey,reline,player,team,selectTeam,metric,filterPlayers,sortTable,follow,showMore,comparePlayer,comparison,clearPair,duel,simulateGame,updateSim,chooseEvent,changeNews}
+ const detailActions={pinnedPlayers,pinPlayer,runField,lapDriver,openBracket,bracketEdit,lineup,scenarioInput,toggleEngine,tip,pointKey,reline,player,team,selectTeam,metric,filterPlayers,sortTable,follow,showMore,comparePlayer,comparison,clearPair,duel,simulateGame,updateSim,chooseEvent,changeNews}
 
 
  // Every cell is an exhaustive pair of score ranges, including both tails.

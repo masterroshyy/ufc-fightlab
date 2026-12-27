@@ -32,3 +32,10 @@
  .bm-grid{grid-template-columns:1fr;gap:0}
  .bm-sides button,.bm-score>div{padding:10px}
 }
+
+/* Fork (BetLab): both the choice and reveal retain the same artwork. */
+.bm-sides button,.bm-pair strong{overflow-wrap:anywhere}
+.bm-sides button{position:relative}
+.bm-sides button[aria-pressed=true]::before{position:absolute;left:7px;top:7px}
+.bm-sides button>:is(.avatar,.sp-avatar),.bm-pair strong>:is(.avatar,.sp-avatar){display:grid;place-items:center;width:42px;height:42px;margin:0 auto 7px}
+.bm-pair strong>:is(.avatar,.sp-avatar){width:33px;height:33px}

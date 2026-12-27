@@ -57,3 +57,10 @@ body:has(#ar-challenge) #px-pin{display:none}
  }
  body.ar-mode:has(.bl-links [aria-current]) #fl-feedback>span{display:inline}
 }
+
+/* Fork (BetLab): two distinct identities in the same order as the names. */
+#bl-digest .bl-pair{display:inline-flex;align-items:center;gap:3px;vertical-align:middle;margin-inline-end:8px}
+#bl-digest .bl-pair>:is(.avatar,.sp-avatar){width:25px;height:25px;display:inline-grid;place-items:center}
+#bl-digest .bl-lead>.bl-pair{margin-bottom:4px;gap:8px}
+#bl-digest .bl-lead>.bl-pair>:is(.avatar,.sp-avatar){width:44px;height:44px}
+#bl-digest .bl-row strong{overflow-wrap:anywhere}

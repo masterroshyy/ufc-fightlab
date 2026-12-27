@@ -174,14 +174,20 @@ const Briefing=(()=>{
   const desc=g=>g.state==='pre'?Arena.timeLabel(g)+(g.stale?' · Saved schedule':''):
    (g.score||g.status||'Score pending')+(Date.parse(g.stamp)?' · '+stamp(g.stamp):'')
   const open=g=>'data-event="'+esc(g.id)+'" onclick="Arena.jumpId(this.dataset.event)"'
-  const row=g=>'<button class="bl-row" '+open(g)+'><span><small>'+esc(context(g))+'</small><strong>'+esc(matchup(g))+'</strong></span><span>'+esc(desc(g))+'</span></button>'
+  // Fork (BetLab): never turn an event title into a person or a club.
+  const marks=(g,lazy)=>{
+   if(g.tournament||!g.a||!g.b||typeof Sports==='undefined'||!Sports.competitor)return ''
+   const pair=[g.a,g.b].map(n=>Sports.competitor(g.league,n,lazy))
+   return pair.every(Boolean)?'<span class="bl-pair">'+pair.join('')+'</span>':''
+  }
+  const row=g=>'<button class="bl-row" '+open(g)+'><span><small>'+esc(context(g))+'</small><strong>'+marks(g,true)+esc(matchup(g))+'</strong></span><span>'+esc(desc(g))+'</span></button>'
   const group=(name,all)=>{
    const rest=all.filter(g=>g!==featured)
    if(!rest.length)return ''
    const limit=name==='Coming up'?1:3
    return '<h4 class="bl-date">'+name+'</h4>'+rest.slice(0,limit).map(row).join('')+(rest.length>limit?'<details><summary>Show '+(rest.length-limit)+' more</summary>'+rest.slice(limit).map(row).join('')+'</details>':'')
   }
-  const hero=featured?'<button class="bl-lead" '+open(featured)+'><small>'+esc(context(featured))+'</small><strong>'+esc(matchup(featured))+'</strong><span>'+esc(desc(featured))+'</span></button>':
+  const hero=featured?'<button class="bl-lead" '+open(featured)+'>'+marks(featured,false)+'<small>'+esc(context(featured))+'</small><strong>'+esc(matchup(featured))+'</strong><span>'+esc(desc(featured))+'</span></button>':
    snippet(data.busy?'Checking your competitions…':onlyStars?'No upcoming events for your favorites. Follow an athlete, team or event, or switch to My sports.':'No scheduled events in these feeds. You can add competitions below.')
   const count=(k,v)=>'<span><strong>'+v+'</strong> '+k+'</span>'
   const events='<section class="panel bl-slate"><div class="bl-top"><h3>Today in your sports</h3><div class="bl-filter" role="group" aria-label="Schedule scope">'+
