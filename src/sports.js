@@ -54,11 +54,27 @@ const Sports=(()=>{
  // Fork (BetLab): the paper feed uses full names, sometimes with a
  // different spelling. Match within one league and honor any supplied ID.
  const cflMarks={1:'bc-primary',6:'cgy-primary',7:'edm-dark',8:'ham-primary',11:'mtl-primary',13:'ott-primary',17:'ssk-primary',19:'tor-primary',20:'wpg-dark'}
+ // Fork (BetLab): club sites for missing artwork and the verified
+ // school marks of the same programs in other NCAA competitions.
+ const ncaaMark=code=>'https://a.espncdn.com/i/teamlogos/ncaa/500/'+code+'.png'
+ const chicoMark='https://dxbhsrqyrr690.cloudfront.net/sidearm.nextgen.sites/chicowildcats.com/images/responsive_2025/logo_main-mobile_only.svg'
+ const additionalMarks={
+  cfb:[['599','Roosevelt Lakers','RSVT',ncaaMark(3163)]],
+  cbb:[['6371','Lane College Dragons','LANE',ncaaMark(2323)]],
+  wcbb:[['14','Chico State Wildcats','CHCO',chicoMark],
+   ['5793','Defiance Yellow Jackets','DFC',ncaaMark(190)],
+   ['112702','Frostburg State Bobcats','FSTU',ncaaMark(341)],
+   ['110394','Whittier Poets','WHTR',ncaaMark(2850)],
+   ['109546','Bob Jones Bruins','BOBJ',ncaaMark(3243)]],
+  rugby:[['25899','Bristol Rugby','BRI','https://www.bristolbearsrugby.com/wp-content/uploads/2023/03/Menu-Logo.svg']]
+ }
  function teamMark(league,team){
-  if(typeof extras==='undefined'||!Object.hasOwn(extras.teamMarks||{},league))return null
+  const marks=Object.hasOwn(additionalMarks,league)?additionalMarks[league]:
+   typeof extras!=='undefined'&&Object.hasOwn(extras.teamMarks||{},league)&&extras.teamMarks[league]
+  if(!marks)return null
   let name=norm(team.name)
   if(league==='nba'&&name==='losangelesclippers')name='laclippers'
-  const match=extras.teamMarks[league].find(([id,full])=>
+  const match=marks.find(([id,full])=>
    (!team.id||String(team.id)===String(id))&&norm(full)===name)
   if(!match)return null
   const [id,full,abbr,source,color]=match
@@ -68,6 +84,8 @@ const Sports=(()=>{
   return {logo,abbr,color:teamColor({color},'#587aa0'),label:nickname?.[0]||full.split(' ').pop()}
  }
  function logoSource(url){
+  // ESPN returns a transparent one-pixel image with HTTP 200 here.
+  if(url===ncaaMark(14))url=chicoMark
   if(!/^https:\/\//.test(url))return ''
   if(!(brokenArt.get(url)>Date.now()))return url
   // Some browsers block third-party images. Retry a known provider logo
@@ -80,7 +98,7 @@ const Sports=(()=>{
  function logoTag(url,lazy=true,cls=''){
   const src=logoSource(url)
   if(!src)return ''
-  return '<img class="'+e(cls)+'" loading="'+(lazy?'lazy':'eager')+'" alt="" referrerpolicy="no-referrer" src="'+e(src)+'" onload="this.classList.add(\'ds-ready\');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)">'
+  return '<img class="'+e(cls)+'" loading="'+(lazy?'lazy':'eager')+'" alt="" referrerpolicy="no-referrer" src="'+e(src)+'" onload="if(this.naturalWidth<8||this.naturalHeight<8)return Sports.failedLogo(this);this.classList.add(\'ds-ready\');this.previousElementSibling.hidden=true" onerror="Sports.failedLogo(this)">'
  }
  function failedLogo(img){
   const url=img.getAttribute('src')

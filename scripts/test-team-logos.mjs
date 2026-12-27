@@ -22,6 +22,19 @@ for(const league of ['nfl','nba','mlb','nhl','wnba','cfl']){
   count++
  }
 }
+const boards=JSON.parse(readFileSync(new URL('../src/team-seed.json',import.meta.url)))
+for(const [league,id,tail] of [['cfb','599','3163.png'],['cbb','6371','2323.png'],
+ ['wcbb','5793','190.png'],['wcbb','112702','341.png'],['wcbb','110394','2850.png'],
+ ['wcbb','109546','3243.png'],['wcbb','14','logo_main-mobile_only.svg'],['rugby','25899','Menu-Logo.svg']]){
+ const team=directory[league].teams.find(x=>x.id===id)||boards[league].teams.map(([id,name,abbr,logo])=>({id,name,abbr,logo})).find(x=>x.id===id)
+ const mark=sports.teamMark(league,team)
+ assert.equal(mark.abbr,team.abbr)
+ assert(mark.logo.endsWith('/'+tail))
+ assert(sports.logoTag(team.logo||mark.logo).includes(mark.logo))
+ assert.equal(sports.teamMark(league,{...team,id:'999999'}),null)
+ assert.equal(sports.teamMark(league,{...team,name:'Wrong school'}),null)
+ count++
+}
 assert.equal(sports.teamMark('nba',{name:'Los Angeles Clippers'}).abbr,'LAC')
 assert.equal(sports.teamMark('nba',{name:'Portland Trail Blazers'}).label,'Trail Blazers')
 assert.equal(sports.teamMark('mlb',{name:'Boston Red Sox'}).label,'Red Sox')

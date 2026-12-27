@@ -218,6 +218,8 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
  flex:0 0 auto;margin:0;padding:0;font:600 12px/1 var(--body);font-size:0;background:transparent;
  color:var(--sky);border:0;border-radius:50%;width:40px;height:40px;min-width:36px;min-height:40px;
  cursor:pointer;opacity:.88}
+/* Expand the slip's tap target without narrowing the selection column. */
+.eng-slipline .eng-info::after{content:'';position:absolute;inset:50% auto auto 50%;width:44px;height:44px;transform:translate(-50%,-50%)}
 .eng-info:before{content:'i';display:grid;place-items:center;box-sizing:border-box;
  font:700 11px/1 var(--body);border:1.3px solid currentColor;background:color-mix(in srgb,currentColor 7%,transparent);
  color:inherit;border-radius:50%;width:18px;height:18px;pointer-events:none}

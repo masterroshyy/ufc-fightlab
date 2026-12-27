@@ -49,10 +49,19 @@ for(const id of embedded){
 const alternate=new Set()
 for(const [uid,url] of Object.entries(extras.mmaHeadshots)){
  assert(ids.has(uid)&&!alternate.has(url),uid)
- assert.match(url,/^https:\/\/www\.(?:ufc\.com\/images\/|sherdog\.com\/image_crop\/460\/334\/_images\/fighter\/|aca-mma\.com\/Upload\/Pictures\/Fighters\/)/)
+ assert.match(url,/^https:\/\/www\.(?:ufc\.com\/images\/|sherdog\.com\/image_crop\/460\/(?:334|690)\/_images\/fighter\/|aca-mma\.com\/Upload\/Pictures\/Fighters\/)/)
  assert.doesNotMatch(url,/comingsoon|silhouette|placeholder/i)
+ const z=history.fighters.find(x=>x.id===uid)
+ assert(h.candidates('ufc',z).includes(url),z.name)
  alternate.add(url)
 }
+assert.equal(alternate.size,577)
+// Count distinct fighters with recorded bouts separately from signed
+// fighters and the wider profile directory.
+const fought=new Set(history.fights.flatMap(f=>[history.fighters[f.a].id,history.fighters[f.b].id]))
+const withSource=[...fought].filter(id=>extras.mmaHeadshots[id]||extras.portraits[id]||extras.archivePhotos[id])
+assert.equal(fought.size,2794)
+assert.equal(withSource.length,2639)
 const roster=(await (await get('/api/roster')).json()).fighters
 assert(roster.length>=793)
 for(const row of roster){
@@ -134,6 +143,28 @@ for(const league of ['mls','bundesliga']){
  }
 }
 assert(clubImageURLs.size>900)
+const uefaImages=new Set()
+let covered=0
+for(const league of ['ucl','laliga','seriea','ligue1','epl','bundesliga']){
+ for(const player of teams[league].players){
+  const match=extras.clubPhotos.ucl[player.id]
+  if(!match)continue
+  const [name,teamId,code]=match
+  assert.equal(player.teamId,teamId)
+  assert.equal(player.name,name)
+  assert.match(code,/^\d+$/)
+  const url='https://img.uefa.com/imgml/TP/players/1/2027/324x324/'+code+'.jpg'
+  assert.equal(h.candidates(league,player)[0],url)
+  assert(!h.candidates(league,{...player,teamId:'other'}).includes(url))
+  assert(!h.candidates(league,{...player,name:'Wrong player'}).includes(url))
+  assert(!h.candidates('nba',player).includes(url))
+  if(league==='ucl')uefaImages.add(url)
+  covered++
+ }
+}
+assert.equal(uefaImages.size,Object.keys(extras.clubPhotos.ucl).length)
+assert.equal(uefaImages.size,592)
+assert.equal(covered,887)
 for(const [key,name] of Object.entries(illustrations)){
  const [league,id]=key.split('-')
  const row=(league==='ufc'?history.fighters:solo.boxing.players).find(x=>x.id===id)
@@ -173,4 +204,4 @@ for(const path of ['/portraits/2335659.webp','/illustrations/boxing-182245397660
 assert.equal((await get('/athlete-photo/ufc/invalid')).status,404)
 assert.equal((await get('/api/portrait-art/ufc/'+gsp.id,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).status,404)
 assert(!((await (await get('/')).text()).includes('data-portrait-art="on"')))
-console.log({rows,provided,leagues:sportLeagues.length,matchedUFC:paintings.size,newRealPhotos:Object.keys(read('legend-photos')).length,generated:Object.keys(illustrations).length})
+console.log({rows,provided,officialUEFA:uefaImages.size,additionalRows:covered,roster:roster.length,archiveWithSource:withSource.length,archiveTotal:fought.size,leagues:sportLeagues.length,matchedUFC:paintings.size,newRealPhotos:Object.keys(read('legend-photos')).length,generated:Object.keys(illustrations).length})

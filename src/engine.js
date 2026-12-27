@@ -141,14 +141,24 @@ const Engine=(()=>{
  // 7 PM must not carry a 4:30 PM kickoff). The pick itself
  // stays in the feed, the ledger and Paper results and keeps
  // settling normally; only this pool changes. A pick with no
- // readable start time stays in: its start cannot be proven
- // past (same convention as whenOK and dkStarted).
- const pickStarted=p=>{const t=Date.parse(p&&p.starts_at);return !isNaN(t)&&t<=Date.now()}
- let genCache={key:'',gen:null}
+ // readable start time cannot be saved by the worker.
+ const scheduled=p=>Number.isSafeInteger(p?.pick_id)&&p.pick_id>0&&Date.parse(p.starts_at)>Date.now()
+ let genCache={key:'',gen:null},visibleSlip=null
  function generation(){
   if(!feed)return {lines:[],placed:0,leftover:pool.amount,allBack:0,stakes:new Map()}
   const key=[feed.generated_at,feed.picks.length,pool.amount,pool.sport,pool.when].join('|')
-  if(genCache.key!==key)genCache={key,gen:genSlip(filtPicks().filter(p=>!pickStarted(p)),pool.amount)}
+  if(genCache.feed!==feed||genCache.key!==key||Date.now()>=genCache.expires){
+   // The server rejects duplicate IDs. Keep exact repeats once and
+   // omit ambiguous IDs instead of choosing a conflicting quote.
+   const picks=new Map()
+   for(const p of filtPicks()){
+    if(!picks.has(p.pick_id))picks.set(p.pick_id,p)
+    else if(JSON.stringify(picks.get(p.pick_id))!==JSON.stringify(p))picks.set(p.pick_id,null)
+   }
+   const gen=genSlip([...picks.values()].filter(scheduled),pool.amount)
+   const starts=gen.lines.map(l=>Date.parse(l.p.starts_at)).filter(Number.isFinite)
+   genCache={feed,key,gen,expires:Math.min(...starts)}
+  }
   return genCache.gen
  }
  // Stakes at the current view: the generated slip's stake for a
@@ -303,7 +313,8 @@ const Engine=(()=>{
  }
  function whyBet(kind,id){
   if(kind==='slip'){
-   const line=generation().lines.find(l=>String(l.p.pick_id)===String(id))
+   // Explain the row actually on screen, even if its start time just passed.
+   const line=(visibleSlip||generation()).lines.find(l=>String(l.p.pick_id)===String(id))
    if(line)showReason(line.p,slipWhyHTML(line.p,line.stake))
    return
   }
@@ -444,7 +455,11 @@ const Engine=(()=>{
  function removeCancel(){slipConfirmId=null;render()}
  async function placeSlip(){
   if(slipsBusy||!feed)return
-  const gen=generation();if(!gen.lines.length)return
+  const gen=generation()
+  // After kickoff the same amount may now be allocated to different
+  // picks. Show the new stakes before accepting another placement.
+  if(gen!==visibleSlip){render();notify('The slip changed. Review the updated picks and stakes.');return}
+  if(!gen.lines.length)return
   slipsBusy=true
   try{
    const payload={total_in:gen.placed,feed_generated_at:feed.generated_at,
@@ -454,7 +469,7 @@ const Engine=(()=>{
     groupSlips=[r.slip,...(groupSlips||[]).filter(s=>s.id!==r.slip.id)]
     placedNotice={id:r.slip.id,dup:!!r.duplicate,n:r.slip.lines.length,total:r.slip.total_in}
    }
-  }catch(e){notify('Could not place those bets — try again.')}
+  }catch(e){notify(e.status===409?e.message:'Could not save the paper slip. Try again.')}
   slipsBusy=false
   if(active==='engine')render()
  }
@@ -496,7 +511,7 @@ const Engine=(()=>{
   for(const k in DK_LEAGUES)if(DK_LEAGUES[k].label===t)return DK_LEAGUES[k]
   return DK_HOME
  }
- let dkCtx=null,dkDraft={}
+ let dkCtx=null,dkDraft={},dkDraftSig='',dkTimer=null
  const dkStarted=l=>{const t=Date.parse(l.starts_at);return !isNaN(t)&&t<=Date.now()}
  function dkLineFromPick(l){
   const p=l.p
@@ -510,7 +525,7 @@ const Engine=(()=>{
  }
  function dkLines(){
   if(!dkCtx)return []
-  if(dkCtx.kind==='gen')return generation().lines.map(dkLineFromPick)
+  if(dkCtx.kind==='gen')return dkCtx.lines
   const s=(groupSlips||[]).find(x=>x.id===dkCtx.id)
   return s?s.lines.map(dkLineFromSlip):[]
  }
@@ -518,15 +533,19 @@ const Engine=(()=>{
   if(!dkCtx)return {}
   if(dkCtx.kind==='gen')return dkDraft
   const s=(groupSlips||[]).find(x=>x.id===dkCtx.id)
-  return s?(s.dk||{}):{}
+  return {...s?.dk,...dkPending.get(dkCtx.id)}
  }
+ // Keep pending edits separate from confirmed data. Slips share a
+ // storage document, so serialize requests and batch rapid changes.
+ const dkPending=new Map()
+ let dkSaving=false
  function dkSetMark(pickId,mark){
-  if(!dkCtx)return
+  const alert=el('dkAlert');if(alert)alert.textContent=''
   if(dkCtx.kind==='gen'){dkDraft[pickId]=mark;return}
-  const s=(groupSlips||[]).find(x=>x.id===dkCtx.id);if(!s)return
-  s.dk=s.dk||{}
-  if(!mark.placed&&mark.got_price==null)delete s.dk[pickId]
-  else s.dk[pickId]=mark
+  const {id}=dkCtx
+  if(!dkPending.has(id))dkPending.set(id,{})
+  dkPending.get(id)[pickId]=mark
+  dkSave()
  }
  async function dkPatch(id,lines){
   const headers={'X-FightLab-Account':accountId,...(ownerKey?{'X-FightLab-Owner':ownerKey}:{})}
@@ -535,12 +554,37 @@ const Engine=(()=>{
   if(!res.ok)throw Object.assign(Error(v.error||'Could not save that'),{status:res.status})
   return v
  }
- async function dkSave(pickId,mark){
-  if(!dkCtx||dkCtx.kind!=='slip')return
+ async function dkSave(){
+  if(dkSaving)return
+  dkSaving=true
   try{
-   const r=await dkPatch(dkCtx.id,[{pick_id:pickId,placed:!!mark.placed,got_price:mark.got_price==null?null:mark.got_price}])
-   if(r&&r.slip)groupSlips=(groupSlips||[]).map(s=>s.id===r.slip.id?r.slip:s)
-  }catch(e){notify('Could not save that tick — try again.')}
+   while(dkPending.size){
+    const [id,pending]=dkPending.entries().next().value
+    const sent=Object.entries(pending)
+    let failed=false
+    try{
+     const r=await dkPatch(id,sent.map(([key,mark])=>({pick_id:Number(key),...mark})))
+     if(r.slip?.id!==id||!r.slip.dk)throw Error('Missing handoff')
+     const slip=groupSlips?.find(s=>s.id===id)
+     if(slip)slip.dk=r.slip.dk
+    }catch{failed=true}
+    for(const [key,mark] of sent)if(pending[key]===mark){
+     delete pending[key]
+     if(failed&&dkCtx?.id===id)dkPaintRow(Number(key))
+    }
+    if(!Object.keys(pending).length)dkPending.delete(id)
+    if(failed){
+     if(dkCtx?.id===id)dkRefreshHead()
+     dkMessage('Could not save the checklist update. Try again.',id)
+    }
+    if(active==='engine'&&bbTab==='results')render()
+   }
+  }finally{dkSaving=false}
+ }
+ function dkMessage(text,id){
+  const alert=el('dkAlert')
+  if(alert&&modal.open&&dkCtx?.id===id)alert.textContent=text
+  else notify(text)
  }
  function dkHeadHTML(lines,marks){
   const live=lines.filter(l=>!dkStarted(l)),gone=lines.filter(l=>dkStarted(l))
@@ -560,12 +604,12 @@ const Engine=(()=>{
   const head='<div class="eng-dk-main"><b>'+esc(l.selection)+'</b>'+(l.opponent?'<small> vs '+esc(l.opponent)+'</small>':'')
    +'<span class="eng-dk-due">'+esc(dueLabel(l))+'</span></div>'
   if(dkStarted(l)){
-   return '<div class="eng-dk-row eng-dk-started">'+head
+   return '<div id="dk-row-'+l.pick_id+'" class="eng-dk-row eng-dk-started">'+head
     +'<p class="eng-dk-skipmsg">Already started — skip this one on DraftKings</p>'
-    +'<div class="eng-dk-act"><label class="eng-dk-tick"><input type="checkbox" disabled> Placed</label></div></div>'
+    +'<div class="eng-dk-act"><label class="eng-dk-tick"><input type="checkbox" disabled'+(m.placed?' checked':'')+'> Placed</label></div></div>'
   }
   const lg=dkLeague(l.sport_key,l.sport)
-  return '<div class="eng-dk-row">'+head
+  return '<div id="dk-row-'+l.pick_id+'" class="eng-dk-row">'+head
    +'<p class="eng-dk-guide">Tap <b>'+am(l.dk_american)+'</b> next to '+esc(l.selection)+'.</p>'
    +'<p class="eng-dk-stake">Stake: <b>'+dollars0(l.stake)+'</b> — type this in the bet slip</p>'
    +'<a class="eng-dk-link" href="'+lg.url+'" target="_blank" rel="noopener">Open '+esc(lg.label)+' on DraftKings</a>'
@@ -581,7 +625,7 @@ const Engine=(()=>{
  function dkSheetHTML(){
   const lines=dkLines(),marks=dkMarks()
   return '<div class="eng-dk">'
-   +'<div id="dkHead">'+dkHeadHTML(lines,marks)+'</div>'
+   +'<div id="dkHead">'+dkHeadHTML(lines,marks)+'</div><div id="dkAlert" role="alert"></div>'
    +'<p class="eng-dk-note">This list doesn’t place anything. You place each bet yourself in DraftKings.</p>'
    +'<p class="eng-dk-note">Every bet here is a moneyline: you’re just picking who wins the game. The + number is what a $100 bet would profit; you don’t need to do any math, DK shows your exact payout before you confirm.</p>'
    +DK_GUIDE
@@ -590,29 +634,57 @@ const Engine=(()=>{
    +'</div>'
  }
  function dkOpen(kind,id){
-  dkCtx=kind==='gen'?{kind:'gen'}:{kind:'slip',id}
+  if(kind==='gen'){
+   const gen=visibleSlip||generation(),sig=slipSig(gen)
+   if(sig!==dkDraftSig){dkDraftSig=sig;dkDraft={}}
+   // Freeze the displayed stakes while this checklist is open.
+   dkCtx={kind,lines:gen.lines.map(dkLineFromPick)}
+  }else dkCtx={kind:'slip',id}
   popup('Take to DraftKings',dkSheetHTML(),true)
+  dkWatchStarts()
+ }
+ function dkPaintRow(id){
+  const row=el('dk-row-'+id),line=dkLines().find(l=>l.pick_id===id)
+  if(row&&line)row.outerHTML=dkRowHTML(line,dkMarks())
+ }
+ function dkWatchStarts(){
+  clearTimeout(dkTimer)
+  if(!modal.open||!el('dkHead'))return
+  const now=Date.now()
+  let next=Infinity
+  for(const l of dkLines()){
+   const at=Date.parse(l.starts_at)
+   if(at<=now)dkPaintRow(l.pick_id)
+   else if(at<next)next=at
+  }
+  dkRefreshHead()
+  if(Number.isFinite(next))dkTimer=setTimeout(dkWatchStarts,Math.min(next-now,2147483647))
  }
  function dkRefreshHead(){
   const h=el('dkHead');if(h)h.innerHTML=dkHeadHTML(dkLines(),dkMarks())
  }
  function dkTick(pickId,on){
+  if(!dkLines().some(l=>l.pick_id===pickId&&!dkStarted(l))){dkWatchStarts();return}
   const cur={...(dkMarks()[pickId]||{placed:false,got_price:null})}
   cur.placed=!!on
+  if(!on){
+   cur.got_price=null
+   const input=el('dk-got-'+pickId)?.querySelector('input')
+   if(input)input.value=''
+  }
   dkSetMark(pickId,cur)
   const got=el('dk-got-'+pickId);if(got)got.hidden=!on
   dkRefreshHead()
-  dkSave(pickId,cur)
-  if(typeof active!=='undefined'&&active==='engine'&&bbTab==='results')render()
  }
  function dkGot(pickId,v){
+  if(!dkMarks()[pickId]?.placed||!dkLines().some(l=>l.pick_id===pickId&&!dkStarted(l))){dkWatchStarts();return}
   const raw=String(v||'').trim()
   const cur={...(dkMarks()[pickId]||{placed:false,got_price:null})}
   if(!raw){cur.got_price=null}
   else{
-   const n=Number(raw.replace('+',''))
-   if(!Number.isInteger(n)||Math.abs(n)<100){
-    notify('Enter the price like +344 or -110.')
+   const n=Number(raw)
+   if(!/^[+-]?[0-9]+$/.test(raw)||Math.abs(n)<100||Math.abs(n)>100000){
+    dkMessage('Enter the price like +344 or -110.',dkCtx.id)
     const inp=el('dk-got-'+pickId)?.querySelector('input')
     if(inp)inp.value=cur.got_price!=null?am(cur.got_price):''
     return
@@ -620,8 +692,6 @@ const Engine=(()=>{
    cur.got_price=n
   }
   dkSetMark(pickId,cur)
-  dkSave(pickId,cur)
-  if(typeof active!=='undefined'&&active==='engine'&&bbTab==='results')render()
  }
  // The Paper results card's quiet handoff line: how much of
  // this slip the owner actually put on DraftKings, and — once
@@ -632,7 +702,7 @@ const Engine=(()=>{
   const ticked=s.lines.filter(l=>dk[l.pick_id]&&dk[l.pick_id].placed).length
   if(!ticked)return ''
   let h='<div class="eng-dkcard">DraftKings: '+ticked+' of '+s.lines.length+' placed'
-  const priced=s.lines.filter(l=>dk[l.pick_id]&&dk[l.pick_id].got_price!=null)
+  const priced=s.lines.filter(l=>dk[l.pick_id]?.placed&&dk[l.pick_id].got_price!=null)
   if(s.lines.length&&priced.length===s.lines.length){
    const avg=priced.reduce((a,l)=>{const g=dec(dk[l.pick_id].got_price),o=dec(l.odds_american);return a+(g&&o?(g-o)/o*100:0)},0)/priced.length
    h+=' · Got prices '+(Math.abs(avg)<0.5?'matched the slip’s':avg<0?'averaged '+Math.abs(avg).toFixed(0)+'% worse than the slip’s':'averaged '+avg.toFixed(0)+'% better than the slip’s')
@@ -876,8 +946,9 @@ const Engine=(()=>{
   return 'Paper slip'+(n?' · '+num(n)+(n===1?' pick':' picks'):'')
  }
  function slipBodyHTML(){
-  if(!filtPicks().length)return note(esc(emptyMsg()))
   const gen=generation()
+  visibleSlip=gen
+  if(!filtPicks().length)return note(esc(emptyMsg()))
   if(!gen.lines.length)return note(dollars(pool.amount)+' left over. No picks qualify at this amount.')
   const MAX=5,lines=gen.lines
   const shown=lines.length>MAX?lines.slice(0,MAX-1):lines

@@ -80,6 +80,14 @@ const Headshots=(()=>{
    if(match&&norm(match[0])===norm(x.name))push('https://resources.premierleague.com/premierleague25/photos/players/110x140/'+match[1]+'.png')
   }
   if(numeric&&(league==='mls'||league==='bundesliga'||league==='ucl'))push(clubPhoto(league,id,x))
+  // UEFA 2026/27 portraits matched by name, club and shirt number.
+  // ESPN shares player IDs across competitions, never across sports here.
+  if(numeric&&['ucl','laliga','seriea','ligue1','epl','bundesliga'].includes(league)){
+   const match=extras.clubPhotos.ucl?.[id]
+   if(match&&String(x.teamId)===match[1]&&norm(x.name)===norm(match[0])){
+    push('https://img.uefa.com/imgml/TP/players/1/2027/324x324/'+match[2]+'.jpg')
+   }
+  }
   if(routes[league]&&numeric&&league!=='ufc')push('https://a.espncdn.com/i/headshots/'+routes[league]+'/players/full/'+provider+'.png')
   // Only use the provider resolver after an actual source or ID match was unavailable.
   if(keyOk(id)&&league!=='cfl'&&!(league==='ufc'&&numeric))push('/athlete-photo/'+league+'/'+id)

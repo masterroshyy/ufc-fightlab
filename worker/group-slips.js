@@ -132,7 +132,18 @@ const GroupSlips=(()=>{
   combined.roi=combined.settled_stakes>0?round2(combined.profit/combined.settled_stakes*10000)/10000:null
   return json({accounts,combined,store:st.kind})
  }
+ // Fork (BetLab): KV has no conditional put. Fail visibly if two
+ // requests here would write the same snapshot. This guard is local
+ // to one worker isolate, not a lock between regions or machines.
+ const writing=new Set()
  async function route(req,url,env,account){
+  if(!account||!env.SLIPS_KV||req.method==='GET')return handle(req,url,env,account)
+  if(writing.has(account))return json({error:'A slip update is in progress. Try again.'},409)
+  writing.add(account)
+  try{return await handle(req,url,env,account)}
+  finally{writing.delete(account)}
+ }
+ async function handle(req,url,env,account){
   if(!account)return json({error:'Sign in first.'},403)
   const st=storeOf(env)
   if(!st)return json({error:'Slip storage unavailable.'},503)
@@ -149,7 +160,10 @@ const GroupSlips=(()=>{
     const {doc,etag}=await readDoc(st,account)
     const dup=doc.slips.find(x=>x.sig===sig)
     if(dup)return json({duplicate:true,slip:dup,store:st.kind})
-    const slip={id:newId(),placed_at:new Date().toISOString(),total_in:s.total_in,feed_generated_at:s.feed_generated_at,sig,
+    // An old request may be retried safely. A new slip must still be pregame at receipt.
+    const now=Date.now()
+    if(s.lines.some(l=>Date.parse(l.starts_at)<=now))return json({error:'An event has started. Review your updated slip.'},409)
+    const slip={id:newId(),placed_at:new Date(now).toISOString(),total_in:s.total_in,feed_generated_at:s.feed_generated_at,sig,
      lines:s.lines.map(l=>({pick_id:l.pick_id,selection:l.selection,opponent:l.opponent,sport:l.sport||'',stake:l.stake,odds_american:l.odds_american,odds_decimal:l.odds_decimal,starts_at:l.starts_at}))}
     const next={version:(doc.version||0)+1,slips:[slip,...doc.slips].slice(0,MAX_SLIPS)}
     if(await writeDoc(st,account,next,etag))return json({ok:true,slip,store:st.kind})
