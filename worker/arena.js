@@ -96,6 +96,9 @@ const ArenaStore=(()=>{
      Math.abs(a.p+b.p-1)>1e-5||a.p===b.p)return
   return {model:a.p/(a.p+b.p),capturedAt}
  }
+ const challengeVoid=g=>g.canceled||LeagueModel.voidResult(g)||/withdraw|scrapped/i.test(g.status||'')
+ // Team and individual feeds keep explicit cancellations outside the scoreboard.
+ const cancelledCall=(data,x)=>Array.isArray(data.cancelled)&&data.cancelled.some(g=>String(g.id)===x.id&&g.start===x.start)
  async function opponents(b,league){
   const [data,stored]=await Promise.all([source(b,league),read(b,'irl/v1/'+league)])
   // Follow the same cold-start rule as IRLStore. A newer archive wins
@@ -107,13 +110,20 @@ const ArenaStore=(()=>{
   const games=await slate(b,league,data)
   const blocked=new Set(),seen=new Map()
   for(const g of PulseStore.fixtures(league,data)){
-   if(g.state!=='pre'||seen.has(g.id)&&!sameGame(g,seen.get(g.id)))blocked.add(g.id)
+   if(g.state!=='pre'||challengeVoid(g)||seen.has(g.id)&&!sameGame(g,seen.get(g.id)))blocked.add(g.id)
    seen.set(g.id,g)
   }
+  // Pulse projects unscored market bouts as pre even if a card was cancelled.
+  if(league==='ufc'){
+   const unavailable=g=>challengeVoid(g)||g.state&&g.state!=='pre'||/postpon|in progress|^final/i.test(g.status||'')
+   for(const c of [...data.cards||[],...data.remaining||[]])for(const f of c.fights||[]){
+    if(unavailable(c)||unavailable(f))blocked.add(String(f.id))
+   }
+  }else for(const g of data.games||[])if(challengeVoid(g))blocked.add(String(g.id))
   const ok=s=>typeof s==='string'&&s.trim()&&!/^(tbd|tba|unknown|to be determined|undefined|null)$/i.test(s.trim())
   const list=[]
   for(const {q,...game} of games){
-   if(blocked.has(game.id)||![game.id,game.home,game.away].every(ok))continue
+   if(blocked.has(game.id)||cancelledCall(data,game)||![game.id,game.home,game.away].every(ok))continue
    const bench=challengeModel(game,archive)
    if(bench)list.push({game,bench})
   }
@@ -121,12 +131,27 @@ const ArenaStore=(()=>{
  }
  function challengeGrade(x,fixtures,archive,raw){
   const games=fixtures.filter(g=>sameGame(g,x))
-  const results=new Set(games.filter(g=>g.state==='post'&&g.winner).map(g=>g.winner))
+  const config=sportLeagues.find(c=>c.id===x.league)
+  const results=new Set()
   const contest=raw.filter(g=>String(g.id)===x.id&&g.start===x.start&&g.a?.name===x.home&&g.b?.name===x.away)
-  if(contest.some(g=>g.a.winner===true&&g.b.winner===true||
-   Number.isFinite(g.a.score)&&Number.isFinite(g.b.score)&&
-   (g.a.winner===true&&g.a.score<g.b.score||g.b.winner===true&&g.b.score<g.a.score)))return
-  if(contest.some(g=>g.cancelled||/cancel|abandon|withdraw|scrapped/i.test(g.status||'')))return 'void'
+  if(contest.some(challengeVoid)||games.some(challengeVoid))return 'void'
+  if(x.league==='ufc'){
+   for(const g of games)if(g.state==='post'&&g.winner)results.add(g.winner)
+  }else for(const g of contest){
+   if(g.state!=='post')continue
+   if(g.a.winner===true&&g.b.winner===true||LeagueModel.regulationMissing(g,config))return
+   // Match IRL moneyline grading. An adjusted cricket target can leave
+   // the winning side with fewer runs. Never infer a result from runs.
+   const winner=LeagueModel.declaredWinner(g.a,g.b,config)
+   if(config.kind==='cricket'||!Number.isFinite(g.a.score)||!Number.isFinite(g.b.score)){
+    if(winner!=null)results.add(winner===0?'a':'b')
+    continue
+   }
+   const outcome=g.a.score>g.b.score?0:g.a.score<g.b.score?1:2
+   if(winner!=null&&winner!==outcome)return
+   if(outcome===2&&!['football','boxing','baseball'].includes(config.kind))continue
+   results.add(['a','b','draw'][outcome])
+  }
   const match=pair(x,archive)
   if(match){
    const {a,b}=match
@@ -158,7 +183,7 @@ const ArenaStore=(()=>{
     }
    }
    for(const x of calls){
-    const y=challengeGrade(x,fixtures,archive,raw)
+    const y=cancelledCall(data,x)?'void':challengeGrade(x,fixtures,archive,raw)
     if(y)done.set(key(x),y)
    }
   }

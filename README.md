@@ -1,4 +1,4 @@
-# BetLab v42
+# BetLab v42.1
 
 BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to open the new views. The dashboard covers UFC and 33 other competitions. Coverage depends on the event and source.
 
@@ -9,6 +9,10 @@ BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to
 - **My hub → Following** manages exact targets and event reminders. Choose every qualifying update, one per Eastern day, or mute each watch. Frequency settings and read history stay on this device, scoped to your profile. Existing background checks are unchanged.
 
 The challenge uses the current authenticated session and the existing object bucket. No new account, billing, key, scheduled job or storage binding is required. The existing deployment owner handles publishing.
+
+### Changes in 42.1
+
+The briefing separates earlier target crossings from fresh prices. Conflicting observations no longer light up the watchlist. The change log remembers when you left and counts the updates in the selected filter. A background refresh keeps your prediction in progress. Grading respects officially adjusted cricket winners, and cancelled or live UFC bouts close to new calls.
 
 ## Release checks
 

@@ -100,10 +100,34 @@ try{
  await put('irl/v1/ufc',{events:{'event:900':{start:card.date,capturedAt:iso(now),rows:pair().map(r=>({...r,fight:'901'}))}}})
  const [fight]=await a.open('ufc')
  assert.equal(fight.card,card.id)
+ for(const changed of [{...card,canceled:true},{...card,fights:[{...card.fights[0],state:'in'}]}]){
+  await put('markets',{cards:[changed],updated:iso(now)})
+  assert.deepEqual(await a.open('ufc'),[])
+  await a.lock(fight,40,409)
+ }
+ await put('markets',{cards:[card],updated:iso(now)})
  await a.lock(fight,40)
  now=Date.parse(card.date)
  await put('octagon/score-v1',{asof:iso(now),cards:[{id:card.id,date:card.date,fights:[{id:'901',names:['West','East'],state:'post',winner:0}]}]})
  assert.equal((await a.rows())[0].grade,'b')
+ // Adjusted cricket targets, an unconfirmed score and separate cancellations.
+ now=t
+ const board=(games,cancelled=[])=>put('sport-v1/bbl/board/latest',{data:{games,cancelled}})
+ const snapshots=events=>put('irl/v1/bbl',{events:Object.fromEntries(events.map(e=>['event:'+e.id,e]))})
+ const cancelled=id=>({id,start,state:'cancelled',status:'Canceled'})
+ const slate=['01','02','03','04','05','06','07','08']
+ await board(slate.map(id=>game(id)),[cancelled('08')])
+ await snapshots(slate.map(id=>archive(id)))
+ const cricket=await b.open('bbl')
+ assert.deepEqual(cricket.map(g=>g.id),slate.slice(0,-1))
+ for(const g of cricket)await b.lock(g,68)
+ now=Date.parse(start)+60000
+ const reduced=id=>({...final(id,155,67),b:{name:'West',score:67,winner:true}})
+ await board([reduced('01'),final('02',200,103),{...final('04',110,113),status:'No result'},reduced('05'),
+  reduced('06'),final('07',101,101)],[cancelled('03'),{...cancelled('05'),start:stamp}])
+ await snapshots([result('01','miss','hit'),result('06','hit','miss')])
+ const reviewed=(await b.rows()).filter(r=>r.league==='bbl')
+ assert.deepEqual(cricket.map(g=>reviewed.find(r=>r.id===g.id).grade),['b',undefined,'void','void','b',undefined,undefined])
  console.log('Beat the Model passed private slates, locked calls, conflicts, deadlines, side reversal and matched grading.')
 }finally{
  globalThis.fetch=external

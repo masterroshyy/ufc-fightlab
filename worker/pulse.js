@@ -62,7 +62,8 @@ const PulseStore=(()=>{
  }
  function matchQuote(g,w){
   const q=g?.q
-  if(!g||g.state!=='pre'||!(Date.parse(g.boutStart||g.start)>Date.now())||!q||!fresh(q.asof)||!valid(q[w.key])||(line(q,w.key)??null)!==w.line)return
+  if(!g||g.state!=='pre'||!(Date.parse(g.boutStart||g.start)>Date.now())||!q||!fresh(q.asof)||!valid(q[w.key]))return
+  if(!allowed.includes(w.key)||(['spreadA','spreadB','over','under'].includes(w.key)&&!Number.isFinite(w.line))||line(q,w.key)!==w.line)return
   return {price:q[w.key],at:q.asof}
  }
  function evaluate(x,by){
@@ -79,8 +80,12 @@ const PulseStore=(()=>{
   const q=matchQuote(g,x)
   if(!q||Date.parse(q.at)<Date.parse(observed))return absent
   const hit=valid(x.target)&&q.price>=x.target
-  if(q.at===observed&&hit!==qualified)return absent
-  return {...absent,...q,hit,qualified:hit,observed:q.at,trigger:hit&&!qualified?q.at:x.trigger}
+  // Fork (BetLab): equivalent ISO timestamps must agree, including prices
+  // on the same side of the threshold. Preserve evidence through gaps.
+  const oldPrice=x.observedPrice??x.price
+  if(Date.parse(q.at)===Date.parse(observed)&&(hit!==qualified||valid(oldPrice)&&oldPrice!==q.price))return absent
+  return {...absent,...q,hit,qualified:hit,observed:q.at,observedPrice:q.price,
+   belowAt:x.target!=null&&!hit?q.at:x.belowAt,trigger:hit&&!qualified?q.at:x.trigger}
  }
  async function monitor(b,id,ctx){
   const c=leagues.get(id)
@@ -179,7 +184,9 @@ const PulseStore=(()=>{
     for(const id of new Set(rows.map(x=>x.league))){
      for(const g of fixtures(id,await saved(b,id)))by.set(itemId(g),g)
     }
-    return json({prefs:p||{},watches:rows.map(x=>evaluate(x,by))})
+    // A dashboard read evaluates the latest line without writing it. Keep
+    // the last independently persisted crossing distinct from this read.
+    return json({prefs:p||{},watches:rows.map(x=>({...evaluate(x,by),storedTrigger:x.trigger}))})
    }
   }
   if(req.method!=='POST'||Number(req.headers.get('Content-Length'))>16000)return json({error:'Unavailable'},403)

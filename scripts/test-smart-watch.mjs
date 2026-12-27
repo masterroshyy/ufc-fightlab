@@ -101,6 +101,50 @@ await reload.poll(event,price(125))
 assert.equal(reload.log.length,2)
 console.log('Exact thresholds, receipts, repeat suppression, two tabs, muted watches and Eastern midnight passed.')
 
+// A rejected price should not leak through the hub badge or the briefing.
+const mem=new Map(),storage={getItem:k=>mem.get(k),setItem:(k,v)=>mem.set(k,v)}
+const c=client('triage',storage)
+assert.equal(c.pulse.watchLabel(price(125)),'A vs B · Over 45.5')
+await c.poll(price(-120))
+for(const patch of [{at:moment(-1000)},{at:moment().replace('Z','+00:00')},{key:undefined}]){
+ await c.poll(price(130,patch))
+ assert.equal(c.pulse.watches()[0].hit,false)
+ assert.equal(c.pulse.watches()[0].price,null)
+ assert.doesNotMatch(c.els['px-launch'].innerHTML,/<em>/)
+ assert.match(c.html.text,/No fresh price for this exact line/)
+}
+now+=1000
+await c.poll(price(130))
+assert.equal(c.log.length,1)
+await c.poll(price(160))
+assert.equal(c.pulse.watches()[0].price,null,'same-side prices still conflict')
+now+=1000
+await c.poll(price(135,{trigger:moment(),storedTrigger:moment()}))
+assert.equal(c.log.length,1,'a first background hit alone cannot rearm the alert')
+const reopened=client('triage',storage)
+const recover=async()=>{
+ now+=4000
+ const row=price(145,{belowAt:moment(-3000),storedTrigger:moment(-1000),trigger:moment(-1000)})
+ await reopened.poll(row)
+ await reopened.poll(row)
+}
+await recover()
+assert.equal(reopened.log.length,1,'a verified intervening drop rearms once')
+reopened.pulse.frequency('total','daily')
+await recover()
+assert.equal(reopened.log.length,1)
+reopened.pulse.frequency('total','off')
+await recover()
+assert.equal(reopened.log.length,1)
+now+=1000
+const storedTrigger=moment()
+now+=190000
+await reopened.poll(price(155,{at:storedTrigger,trigger:storedTrigger,storedTrigger}))
+assert.match(reopened.html.text,/No fresh price for this exact line/)
+assert.match(reopened.html.text,/Last crossing · Target met/)
+assert.equal(reopened.pulse.watches()[0].storedTrigger,storedTrigger)
+console.log('The hub, briefing and alerts agree on rejected quotes and re-crossings while closed.')
+
 // Use exactly the same fixture identifiers from a separate signed profile.
 const b=client('chris')
 await b.poll(event,price(125,{owner:'private',account:'chris'}))

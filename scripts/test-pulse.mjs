@@ -20,7 +20,9 @@ const event={id:'321',start:date,home:'A',away:'B',league:'nfl',key:'a',target:1
 assert.equal((await a('watch',event)).status,200)
 assert.equal((await a('watch',{...event,home:'Wrong'})).status,409)
 assert.equal((await a('watch',{...event,key:'over',line:45})).status,409)
-assert.equal((await (await a('me')).json()).watches[0].hit,true)
+const firstRead=(await (await a('me')).json()).watches[0]
+assert.equal(firstRead.hit,true)
+assert.equal(firstRead.storedTrigger,undefined,'displaying a quote does not persist a crossing')
 assert.deepEqual((await (await b('me')).json()).watches,[])
 assert.equal((await b('health')).status,403)
 assert.equal((await (await a('health')).json()).rows.length,34)
@@ -116,17 +118,29 @@ const monitor=async({skip=false,change={}}={})=>{
 }
 const watch=async target=>(await (await a('me')).json()).watches.find(w=>w.target===target)
 const firstHit=(await watch(100)).trigger
-for(const patch of [{skip:true},{change:{asof:new Date(initial-240000).toISOString()}},{change:{suspended:true}}]){
+assert.equal((await watch(100)).storedTrigger,firstHit)
+for(const patch of [{change:{a:115,asof:firstHit.replace('Z','+00:00')}},{skip:true},{change:{asof:new Date(initial-240000).toISOString()}},{change:{suspended:true}}]){
  assert.equal((await monitor(patch)).newTargets,0)
  assert.equal((await watch(100)).hit,false)
  assert.equal((await watch(100)).price,null)
  assert.equal((await monitor()).newTargets,0)
  assert.equal((await watch(100)).trigger,firstHit)
 }
+const priorTime=new Date(initial+offset).toISOString().replace('Z','+00:00')
+assert.equal((await monitor({change:{a:-105,asof:priorTime}})).newTargets,0)
+assert.equal((await watch(100)).belowAt,undefined)
+assert.equal((await monitor()).newTargets,0)
 assert.equal((await monitor({change:{a:-105}})).newTargets,0)
+const belowAt=new Date(initial+offset).toISOString()
+assert.equal((await watch(100)).belowAt,belowAt)
 assert.equal((await monitor()).newTargets,1)
-assert.notEqual((await watch(100)).trigger,firstHit)
+const recovered=await watch(100)
+assert.notEqual(recovered.trigger,firstHit)
+assert.equal(recovered.storedTrigger,recovered.trigger)
+assert.equal(recovered.belowAt,belowAt)
 const total=(line,price)=>monitor({change:{total:line,over:price}})
+await total(null,120)
+assert.equal((await a('watch',{...event,key:'over',target:110})).status,409,'a price without an exact total is unavailable')
 await total(45,120)
 assert.equal((await a('watch',{...event,key:'over',line:45,target:110})).status,200)
 assert.equal((await total(45,120)).newTargets,1)
@@ -145,7 +159,8 @@ let rows=[],hidden=false,blind=false,alerts=0
 const pulse=()=>Function('accountStorage','sportLeagues','api','el','Arena','Viewing',
  fs.readFileSync('src/pulse.js','utf8').replace('return {tracked:', 'return {sync,tracked:')+';return Pulse'
 )(accountStorage,[],async()=>({watches:rows,prefs:{}}),()=>null,{target(){alerts++}},{blind:()=>blind,safe:()=>hidden})
-const p=pulse(),item={uid:'fixture',state:'pre',target:110,start:date,at:now,hit:true}
+const recent=delta=>new Date(Date.now()-delta).toISOString()
+const p=pulse(),item={uid:'fixture',key:'a',state:'pre',target:110,start:date,at:recent(2000),price:125,hit:true}
 rows=[item];hidden=true;await p.sync();hidden=false;blind=true;await p.sync()
 assert.equal(alerts,0)
 blind=false;await p.sync()
@@ -153,7 +168,7 @@ assert.equal(alerts,1)
 rows=[{...item,hit:false,at:null}];await p.sync()
 rows=[item];await p.sync();await pulse().sync()
 assert.equal(alerts,1)
-rows=[{...item,hit:false}];await p.sync()
-rows=[item];await p.sync()
+rows=[{...item,hit:false,price:-105,at:recent(1000)}];await p.sync()
+rows=[{...item,at:recent(0)}];await p.sync()
 assert.equal(alerts,2)
 console.log('In-app target deduplication survives reloads and hidden viewing.')

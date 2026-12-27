@@ -53,7 +53,7 @@ const Arena=(()=>{
   page=k;active='arena';modal.close();main.removeAttribute?.('data-league')
   document.body.classList.remove('sp-mode');document.body.classList.add('ar-mode')
   ProfitDesk.mount(false);DKCards.mount(false)
-  Sports.leagueBar('card');render();window.scrollTo(0,0);return true
+  Sports.leagueBar('card');render(true);window.scrollTo(0,0);return true
  }
  function leave(){
   document.body.classList.remove('ar-mode','ar-tv')
@@ -71,16 +71,18 @@ const Arena=(()=>{
   }).join('')+`<button onclick="Arena.more()" class="${['models','risk','evidence','alerts','briefing','changes','challenge','report'].includes(page)?'active':''}">${icon('dots',18)}<span>More</span></button>`
   el('tools').innerHTML=`<button class="sbtn" aria-label="Search everything" onclick="Arena.search()">${icon('search',20)}</button><button class="sbtn" aria-label="Alerts" onclick="Arena.open('alerts')">${icon('clock',20)}</button>${accountControl()}`
  }
- function render(){
+ function render(navigating=false){
   if(active!=='arena'||!roster)return
   if(hidden()&&(hasPiP()||el('ar-pop')))unfloat()
   if(guarded(page))return open(Viewing.target())
+  // Passive journal and feed updates must not discard an in-progress call.
+  if(!navigating&&page==='challenge'&&el('ar-challenge'))return
   nav()
   main.setAttribute('data-page','arena')
   document.title=pages[page][0]+' • BetLab'
   const extra=page==='home'?btnA(editor?'Finish editing':'Customize','edit()',editor?'primary':'subtle','tune'):page==='live'?Ringside.controls()+btnA('TV mode','tv()','subtle','dots'):page==='alerts'?btnA('Settings','settings()','subtle','tune'):''
   const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask FightLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
-  const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>btnA(s+(k==='alerts'&&!hidden()&&alerts.filter(a=>a.at>seenAt).length?' · '+alerts.filter(a=>a.at>seenAt).length:''),"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
+  const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>k==='alerts'?'<button class="btn '+(page===k?'primary':'text')+'" onclick="Arena.open(\'alerts\')">'+icon(ic)+esc(s)+'<span id="ar-unread" hidden></span></button>':btnA(s,"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
   const renderers={home,briefing:Briefing.view,changes:Briefing.view,challenge:()=>Challenge.view(),report:()=>ReportCard.view(),live:multi,ringside:()=>Ringside.view(),models:()=>Observatory.view()+Intelligence.view(),evidence:()=>Evidence.view(),risk:()=>Evidence.risk(),analyst:()=>Analyst.view(),alerts:inbox,club:()=>Club.view()}
   let content
   try{content=renderers[page]()}catch(e){console.error(e);content=note('This section could not load. Check coverage or retry.')+btnA('Retry','render()')}

@@ -10,7 +10,7 @@ const Briefing=(()=>{
  const day=stamp=>eastern.format(stamp)
  const stamp=t=>when(t,'stamp')+' ET'
  const fresh=t=>BoutTiming.fresh(t,Date.now())
- const valid=q=>Number.isInteger(q)&&Math.abs(q)>=100&&Math.abs(q)<=100000
+ const validPrice=q=>Number.isInteger(q)&&Math.abs(q)>=100&&Math.abs(q)<=100000
  const matchup=g=>[g.a,g.b].filter(Boolean).join(' vs ')
  const label=(data,id)=>data.labels.find(x=>x[0]===id)?.[1]||id
  const snippet=s=>'<p class="bl-note">'+esc(s)+'</p>'
@@ -18,7 +18,16 @@ const Briefing=(()=>{
  let prior=new Map(Array.isArray(memory)?memory.filter(x=>Array.isArray(x)&&x[1]?.start):[])
  let start=0,left=0,visited=false,reviewed=Number(read('reviewed',0))||0
  let onlyStars=read('stars',false)===true,period='visit',category='all',through=0,unseen=0
- function away(){if(!shield())left=Date.now()}
+ function away(){
+  if(!visited||shield())return
+  left=Date.now()
+  // A full reload should use the same departure time as resuming this tab.
+  try{accountStorage.setItem('arena-visited',JSON.stringify(left))}catch{}
+ }
+ function syncReview(){
+  const saved=Number(read('reviewed',0))
+  if(saved>reviewed&&saved<=Date.now())reviewed=saved
+ }
  function visit(previous,resume=false){
   if(shield())return false
   if(resume){
@@ -39,16 +48,31 @@ const Briefing=(()=>{
  }
  function badge(alerts){
   if(shield())return
+  syncReview()
   unseen=alerts.filter(a=>a.at>reviewed&&a.at<=Date.now()).length
-  const node=el('bl-count')
-  if(node){node.hidden=!unseen;node.textContent=unseen?String(unseen):''}
+  for(const id of ['bl-count','ar-unread']){
+   const node=el(id)
+   if(node){node.hidden=!unseen;node.textContent=unseen?(id==='ar-unread'?' · ':'')+unseen:''}
+  }
  }
  function quote(g){
   const q=g.odds
   if(g.dateOnly||!BoutTiming.available(g)||!BoutTiming.available(q)||q.book!=='DraftKings'||!fresh(q.asof)||
-     Date.parse(g.start)<=Date.now()||!Number.isFinite(Date.parse(g.start))||!valid(q.a)||!valid(q.b)||q.draw!=null&&!valid(q.draw))return null
-  const v=[1/dec(q.a),1/dec(q.b),q.draw?1/dec(q.draw):0]
-  return {a:q.a,b:q.b,draw:q.draw??null,at:q.asof,p:v[0]/(v[0]+v[1]+v[2])}
+     Date.parse(g.start)<=Date.now()||!Number.isFinite(Date.parse(g.start))||!validPrice(q.a)||!validPrice(q.b)||q.draw!=null&&!validPrice(q.draw))return null
+  return {a:q.a,b:q.b,draw:q.draw??null,at:q.asof}
+ }
+ function movedSide(before,after){
+  if(!before||(before.draw==null)!==(after.draw==null))return
+  const sides=after.draw==null?['a','b']:['a','b','draw']
+  if(sides.some(k=>!validPrice(before[k])||!validPrice(after[k])))return
+  const sum=q=>sides.reduce((n,k)=>n+1/dec(q[k]),0)
+  const prev=sum(before),next=sum(after)
+  let best=0,side
+  for(const k of sides)if(before[k]!==after[k]){
+   const shift=Math.abs(1/dec(before[k])/prev-1/dec(after[k])/next)
+   if(shift>=.025&&shift>best){side=k;best=shift}
+  }
+  return side
  }
  const matches=(g,w)=>g.a===w.a&&g.b===w.b&&Date.parse(g.cardTime||g.start)===Date.parse(w.start)
  const followed=(g,rows)=>rows.some(w=>g.league===w.league&&g.event===String(w.id)&&
@@ -67,8 +91,8 @@ const Briefing=(()=>{
    const updated=fresh(g.stamp)&&(!old||t>old.t)
    let price=sameTime?old.price:null
    if(q&&(!price||Date.parse(q.at)>Date.parse(price.at))){
-    if(price&&(price.draw==null)===(q.draw==null)&&Math.abs(q.p-price.p)>=.025){
-     const side=price.a!==q.a?'a':price.b!==q.b?'b':'draw'
+    const side=movedSide(price,q)
+    if(side){
      add('odds',matchup(g)+' · '+(side==='draw'?'Draw':g[side])+' '+am(price[side])+' → '+am(q[side])+' on DraftKings · '+stamp(q.at),where,'move/'+g.id+'/'+q.at)
     }
     price=q
@@ -79,9 +103,11 @@ const Briefing=(()=>{
     if(sameTime&&g.state==='in'&&g.score&&old.state==='in'&&old.score&&g.score!==old.score)
      add('score',matchup(g)+' · '+old.score+' → '+g.score,where,'score/'+g.id+'/'+g.stamp)
    }
-   if(!updated&&(!sameTime||price===old?.price))continue
+   if(!updated&&old&&(!sameTime||price===old.price))continue
    prior.delete(g.id)
-   prior.set(g.id,updated?{a:g.a,b:g.b,start:g.start,bout:!!g.boutStart,favorite:g.favorite,t,state:g.state,score:g.score,price}:{...old,price})
+   // A quote has its own clock. Never take a score from an undated board.
+   const base={a:g.a,b:g.b,start:g.start,bout:!!g.boutStart}
+   prior.set(g.id,updated?{...base,favorite:g.favorite,t,state:g.state,score:g.score,price}:{...(old||{...base,t:0}),price})
    changed=true
   }
   if(changed){
@@ -100,6 +126,7 @@ const Briefing=(()=>{
  }
  function mark(){
   if(shield()||!through)return
+  syncReview()
   reviewed=Math.max(reviewed,through)
   if(!write('reviewed',reviewed))notify('Reviewed for this session only. Storage unavailable.')
   Arena.paint()
@@ -110,6 +137,7 @@ const Briefing=(()=>{
  }
  function changes(data){
   if(shield())return ''
+  syncReview()
   const valid=data.alerts.filter(a=>a.at<=Date.now()&&a.at>0)
   const recent=valid.filter(a=>a.at>start),unread=valid.filter(a=>a.at>reviewed)
   through=valid.reduce((a,v)=>Math.max(a,v.at),0)
@@ -120,8 +148,10 @@ const Briefing=(()=>{
    if(day(a.at)!==prev){prev=day(a.at);body+='<h4 class="bl-date">'+(prev===day(Date.now())?'Today':esc(when(a.at,'full')))+'</h4>'}
    body+=entries([a],data)
   }
-  return '<section class="panel bl-feed"><div class="bl-top"><div><h3>'+recent.length+' '+(recent.length===1?'update':'updates')+'</h3>'+
-   snippet(start?'Since '+stamp(start)+' on this device.':'First visit on this device. This is the start of your history.')+'</div>'+
+  const scope=period==='all'?'History on this device.':period==='new'?'Unreviewed updates from all visits.':
+   start?'Since '+stamp(start)+' on this device.':'First visit on this device. This is the start of your history.'
+  return '<section class="panel bl-feed"><div class="bl-top"><div><h3>'+rows.length+' '+(rows.length===1?'update':'updates')+'</h3>'+
+   snippet(scope)+'</div>'+
    (unread.length?btn('Mark all reviewed','Briefing.mark()','subtle'):'')+'</div>'+
    '<div class="bl-filter" role="group" aria-label="Update history">'+choose('period','visit','This visit',period)+choose('period','new','Unread · '+unread.length,period)+choose('period','all','History',period)+'</div>'+
    '<div class="bl-filter" role="group" aria-label="Update type">'+[['all','All'],['games','Events'],['prices','Prices & model'],['news','News'],['account','Other']].map(([key,title])=>choose('category',key,title,category)).join('')+'</div>'+
@@ -130,8 +160,9 @@ const Briefing=(()=>{
  }
  function daily(data){
   if(shield())return ''
+  syncReview()
   const now=Date.now(),today=day(now),watches=Pulse.watches()
-  const valid=data.items.filter(g=>Number.isFinite(Date.parse(g.start))&&!/cancel|postpon|scrapped|withdraw/i.test(g.status||''))
+  const valid=data.items.filter(g=>(g.favorite||data.config.sports.includes(g.league))&&Number.isFinite(Date.parse(g.start))&&!/cancel|postpon|scrapped|withdraw/i.test(g.status||''))
   const sorted=valid.filter(g=>!onlyStars||g.favorite).sort((a,b)=>Number(!!b.favorite)-Number(!!a.favorite)||Date.parse(a.start)-Date.parse(b.start))
   const live=sorted.filter(g=>g.state==='in'&&!g.stale&&fresh(g.stamp))
   const next=sorted.filter(g=>g.state==='pre'&&(g.dateOnly?day(Date.parse(g.start))>=today:Date.parse(g.start)>now))
@@ -159,11 +190,17 @@ const Briefing=(()=>{
    group('Live now',live)+group('Later today · ET',upcoming)+group('Today’s results',results)+group('Coming up',later.slice(0,9))+
    (data.failures.length?snippet('Feed check pending for '+data.failures.map(k=>label(data,k)).join(', ')+'.'):'')+
    '<div class="bl-top">'+btn('Edit sports','Arena.configure()','text','tune')+btn('Find a favorite','Arena.search()','text','search')+'</div></section>'
-  const freshTargets=watches.filter(w=>w.target!=null&&w.state==='pre'&&w.hit&&fresh(w.at)&&Date.parse(w.boutStart||w.start)>now&&validPrice(w))
   const prices=watches.filter(w=>w.target!=null&&Date.parse(w.boutStart||w.start)>now&&w.state==='pre')
+  const freshTargets=prices.filter(w=>w.hit&&fresh(w.at)&&Pulse.validQuote(w))
+  const earlier=watches.filter(w=>{
+   const at=Date.parse(w.storedTrigger)
+   return w.frequency!=='off'&&validPrice(w.target)&&!freshTargets.includes(w)&&
+    at>(start||now-86400000)&&at<=now&&at<Date.parse(w.boutStart||w.start)
+  }).sort((a,b)=>Date.parse(b.storedTrigger)-Date.parse(a.storedTrigger))
   const pending=prices.length-freshTargets.length
   const watch=panel('My watchlist',freshTargets.slice(0,3).map(w=>snippet(Pulse.reason(w))).join('')+
    (pending?snippet(pending+' '+(pending===1?'target has':'targets have')+' no confirmed hit right now.'):'')+
+   (earlier.length?'<h4 class="bl-date">Earlier target activity</h4>'+earlier.slice(0,3).map(w=>snippet(Pulse.watchLabel(w)+' · Target '+am(w.target)+' met '+stamp(w.storedTrigger)+'. Check the current line.')).join(''):'')+
    (!prices.length?snippet(watches.length?'Followed matchups are marked in your schedule.':'Follow an event or save an exact line on a sports board to track it here.'):'')+
    btn('Manage following'+(watches.length?' · '+watches.length:''),"Pulse.show('me')",'subtle','tune'))
   const changes=data.alerts.filter(a=>a.at>start&&a.at<=now)
@@ -176,7 +213,6 @@ const Briefing=(()=>{
   const headlines=stories.length?panel('MMA headlines',stories.slice(0,3).map(a=>'<div class="bl-story"><small>'+esc([a.who?.name,a.source,stamp(a.date)].filter(Boolean).join(' · '))+'</small>'+link(a.url,a.title)+'</div>').join(''),btn('All news',"go('news')",'text')):''
   return '<div class="bl-layout"><div>'+events+'</div><div>'+watch+updates+'</div><div>'+headlines+'</div><div>'+moves+'</div></div>'
  }
- const validPrice=w=>valid(w.price)&&valid(w.target)&&w.price>=w.target
  // Movement in the engine export is historical. Never represent it as live.
  function recorded(data,games,now){
   if(typeof Engine==='undefined')return ''
@@ -186,7 +222,7 @@ const Briefing=(()=>{
   const candidates=(feed?.picks||[]).filter(p=>{
    const m=p.movement
    if(!m||p.book!=='DraftKings'||p.market!=='Moneyline'||!interests.has(league(p))||!(Date.parse(p.starts_at)>now)||
-     !valid(m.open_american)||!valid(m.last_american)||m.open_american===m.last_american||
+     !validPrice(m.open_american)||!validPrice(m.last_american)||m.open_american===m.last_american||
      !(Date.parse(m.first_seen)<Date.parse(m.last_seen)&&Date.parse(m.last_seen)<=now&&now-Date.parse(m.last_seen)<86400000))return false
    return !onlyStars||games.some(g=>g.favorite&&g.league===league(p)&&Date.parse(g.start)===Date.parse(p.starts_at)&&
     (g.a===p.selection&&g.b===p.opponent||g.b===p.selection&&g.a===p.opponent))

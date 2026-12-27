@@ -72,8 +72,9 @@ const Pulse=(()=>{
   // A single card reminder counts toward each participating fight watch.
   return rows.map(permit).some(Boolean)
  }
+ const watchLabel=w=>matchup(w)+' · '+code(w)
  function reason(w){
-  return matchup(w)+' · '+code(w)+' · DraftKings '+am(w.price)+' met your '+am(w.target)+' target on '+stamp(w.at)+'. Verify the current line.'
+  return watchLabel(w)+' · DraftKings '+am(w.price)+' met your '+am(w.target)+' target on '+stamp(w.at)+'. Verify the current line.'
  }
  function watchList(){
   if(shielded())return []
@@ -85,21 +86,33 @@ const Pulse=(()=>{
  const odds=n=>Number.isInteger(n)&&Math.abs(n)>=100&&Math.abs(n)<=100000
  const validQuote=w=>odds(w.price)&&odds(w.target)&&w.hit===(w.price>=w.target)&&
   (['over','under','spreadA','spreadB'].includes(w.key)?Number.isFinite(w.line):['a','b','draw'].includes(w.key)&&w.line==null)
+ // Every in-app surface must see the same accepted observation.
+ function checkedWatch(w){
+  if(w.target==null)return w
+  const prior=latches[w.uid],at=Date.parse(w.at),lastAt=Date.parse(prior?.at)
+  const conflict=at===lastAt&&(w.hit!==prior.hit||odds(prior.price)&&prior.price!==w.price)
+  if(w.state!=='pre'||!(Date.parse(w.boutStart||w.start)>Date.now())||!on(w.at)||
+     at<lastAt||!validQuote(w)||conflict){
+   return {...w,at:null,price:null,hit:false,trigger:w.storedTrigger}
+  }
+  return w
+ }
  function crossings(rows){
-  if(!memoryOnly)latches=readMap('price-crossings',latches)
   const next={},hits=[]
   for(const w of rows){
    if(w.target==null)continue
    const prior=latches[w.uid]
-   if(w.state!=='pre'||!(Date.parse(w.boutStart||w.start)>Date.now())||!on(w.at)||
-      Date.parse(w.at)<Date.parse(prior?.at)||w.key&&(!validQuote(w)||
-      Date.parse(w.at)===Date.parse(prior?.at)&&w.hit!==prior.hit)){
+   if(!w.at){
     if(prior)next[w.uid]=prior
     continue
    }
-   const crossed=w.hit&&!prior?.hit
+   // A later background check can observe a drop and recovery while the
+   // browser is closed. An uninterrupted qualifying price stays latched.
+   const below=Date.parse(w.belowAt),trigger=Date.parse(w.trigger)
+   const recovered=below>Date.parse(prior?.at)&&below<trigger&&trigger<=Date.parse(w.at)&&on(w.trigger)
+   const crossed=w.hit&&(!prior?.hit||recovered)
    if(crossed&&permit(w))hits.push(w)
-   next[w.uid]={hit:w.hit,at:w.at,receipt:crossed?{at:w.at,price:w.price}:prior?.receipt}
+   next[w.uid]={hit:w.hit,at:w.at,price:w.price,receipt:crossed?{at:w.at,price:w.price}:prior?.receipt}
   }
   latches=next
   try{accountStorage.setItem('price-crossings',JSON.stringify(next));memoryOnly=false}catch{memoryOnly=true}
@@ -132,7 +145,8 @@ const Pulse=(()=>{
   const active=watches.filter(w=>w.state!=='post'&&(w.target!=null||Date.parse(w.boutStart||w.start)<Date.now()+300000))
   const focus=active.find(w=>w.uid===pinned)?.league||active[cycle++%active.length]?.league
   pending=readApi('me'+(focus?'?refresh='+safe(focus):'')).then(x=>{
-   prefs=x.prefs;watches=x.watches;ready=true;last=Date.now()
+   if(!memoryOnly)latches=readMap('price-crossings',latches)
+   prefs=x.prefs;watches=x.watches.map(checkedWatch);ready=true;last=Date.now()
    reloadRules()
    const expired=Object.keys(rules).filter(id=>!watches.some(w=>w.uid===id))
    for(const id of expired)delete rules[id]
@@ -191,8 +205,8 @@ const Pulse=(()=>{
  function watchStatus(w){
   if(w.target==null)return w.state==='pre'&&Date.parse(w.boutStart||w.start)>Date.now()?'':'<div>'+esc(line(w))+'</div>'
   const receipt=latches[w.uid]?.receipt
-  const saved=Date.parse(w.trigger)>Date.parse(receipt?.at)||!receipt
-  const at=saved?w.trigger:receipt.at
+  const saved=Date.parse(w.storedTrigger)>Date.parse(receipt?.at)||!receipt
+  const at=saved?w.storedTrigger:receipt.at
   const met=saved?'Target met':am(receipt.price)+' met '+am(w.target)
   const history=Date.parse(at)<=Date.now()?'<small>Last crossing · '+esc(met+' · '+stamp(at))+'</small>':''
   const open=w.state==='pre'&&Date.parse(w.boutStart||w.start)>Date.now()
@@ -333,5 +347,5 @@ const Pulse=(()=>{
   },{passive:true})
  }
  return {tracked:()=>watches.slice(),watches:watchList,refresh:async()=>{if(!shielded()&&Date.now()-last>25000)await sync();return watchList()},
-  allowEvent,reason,frequency,act,init,show,pin,jump,remove,goLeague,appearance,home,alert,game,ufc,tools,field,fieldTools,send,saveFavorites}
+  allowEvent,reason,validQuote,watchLabel,frequency,act,init,show,pin,jump,remove,goLeague,appearance,home,alert,game,ufc,tools,field,fieldTools,send,saveFavorites}
 })()
