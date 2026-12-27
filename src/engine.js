@@ -135,11 +135,20 @@ const Engine=(()=>{
    .map(l=>({p:l.p,stake:l.stake,win:l.stake*(l.p.odds_decimal-1)}))
   return {lines:disp,placed,leftover:A-placed,allBack:lines.reduce((a,l)=>a+l.stake*l.p.odds_decimal,0),stakes}
  }
+ // A started game is never placeable, so the generator's pool
+ // drops any pick whose start time has passed at generation
+ // time — for every When filter (a Tonight slip generated at
+ // 7 PM must not carry a 4:30 PM kickoff). The pick itself
+ // stays in the feed, the ledger and Paper results and keeps
+ // settling normally; only this pool changes. A pick with no
+ // readable start time stays in: its start cannot be proven
+ // past (same convention as whenOK and dkStarted).
+ const pickStarted=p=>{const t=Date.parse(p&&p.starts_at);return !isNaN(t)&&t<=Date.now()}
  let genCache={key:'',gen:null}
  function generation(){
   if(!feed)return {lines:[],placed:0,leftover:pool.amount,allBack:0,stakes:new Map()}
   const key=[feed.generated_at,feed.picks.length,pool.amount,pool.sport,pool.when].join('|')
-  if(genCache.key!==key)genCache={key,gen:genSlip(filtPicks(),pool.amount)}
+  if(genCache.key!==key)genCache={key,gen:genSlip(filtPicks().filter(p=>!pickStarted(p)),pool.amount)}
   return genCache.gen
  }
  // Stakes at the current view: the generated slip's stake for a
