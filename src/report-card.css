@@ -1,0 +1,33 @@
+/* Fork (BetLab): a compact, two-column score sheet on phones. */
+#rc-root{max-width:1060px;margin:auto;overflow-wrap:anywhere}
+#rc-root>.ar-controls{margin-bottom:14px}
+#rc-root>.ar-controls select{margin-right:auto;flex:1 1 110px;max-width:20rem}
+#rc-root[aria-busy=true]>.ar-controls{opacity:.7}
+#rc-root .btn{min-height:44px}
+#rc-root .panel{margin:0;min-width:0}
+#rc-root .sectiontitle{margin-bottom:6px}
+#rc-body,#rc-root .rc-pair,#rc-root .rc-score{display:grid;gap:16px;min-width:0}
+#rc-body{grid-template-columns:minmax(0,1fr)}
+#rc-root .rc-score,#rc-root .rc-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+#rc-root .rc-score{margin:14px 0;gap:clamp(16px,4vw,72px)}
+#rc-root .rc-score>div{--ink:var(--g);min-width:0}
+#rc-root .rc-score>div+div{--ink:var(--p)}
+#rc-root .rc-score :is(strong,b,small){display:block}
+#rc-root .rc-score strong{font:800 clamp(2rem,7vw,4rem)/1.06 var(--title);color:var(--ink)}
+#rc-root .rc-score b{font-size:.91rem}
+#rc-root .rc-bar{height:6px;border-radius:5px;background:var(--line);margin:9px 0}
+#rc-root .rc-bar i{background:var(--ink);display:block;height:100%;border-radius:inherit}
+#rc-root p{font-size:.9rem;line-height:1.5;margin:7px 0 0}
+#rc-root h4{margin:16px 0 0}
+#rc-root table{margin:7px 0;white-space:normal;table-layout:fixed}
+#rc-root :is(th,td){padding:10px 2px;text-align:right;color:var(--fg);font-size:.88rem;background:none}
+#rc-root th:first-child{text-align:left}
+#rc-root thead th{color:var(--soft);font-size:.8rem}
+@media(max-width:780px){#rc-root .rc-pair{grid-template-columns:100%}}
+@media(max-width:440px){
+ #rc-root .panel{padding:14px}
+ #rc-root :is(th,td){font-size:.78rem}
+ #rc-root th:first-child{width:27%}
+ #rc-root>.ar-controls select{max-width:none}
+ #rc-root>.ar-controls .primary{flex:1 1 auto}
+}

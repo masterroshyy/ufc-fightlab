@@ -1,0 +1,59 @@
+/* BetLab v42 · Today, watchlists and private predictions. */
+.bl-links,.bl-filter,.bl-links button,.bl-tally,.bl-top,.bl-row{display:flex;align-items:center}
+.bl-links{margin:0 0 18px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel);padding:4px;gap:3px}
+.bl-links button{flex:1;position:relative;min-width:0;min-height:47px;border-radius:10px;justify-content:center;gap:8px;color:var(--soft);font:650 .91rem/1.21 var(--body);background:none;border:0;padding:6px 3px}
+.bl-links svg,.bl-row svg{color:var(--p);flex:none}
+.bl-links button[aria-current],.bl-filter button[aria-pressed=true]{background:color-mix(in srgb,var(--p) 14%,var(--panel));color:var(--fg);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--p) 44%,var(--line))}
+.bl-links b{padding:3px 5px;line-height:1;border-radius:9px;background:var(--p);color:var(--bg);font:750 .75rem var(--body)}
+.bl-links button:hover,.bl-row:hover,.bl-filter button:hover{color:var(--fg);background-color:var(--card)}
+.bl-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:18px}
+.bl-layout>div:empty{display:none}
+body:has(#ar-challenge) #px-pin{display:none}
+.bl-layout>div{display:flex;flex-direction:column;gap:18px;min-width:0}
+#bl-digest,#bl-digest .panel{min-width:0;margin:0}
+#bl-digest :is(h3,h4,p,button,small,strong,a){overflow-wrap:anywhere;white-space:normal}
+#bl-digest :is(.sectiontitle,.bl-top){flex-wrap:wrap;gap:8px;justify-content:space-between;margin:0}
+.bl-filter{gap:5px;flex-wrap:wrap}
+.bl-filter button{font:600 .82rem var(--body);color:var(--soft);border-radius:9px;padding:8px 10px;min-height:42px;background:none;border:1px solid var(--line)}
+.bl-feed .bl-filter{margin:14px 0}
+.bl-feed .bl-top:last-child{margin-top:20px}
+.bl-top .bl-note{max-width:44rem}
+#bl-digest .bl-note{font-size:.89rem;line-height:1.55;color:var(--soft);margin:9px 0 14px}
+.bl-tally{padding:12px 0 15px;gap:1.4rem;font-size:.86rem;color:var(--soft)}
+.bl-tally strong{font:750 1.7rem var(--title);padding-right:3px;color:var(--fg);vertical-align:-2px}
+.bl-lead{display:grid;width:100%;text-align:left;color:var(--fg);background:linear-gradient(110deg,color-mix(in srgb,var(--p) 14%,var(--panel)),var(--card));border:1px solid color-mix(in srgb,var(--p) 40%,var(--line));padding:clamp(16px,3vw,24px);border-radius:14px;gap:8px}
+.bl-lead strong{font:750 clamp(1.75rem,3.1vw,2.4rem)/1.05 var(--title)}
+#bl-digest .bl-lead small,#bl-digest .bl-date{font:700 .8rem/1.4 var(--body);color:var(--p);letter-spacing:.07em;text-transform:uppercase}
+#bl-digest .bl-date{margin:23px 0 2px}
+.bl-lead span,.bl-row>span:nth-child(2),.bl-story span{font:550 .9rem/1.45 var(--body);color:var(--soft)}
+.bl-row{width:100%;gap:12px;justify-content:space-between;text-align:left;background:none;color:var(--fg);border:none;border-bottom:1px solid var(--line);padding:14px 0}
+.bl-row>span:nth-child(2){text-align:right;max-width:43%}
+.bl-row span:first-child,.bl-story{min-width:0;display:grid;gap:4px}
+.bl-row strong,.bl-story strong,.bl-story a{font:600 .97rem/1.45 var(--body)}
+#bl-digest .bl-row small,#bl-digest .bl-story small{color:var(--soft);font-size:.8rem}
+.bl-log em{color:var(--p);font:750 .75rem var(--body);text-transform:uppercase;margin-right:3px}
+.bl-story{margin-top:14px}
+.bl-slate summary{padding:12px 0;color:var(--p);cursor:pointer}
+.bl-slate .bl-top:last-child{padding-top:9px}
+.ar-tv .bl-links{display:none}
+@media(max-width:850px){.bl-layout{grid-template-columns:100%}.bl-layout,.bl-layout>div{gap:14px}}
+@media(max-width:660px){
+ .bl-links{margin-bottom:14px}
+ .bl-links button{flex-direction:column;font-size:.77rem;gap:5px;min-height:61px}
+ .bl-links b{position:absolute;top:1px;right:0;font-size:.66rem;padding:2px 4px}
+ #bl-digest .panel{padding:15px}
+ .bl-tally{gap:12px;font-size:.79rem}
+ .bl-row:not(.bl-log){align-items:flex-start;flex-direction:column;gap:4px}
+ .bl-row>span:nth-child(2){max-width:none;text-align:left}
+ .bl-slate .bl-top .btn{padding:6px}
+}
+@media(max-width:380px){.bl-tally{gap:9px}.bl-tally strong{font-size:1.25rem}.bl-links button{font-size:.71rem}.bl-links{gap:1px}.bl-links b{right:-1px}.bl-filter button{padding:7px}.bl-slate .bl-top .btn{font-size:.8rem}}
+/* On compact screens keep Feedback accessible without obscuring the
+   confidence slider, watch triggers or the last column of a report. */
+@media screen and (max-width:900px){
+ body.ar-mode:has(.bl-links [aria-current])>footer{padding-bottom:16px}
+ body.ar-mode:has(.bl-links [aria-current]) #fl-feedback:not([hidden]){
+  position:static;margin:0 auto calc(var(--dock,0px) + 20px);font-size:.9rem;gap:8px;padding-inline:16px
+ }
+ body.ar-mode:has(.bl-links [aria-current]) #fl-feedback>span{display:inline}
+}

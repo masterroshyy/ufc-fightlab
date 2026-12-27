@@ -5,7 +5,12 @@ const Pulse=(()=>{
  const safe=x=>String(x??'').replace(/[^A-Za-z0-9_.-]/g,'')
  const heading=(name,copy)=>'<div class="px-title"><h3>'+esc(name)+'</h3><small>'+esc(copy)+'</small></div>'
  const button=(label,js,style='subtle')=>btn(label,'Pulse.'+js,style)
- const code=x=>x.key==='draw'?'Draw':x.key==='over'||x.key==='under'?x.key+' '+x.line:(['a','spreadA'].includes(x.key)?x.home:x.away)+(x.key.startsWith('spread')?' '+(x.line>0?'+':'')+x.line:'')
+ function code(x){
+  if(x.key==='draw')return 'Draw'
+  if(x.key==='over'||x.key==='under')return (x.key==='over'?'Over ':'Under ')+x.line
+  const team=['a','spreadA'].includes(x.key)?x.home:x.away
+  return team+(x.key?.startsWith('spread')?' '+(x.line>0?'+':'')+x.line:' moneyline')
+ }
  const matchup=x=>x.away?x.home+' vs '+x.away:x.home
  const side=(x,k)=>x.selection|| (k==='draw'?'Draw':k==='a'?x.home:x.away)
  const on=x=>x&&Date.now()>=Date.parse(x)&&Date.now()-Date.parse(x)<180000
@@ -13,34 +18,101 @@ const Pulse=(()=>{
  const idOf=(l,g)=>({league:l,id:String(g.id),start:g.start,home:g.a.name,away:g.b.name})
  let prefs={},watches=[],pending=null,pinned='',draft,seq=0,ready=false,last=0,cycle=0
  const shielded=()=>typeof Viewing!=='undefined'&&(Viewing.blind()||Viewing.safe())||typeof Ringside!=='undefined'&&Ringside.masked()
+ // Fork (BetLab): keep notification limits local to this profile and this
+ // browser. Server-side monitoring and exact-line target rules are unchanged.
+ const frequencies=[['each','Every update'],['daily','First each day'],['off','Muted']]
+ const calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'})
+ function readMap(key,fallback){
+  try{
+   const data=JSON.parse(accountStorage.getItem(key)||'{}')
+   if(data&&typeof data==='object'&&!Array.isArray(data))return data
+  }catch{}
+  return fallback
+ }
+ const ruleKey='watch-frequency-v1'
+ let rules=readMap(ruleKey,{}),volatile=false
+ const mode=w=>frequencies.find(([value])=>value===rules[w.uid]?.mode)?.[0]||'each'
+ const reloadRules=()=>{if(!volatile)rules=readMap(ruleKey,rules)}
+ function persistRules(){
+  try{accountStorage.setItem(ruleKey,JSON.stringify(rules));volatile=false}catch{volatile=true}
+ }
+ function frequency(uid,value){
+  if(shielded()||!watches.some(w=>w.uid===uid)||!frequencies.some(([v])=>v===value))return
+  reloadRules()
+  rules[uid]={...rules[uid],mode:value}
+  persistRules()
+  populate()
+  const status=el('px-save')
+  if(status)status.textContent=volatile?'Storage unavailable. This change lasts until you reload.':'Alert frequency saved on this device.'
+ }
+ function permit(w){
+  const choice=mode(w),day=calendar.format(Date.now())
+  if(choice==='off'||choice==='daily'&&rules[w.uid]?.day===day)return false
+  if(rules[w.uid]?.day!==day){
+   rules[w.uid]={mode:choice,day}
+   persistRules()
+  }
+  return true
+ }
+ // Apply event preferences only to the same fixture. A price watch has
+ // its own independent crossing rule, even on the same game.
+ function allowEvent(where){
+  if(shielded())return false
+  if(!where?.league||!where.id&&!where.card)return true
+  const starts=[where.start,where.previousStart].map(Date.parse).filter(Number.isFinite)
+  const rows=watches.filter(w=>{
+   if(w.target!=null||w.league!==where.league)return false
+   if(where.start&&!starts.includes(Date.parse(w.start))&&!starts.includes(Date.parse(w.boutStart)))return false
+   if(!where.id)return String(where.card)===String(w.card)
+   if(String(where.id)!==String(w.id))return false
+   return !where.a||where.a===w.home&&where.b===w.away||w.league==='ufc'&&where.a===w.away&&where.b===w.home
+  })
+  if(!rows.length)return true
+  reloadRules()
+  // A single card reminder counts toward each participating fight watch.
+  return rows.map(permit).some(Boolean)
+ }
+ function reason(w){
+  return matchup(w)+' · '+code(w)+' · DraftKings '+am(w.price)+' met your '+am(w.target)+' target on '+stamp(w.at)+'. Verify the current line.'
+ }
+ function watchList(){
+  if(shielded())return []
+  return watches.map(({account,owner,...w})=>({...w,frequency:mode(w)}))
+ }
  // The hourly worker preserves threshold crossings between background checks.
  // More frequent dashboard reads need their own per-profile latch between jobs.
- let latches={}
- try{latches=JSON.parse(accountStorage.getItem('price-crossings')||'{}')||{}}catch{}
+ let latches=readMap('price-crossings',{}),memoryOnly=false
+ const odds=n=>Number.isInteger(n)&&Math.abs(n)>=100&&Math.abs(n)<=100000
+ const validQuote=w=>odds(w.price)&&odds(w.target)&&w.hit===(w.price>=w.target)&&
+  (['over','under','spreadA','spreadB'].includes(w.key)?Number.isFinite(w.line):['a','b','draw'].includes(w.key)&&w.line==null)
  function crossings(rows){
+  if(!memoryOnly)latches=readMap('price-crossings',latches)
   const next={},hits=[]
   for(const w of rows){
-   if(w.target==null||w.state!=='pre'||Date.parse(w.boutStart||w.start)<=Date.now())continue
+   if(w.target==null)continue
    const prior=latches[w.uid]
-   if(!on(w.at)||Date.parse(w.at)<Date.parse(prior?.at)){
+   if(w.state!=='pre'||!(Date.parse(w.boutStart||w.start)>Date.now())||!on(w.at)||
+      Date.parse(w.at)<Date.parse(prior?.at)||w.key&&(!validQuote(w)||
+      Date.parse(w.at)===Date.parse(prior?.at)&&w.hit!==prior.hit)){
     if(prior)next[w.uid]=prior
     continue
    }
-   if(w.hit&&!prior?.hit)hits.push(w)
-   next[w.uid]={hit:w.hit,at:w.at}
+   const crossed=w.hit&&!prior?.hit
+   if(crossed&&permit(w))hits.push(w)
+   next[w.uid]={hit:w.hit,at:w.at,receipt:crossed?{at:w.at,price:w.price}:prior?.receipt}
   }
   latches=next
-  try{accountStorage.setItem('price-crossings',JSON.stringify(next))}catch{}
+  try{accountStorage.setItem('price-crossings',JSON.stringify(next));memoryOnly=false}catch{memoryOnly=true}
   return hits
  }
  try{pinned=accountStorage.getItem('pinned-score')||''}catch{}
  const readApi=async(part,body)=>api('pulse/'+part,body)
- const nav=tab=>'<div class="px-tabs">'+[['me','Following'],['league','Pick league'],['settings','Preferences'],...(accountId==='triage'?[['health','Feed health']]:[])].map(([k,v])=>button(v,"show('"+k+"')",tab===k?'primary':'subtle')).join('')+'</div>'
+ const nav=tab=>'<div class="px-tabs px-menu">'+[['me','Following'],['league','Pick league'],['settings','Preferences'],...(accountId==='triage'?[['health','Feed health']]:[])].map(([k,v])=>button(v,"show('"+k+"')",tab===k?'primary':'subtle')).join('')+'</div>'
  const line=x=>x.state==='post'?'Final · '+x.score:x.state==='in'?(on(x.checked)?'Live · ':'Last score · ')+x.score+' · '+(x.status||''):Date.parse(x.boutStart||x.start)<=Date.now()?'Awaiting result':x.target!=null?(on(x.at)?am(x.price)+' · ':'')+'Target '+am(x.target):stamp(x.boutStart||x.start)
  function populate(){
   const node=el('px-launch')
   if(!node)return
-  const hits=shielded()?0:watches.filter(x=>x.hit&&on(x.at)&&Date.parse(x.boutStart||x.start)>Date.now()).length
+  const hits=shielded()?0:watches.filter(x=>mode(x)!=='off'&&x.state==='pre'&&validQuote(x)&&x.hit&&on(x.at)&&Date.parse(x.boutStart||x.start)>Date.now()).length
   node.innerHTML=icon('stats',16)+'<b>My hub</b>'+(hits?'<em>'+hits+'</em>':'')
   const chip=el('px-pin'),x=watches.find(w=>w.uid===pinned)
   if(chip){
@@ -61,12 +133,25 @@ const Pulse=(()=>{
   const focus=active.find(w=>w.uid===pinned)?.league||active[cycle++%active.length]?.league
   pending=readApi('me'+(focus?'?refresh='+safe(focus):'')).then(x=>{
    prefs=x.prefs;watches=x.watches;ready=true;last=Date.now()
+   reloadRules()
+   const expired=Object.keys(rules).filter(id=>!watches.some(w=>w.uid===id))
+   for(const id of expired)delete rules[id]
+   if(expired.length)persistRules()
    if(Array.isArray(prefs.favorites))Sports.syncFavorites(prefs.favorites)
    if(!shielded())for(const w of crossings(watches)){
     if(typeof Arena!=='undefined')Arena.target(w)
-    else notify(code(w)+' reached '+am(w.price)+' on DraftKings. Verify before use.')
+    else notify(reason(w))
    }
    populate()
+   if(!shielded()&&typeof modal!=='undefined'&&modal.open){
+    for(const row of modal.querySelectorAll?.('.px-hub [data-watch]')||[]){
+     const w=watches.find(x=>x.uid===row.dataset.watch)
+     if(!w){row.hidden=true;continue}
+     const text=row.querySelector('.px-observation')
+     const status=watchStatus(w)
+     if(text.innerHTML!==status)text.innerHTML=status
+    }
+   }
   }).finally(()=>{pending=null})
   return pending
  }
@@ -76,14 +161,65 @@ const Pulse=(()=>{
  function showBody(tab,body){popup('My hub',nav(tab)+'<div class="px-hub">'+body+'</div>',true)}
  function jump(i){
   const x=watches[i]
-  if(!x)return
+  if(!x||shielded())return
+  if(modal.open)modal.close()
   if(x.league==='ufc'){if(typeof Arena!=='undefined')Arena.fight(x.id,x.home,x.away,x.key,x.target);else Sports.open('card');return}
   Sports.open(x.league,'board',x.id)
  }
  async function remove(i){
   const x=watches[i]
-  if(!x)return
-  try{await readApi('remove',{uid:x.uid});if(pinned===x.uid)pin(-1);await show('me')}catch(err){notify(err.message)}
+  if(!x||shielded())return
+  const job=seq
+  try{
+   await readApi('remove',{uid:x.uid})
+   if(pinned===x.uid)pin(-1)
+   await pending?.catch(()=>{})
+   if(job===seq&&modal.open&&modal.querySelector('.px-tabs'))await show('me')
+   else await sync()
+  }catch(err){notify(err.message)}
+ }
+ // A poll can reorder watches while the hub is open. Resolve a row by
+ // its stable identity at tap time so Remove never hits a different watch.
+ function act(node,action){
+  if(shielded())return
+  const i=watches.findIndex(w=>w.uid===node.closest('[data-watch]').dataset.watch)
+  if(i<0)return show('me')
+  if(action==='remove')return remove(i)
+  if(action==='open')return jump(i)
+  if(action==='pin'){pin(watches[i].uid===pinned?-1:i);if(modal.open)show('me')}
+ }
+ function watchStatus(w){
+  if(w.target==null)return w.state==='pre'&&Date.parse(w.boutStart||w.start)>Date.now()?'':'<div>'+esc(line(w))+'</div>'
+  const receipt=latches[w.uid]?.receipt
+  const saved=Date.parse(w.trigger)>Date.parse(receipt?.at)||!receipt
+  const at=saved?w.trigger:receipt.at
+  const met=saved?'Target met':am(receipt.price)+' met '+am(w.target)
+  const history=Date.parse(at)<=Date.now()?'<small>Last crossing · '+esc(met+' · '+stamp(at))+'</small>':''
+  const open=w.state==='pre'&&Date.parse(w.boutStart||w.start)>Date.now()
+  const seen=on(w.at)&&open&&validQuote(w)
+  const status=!open?line(w):seen?'DraftKings '+am(w.price)+' · '+stamp(w.at):'No fresh price for this exact line'
+  return '<b>'+esc(code(w)+' · Target '+am(w.target)+' or better')+'</b><div class="'+(seen&&w.hit?'px-hit':'')+'">'+esc(status)+'</div>'+history
+ }
+ function watchCard(x){
+  const target=x.target!=null
+  const label=target?'Price crossings':'Event updates'
+  const aria=label+' for '+matchup(x)+(target?' · '+code(x):'')
+  return '<article class="px-item" data-watch="'+esc(x.uid)+'"><div class="px-details"><small>'+esc(league(x.league)?.label)+' · '+
+   (x.league==='ufc'?(x.boutStart?'Bout time · ':'Card fallback · '):'')+esc(stamp(x.boutStart||x.start))+'</small><h4>'+esc(matchup(x))+'</h4>'+
+   '<div class="px-observation">'+watchStatus(x)+'</div></div>'+
+   '<div class="px-actions"><label>'+label+'<select aria-label="'+esc(aria)+'" onchange="Pulse.frequency(this.closest(\'[data-watch]\').dataset.watch,this.value)">'+
+   opts(frequencies,mode(x))+'</select></label><div class="px-tabs">'+button('Open',"act(this,'open')",'text')+
+   button(pinned===x.uid?'Unpin':'Pin score',"act(this,'pin')")+button('Remove',"act(this,'remove')",'text')+'</div></div></article>'
+ }
+ function following(){
+  const targets=watches.filter(w=>w.target!=null).length,events=watches.length-targets
+  return heading('Smart watchlist','Private to '+accountName+' · '+events+(events===1?' event':' events')+' · '+targets+(targets===1?' price target':' price targets'))+
+   (watches.length?'<details class="px-guide"><summary>How watch alerts work</summary>'+
+    sub('Event updates include start times, scores and finals. A price alert fires when the exact saved market meets your target. A new crossing requires an observed price below it first.')+
+    sub('First each day limits that watch to one in-app alert per Eastern calendar day. Muting keeps it on your list. Frequency applies on this device. General alert settings and scheduled checks stay separate.')+
+    sub('Observation times show when a price was recorded. Check the current line in DraftKings.')+'</details>'+
+    '<div id="px-save" role="status" aria-live="polite"></div>'+watches.map(watchCard).join('')+button('Refresh','show()'):
+    sub('Choose Follow event on a matchup to track its start and result. Use Price alert under My bets to follow a specific line.'))
  }
  function weekStart(){
   const p=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now())
@@ -120,10 +256,7 @@ const Pulse=(()=>{
     grid(['Sport','Last response','Feed','Live','Confirmed','DK'],data.rows.map(x=>[button(x.label,"goLeague('"+safe(x.id)+"')",'text'),esc(stamp(x.stamp)),x.failed?'Failed':!x.stamp?'Unavailable':x.partial?'Partial':on(x.stamp)?'Recent':'Last saved',x.live,x.verified,x.prices]))
    else if(tab==='settings')body=heading('Start screen','Applies on next sign-in on every device.')+'<select aria-label="Home competition" onchange="Pulse.home(this.value)">'+opts([['default','Profile default'],...leagues.map(l=>[l.id,l.label])],prefs.home||'default')+'</select>'+
     sub('Your followed teams, event watches and price alerts sync to this profile. The floating score position stays on this device.')+button('Appearance','appearance()')
-   else body=heading('Scores & price alerts','Private to '+accountName+' · '+watches.length+' tracked')+
-    sub('Follow an event from its matchup or choose Price alert under My bets. Pin one event while browsing. A target applies only to the exact saved line.')+
-    watches.map((x,i)=>'<div class="px-item"><div><small>'+esc(league(x.league)?.label)+' · '+(x.league==='ufc'?(x.boutStart?'Bout time · ':'Card fallback · '):'')+esc(stamp(x.boutStart||x.start))+'</small><h4>'+esc(matchup(x))+'</h4><div class="'+(x.hit&&on(x.at)?'px-hit':'')+'">'+esc((x.target?code(x)+' · ':'')+line(x))+'</div>'+(x.trigger?'<small>Target observed '+esc(stamp(x.trigger))+'</small>':'')+'</div><div class="px-tabs">'+button('Open','jump('+i+')','text')+button(pinned===x.uid?'Unpin':'Pin score','pin('+(pinned===x.uid?-1:i)+')')+button('Remove','remove('+i+')','text')+'</div></div>').join('')+
-    button('Refresh','show()')+sub('Checks run while open and during scheduled updates. Always confirm prices in DraftKings.')
+   else body=following()
    showBody(tab,body)
   }catch(err){if(job===seq&&modal.open)showBody(tab,sub(esc(err.message))+button('Retry',"show('"+tab+"')"))}
  }
@@ -148,7 +281,7 @@ const Pulse=(()=>{
   const x={...draft}
   if(priced)x.target=Number(el('px-target')?.value)
   if(mode==='pick')x.key=el('px-pick')?.value
-  try{await readApi(mode,x);await show(mode==='pick'?'league':'me')}catch(err){notify(err.message)}
+  try{await readApi(mode,x);await pending?.catch(()=>{});await show(mode==='pick'?'league':'me')}catch(err){notify(err.message)}
  }
  function tools(l,g){
   if(!g?.a||!g?.b||g.state==='post'||g.dateOnly||g.saved)return ''
@@ -199,5 +332,6 @@ const Pulse=(()=>{
    if(Math.abs(dx)>85&&Math.abs(dx)>3*Math.abs(dy))Sports.adjacent(dx>0?-1:1)
   },{passive:true})
  }
- return {tracked:()=>watches.slice(),init,show,pin,jump,remove,goLeague,appearance,home,alert,game,ufc,tools,field,fieldTools,send,saveFavorites}
+ return {tracked:()=>watches.slice(),watches:watchList,refresh:async()=>{if(!shielded()&&Date.now()-last>25000)await sync();return watchList()},
+  allowEvent,reason,frequency,act,init,show,pin,jump,remove,goLeague,appearance,home,alert,game,ufc,tools,field,fieldTools,send,saveFavorites}
 })()

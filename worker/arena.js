@@ -23,8 +23,9 @@ const ArenaStore=(()=>{
   for(const name of ['team','solo'])if(files[name+'-seed/'+id])return {...await base(name+'-seed/'+id),origin:'saved'}
   return {}
  }
- async function slate(b,id){
-  const data=await source(b,id),seen=new Set()
+ async function slate(b,id,data){
+  data||=await source(b,id)
+  const seen=new Set()
   const cancelled=g=>g.cancelled||g.dateOnly||/cancel|abandon|postpon|withdraw|scrapped/i.test(g.status||'')
   const blocked=new Set([...(data.games||[]),...(Array.isArray(data.history)?data.history:[]),...(data.cards||[]).flatMap(c=>c.fights||[])].filter(cancelled).map(x=>String(x.id)))
   return PulseStore.fixtures(id,data).filter(x=>{
@@ -73,13 +74,132 @@ const ArenaStore=(()=>{
   const pa=implied(g.q?.a),pb=implied(g.q?.b),age=Date.now()-Date.parse(g.q?.asof)
   return {model:a+d>0?a/(a+d):null,market:pa&&pb&&age>=0&&age<180000?pa/(pa+pb):null,at:new Date().toISOString()}
  }
+ // Fork (BetLab): private calls have their own account-scoped ledger.
+ // The public league and duels never contain these votes or their benchmarks.
+ const sameGame=(a,b)=>key(a)===key(b)&&a.card===b.card
+ function pair(g,archive){
+  const event=archive?.events?.['event:'+(g.card||g.id)]
+  if(!event||event.start!==g.start||!Array.isArray(event.rows))return
+  const sides=event.rows.filter(r=>r.market==='Moneyline'&&(!g.card||String(r.fight)===g.id))
+  if(sides.length!==2)return
+  const a=sides.find(r=>r.pick===g.home),b=sides.find(r=>r.pick===g.away)
+  if(a&&b&&a!==b)return {event,a,b}
+ }
+ function challengeModel(g,archive){
+  const match=pair(g,archive)
+  if(!match)return
+  const {event,a,b}=match
+  const capturedAt=a.capturedAt||event.capturedAt
+  if(event.settledAt||capturedAt!==(b.capturedAt||event.capturedAt)||
+     !(Date.parse(capturedAt)<=Date.now()&&Date.now()<Date.parse(g.start))||
+     ![a,b].every(r=>(!r.status||r.status==='pending')&&Number.isFinite(r.p)&&r.p>=0&&r.p<=1)||
+     Math.abs(a.p+b.p-1)>1e-5||a.p===b.p)return
+  return {model:a.p/(a.p+b.p),capturedAt}
+ }
+ async function opponents(b,league){
+  const [data,stored]=await Promise.all([source(b,league),read(b,'irl/v1/'+league)])
+  // Follow the same cold-start rule as IRLStore. A newer archive wins
+  // entirely, even if an individual event has been removed.
+  const archive=stored||{events:{}}
+  if(!stored&&files['irl-seed/'+league]){
+   for(const ev of await base('irl-seed/'+league))archive.events['event:'+ev.id]=ev
+  }
+  const games=await slate(b,league,data)
+  const blocked=new Set(),seen=new Map()
+  for(const g of PulseStore.fixtures(league,data)){
+   if(g.state!=='pre'||seen.has(g.id)&&!sameGame(g,seen.get(g.id)))blocked.add(g.id)
+   seen.set(g.id,g)
+  }
+  const ok=s=>typeof s==='string'&&s.trim()&&!/^(tbd|tba|unknown|to be determined|undefined|null)$/i.test(s.trim())
+  const list=[]
+  for(const {q,...game} of games){
+   if(blocked.has(game.id)||![game.id,game.home,game.away].every(ok))continue
+   const bench=challengeModel(game,archive)
+   if(bench)list.push({game,bench})
+  }
+  return list.sort((a,b)=>Date.parse(a.game.start)-Date.parse(b.game.start))
+ }
+ function challengeGrade(x,fixtures,archive,raw){
+  const games=fixtures.filter(g=>sameGame(g,x))
+  const results=new Set(games.filter(g=>g.state==='post'&&g.winner).map(g=>g.winner))
+  const contest=raw.filter(g=>String(g.id)===x.id&&g.start===x.start&&g.a?.name===x.home&&g.b?.name===x.away)
+  if(contest.some(g=>g.a.winner===true&&g.b.winner===true||
+   Number.isFinite(g.a.score)&&Number.isFinite(g.b.score)&&
+   (g.a.winner===true&&g.a.score<g.b.score||g.b.winner===true&&g.b.score<g.a.score)))return
+  if(contest.some(g=>g.cancelled||/cancel|abandon|withdraw|scrapped/i.test(g.status||'')))return 'void'
+  const match=pair(x,archive)
+  if(match){
+   const {a,b}=match
+   if(a.status==='hit'&&b.status==='miss')results.add('a')
+   else if(b.status==='hit'&&a.status==='miss')results.add('b')
+   else if(a.status==='push'&&b.status==='push')results.add('draw')
+   else if(a.status==='void'&&b.status==='void')return 'void'
+   else if([a,b].some(r=>r.status&&r.status!=='pending'))return
+  }
+  if(results.size===1)return [...results][0]
+ }
+ async function challengeReview(b,k,league){
+  const rows=(await read(b,k))?.rows||[]
+  const pending=rows.filter(r=>!r.grade&&Date.parse(r.start)<=Date.now())
+  const done=new Map()
+  for(const id of new Set(pending.map(r=>r.league))){
+   const [data,archive]=await Promise.all([source(b,id),read(b,'irl/v1/'+id)])
+   const fixtures=PulseStore.fixtures(id,data)
+   const raw=[...(data.games||[]),...(Array.isArray(data.history)?data.history:[])]
+   const calls=pending.filter(r=>r.league===id)
+   // IRLStore compacts completed forecasts after 45 days. Recover older
+   // outcomes in small batches for profiles returning after a long break.
+   if(archive?.events&&Array.isArray(archive.past)){
+    const wanted=new Set(calls.map(r=>String(r.card||r.id)))
+    const refs=new Set(archive.past.filter(e=>wanted.has(String(e.id))&&e.ref).map(e=>e.ref))
+    for(const ref of [...refs].slice(0,3)){
+     const bundle=await read(b,ref)
+     if(Array.isArray(bundle))for(const e of bundle)if(wanted.has(String(e.id)))archive.events['event:'+e.id]??=e
+    }
+   }
+   for(const x of calls){
+    const y=challengeGrade(x,fixtures,archive,raw)
+    if(y)done.set(key(x),y)
+   }
+  }
+  let saved=rows
+  if(done.size){
+   const result=await modify(b,k,d=>{
+    saved=d.rows||[]
+    for(const row of saved)if(!row.grade&&done.has(key(row)))row.grade=done.get(key(row))
+   })
+   if(!result.ok)return result
+  }
+  if(!league)return json({rows:saved})
+  const locked=new Set(saved.filter(r=>r.league===league).map(r=>r.id))
+  const available=(await opponents(b,league)).map(o=>o.game).filter(g=>!locked.has(g.id))
+  return json({rows:saved,slate:available})
+ }
+ async function challengeLock(b,k,x){
+  if(!leagues.includes(x.league)||!valid(x.percent))return json({error:'Choose a side and a whole percentage.'},400)
+  const match=(await opponents(b,x.league)).find(o=>sameGame(o.game,x))
+  if(!match)return json({error:'This matchup or its forecast changed. Refresh the schedule.'},409)
+  let row
+  const result=await modify(b,k,d=>{
+   const rows=d.rows||=[]
+   if(rows.some(r=>r.league===x.league&&r.id===x.id))return 'You already locked a call on this matchup.'
+   const now=Date.now()
+   if(!(Date.parse(match.game.start)>now))return 'This matchup has started.'
+   if(rows.length>=10000)return 'Forecast history is full. Your earlier calls are safe.'
+   row={...match.game,...match.bench,percent:x.percent,lockedAt:new Date(now).toISOString()}
+   rows.unshift(row)
+  })
+  return result.ok?json({ok:true,row}):result
+ }
  async function route(req,url,b,account,owner){
   if(!owner||!Object.hasOwn(people,account)||req.headers.get('X-FightLab-Owner')!==owner||req.headers.get('X-FightLab-Account')!==account)return json({error:'Select your profile again.'},403)
   const part=url.pathname.split('/').at(-1),pref='arena/profiles/'+owner
+  const privateCalls='arena/challenge-v1/'+owner
   if(req.method==='GET'){
    if(part==='prefs')return json(await read(b,pref)||{})
    if(part==='club')return review(b,account)
    const league=url.searchParams.get('league')
+   if(part==='challenge'&&(league===null||leagues.includes(league)))return challengeReview(b,privateCalls,league)
    if(part==='slate'&&leagues.includes(league))return json({rows:(await slate(b,league)).map(({q,...r})=>r)})
   }
   if(req.method!=='POST')return json({error:'Unsupported request'},400)
@@ -88,6 +208,7 @@ const ArenaStore=(()=>{
   let x
   try{x=JSON.parse(raw)}catch{}
   if(!x||typeof x!=='object')return json({error:'Invalid request'},400)
+  if(part==='challenge')return challengeLock(b,privateCalls,x)
   if(part==='prefs')return modify(b,pref,d=>{
    if(x.layout)d.layout=textList(x.layout,/^[a-z]{2,18}$/,14)
    if(x.large)d.large=textList(x.large,/^[a-z]{2,18}$/,14)

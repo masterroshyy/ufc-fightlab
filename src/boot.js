@@ -33,6 +33,7 @@ if(typeof window!=='undefined'&&window.location){
   const epoch=++viewEpoch
   if(document.hidden){
    if(!document.body.hidden)returnY=window.scrollY
+   if(typeof Briefing!=='undefined')Briefing.away()
    document.body.hidden=true;return
   }
   const ok=await checkSession()
@@ -43,6 +44,7 @@ if(typeof window!=='undefined'&&window.location){
   returnY=null
   // Fork (BetLab): recheck the paper feed after confirming this session.
   if(active==='engine'&&typeof Engine!=='undefined')Engine.load()
+  if(typeof Arena!=='undefined')Arena.resume?.()
   AccountJournal.load(0);AccountJournal.load(1)
   if(Sports.current())Sports.resume()
   else checkUfcFeeds(true)

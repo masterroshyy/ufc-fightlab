@@ -1,0 +1,34 @@
+/* Fork (BetLab): matched calls. Let long team names wrap at phone widths. */
+.bm-grid,.bm-sides,.bm-pair,.bm-score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bm-grid{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start;gap:18px}
+#ar-challenge{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#ar-challenge .panel{margin-bottom:18px}
+#bm-game{margin:0;padding:0;border:0;min-width:0}
+#bm-game select,#bm-lock,#bm-confidence{width:100%;min-height:44px}
+#bm-game select{font-size:1rem;text-overflow:ellipsis;margin-bottom:8px}
+.bm-league,.bm-row{display:flex;gap:12px;align-items:center;justify-content:space-between}
+#bm-game .bm-league select{width:auto;flex:1 1 auto}
+.bm-league button{margin:0 0 8px;flex:none;white-space:nowrap}
+.bm-sides,.bm-pair,.bm-score{margin:16px 0 12px}
+.bm-sides button,.bm-score>div{border-radius:12px;border:1px solid var(--line);padding:14px;background:var(--bg)}
+.bm-sides button{min-height:74px;line-height:1.25;color:var(--fg);font-weight:650}
+.bm-sides button[aria-pressed="true"]{border-color:var(--p);box-shadow:inset 0 0 0 1px var(--p);background:color-mix(in srgb,var(--p) 14%,var(--bg))}
+.bm-sides button[aria-pressed="true"]::before{content:"✓ ";color:var(--p)}
+.bm-row{color:var(--fg);margin-bottom:0}
+.bm-row b,.bm-score strong{display:block;color:var(--p);font:800 1.75rem var(--title)}
+#bm-confidence{accent-color:var(--p);cursor:pointer;padding-inline:0}
+#bm-lock,#bm-reveal .ar-controls{margin-top:14px}
+#bm-reveal:focus{outline:none}
+.bm-pair strong:last-child{text-align:right}
+.bm-comparison{display:grid;grid-template-columns:1fr 1fr;gap:5px;align-items:center;margin-block:14px}
+.bm-comparison span,.bm-comparison i{grid-column:1/-1}
+.bm-comparison span{font-size:.85rem;text-align:center;color:var(--soft);margin-bottom:-1.6em}
+.bm-comparison i{grid-row:3;overflow:hidden;height:9px;background:var(--fg);border-radius:4px}
+.bm-comparison i u{display:block;height:100%;background:var(--p)}
+.bm-comparison b:last-child{text-align:right}
+.bm-score>div:last-child strong{color:var(--fg)}
+#ar-challenge .ar-fold small{display:block}
+@media(max-width:740px){
+ .bm-grid{grid-template-columns:1fr;gap:0}
+ .bm-sides button,.bm-score>div{padding:10px}
+}

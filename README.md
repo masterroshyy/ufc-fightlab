@@ -1,6 +1,18 @@
-# FightLab Sports Dashboard
+# BetLab v42
 
-Version 41 covers UFC and 33 other competitions. Choose Home in the sport picker to open the Command Center. Use Customize to arrange widgets, select competitions and set the starting view for your profile.
+BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to open the new views. The dashboard covers UFC and 33 other competitions. Coverage depends on the event and source.
+
+- **Briefing** brings together the Eastern day’s schedule, followed games and fighters, recent results, watch targets, headlines and recorded price changes. Use **Edit sports** to choose competitions. Saved schedules and historical prices are labeled.
+- **Changes** shows updates since the previous visit, including a return after three minutes away. Switch to **Unread** for earlier updates you have not reviewed. **Mark all reviewed** clears the badge and keeps the history. This profile’s browser retains up to 120 updates. It can miss changes between checks.
+- **Beat the Model** offers scheduled two-way matchups with a recorded forecast. Choose a winner and confidence, then lock the call before the event starts. UFC calls close at the card start. Each private call can be submitted once per profile and event. This is separate from group league entries and duels.
+- **Report card** shows the two records on the same confirmed results. Accuracy, confidence bands, Brier scores and recent trends use paired predictions. Ties and voids do not count. Missing or conflicting results remain pending. Opening the challenge or report checks for results. The paper engine has a separate historical record.
+- **My hub → Following** manages exact targets and event reminders. Choose every qualifying update, one per Eastern day, or mute each watch. Frequency settings and read history stay on this device, scoped to your profile. Existing background checks are unchanged.
+
+The challenge uses the current authenticated session and the existing object bucket. No new account, billing, key, scheduled job or storage binding is required. The existing deployment owner handles publishing.
+
+## Release checks
+
+Run `bash scripts/build.sh`, `node scripts/validate-artifact.mjs`, all `scripts/test-*.mjs` suites (supply the `all` argument to `test-live-coverage.mjs` for the network check), and the three checks `verify.mjs`, `verify-lab.mjs` and `check-matchups.mjs` in `scripts/`. The v42 suites cover the briefing and history, challenge locks and grading, report calculations, and smart watch settings.
 
 ## Athlete portraits in version 41
 

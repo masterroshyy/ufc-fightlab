@@ -1,8 +1,8 @@
 // One profile workspace. URL routes preserve direct links to the sports boards.
 const Arena=(()=>{
- const pages={home:['Home','dots'],live:['Multiview','card'],ringside:['Ringside','oct'],models:['Models','audit'],evidence:['Evidence','odds'],risk:['Risk','bets'],analyst:['Analyst','search'],club:['League','crown'],alerts:['Alerts','clock']}
+ const pages={home:['Home','dots'],live:['Multiview','card'],ringside:['Ringside','oct'],models:['Models','audit'],evidence:['Evidence','odds'],risk:['Risk','bets'],analyst:['Analyst','search'],club:['League','crown'],alerts:['Alerts','clock'],briefing:['Daily briefing','news'],changes:['Since your last visit','clock'],challenge:['Beat the Model','crown'],report:['Prediction report card','audit']}
  const labels={live:'Happening now',news:'Daily briefing',schedule:'Up next',changes:'Since your last visit',model:'Model watch',portfolio:'My exposure',favorites:'Favorites',record:'Performance'}
- const topics={odds:'DraftKings line moves',model:'Forecast changes',opponent:'Opponent changes',weight:'Weight misses',injury:'Reported injuries',cancel:'Cancellations',favorite:'Favorite competing',upcoming:'Starting soon',final:'Final results',ticket:'Ticket updates',health:'Feed interruptions',target:'Price targets'}
+ const topics={odds:'DraftKings line moves',model:'Forecast changes',opponent:'Opponent changes',weight:'Weight misses',injury:'Reported injuries',cancel:'Cancellations',favorite:'Favorite competing',upcoming:'Starting soon',final:'Final results',ticket:'Ticket updates',health:'Feed interruptions',target:'Price targets',schedule:'Start time changes',score:'Score updates'}
  const read=(k,def)=>{try{return JSON.parse(accountStorage.getItem('arena-'+k)||'null')??def}catch{return def}}
  const store=(k,v)=>{try{accountStorage.setItem('arena-'+k,JSON.stringify(v))}catch{}}
  const leagues=()=>[['ufc','UFC'],...sportLeagues.map(c=>[c.id,c.label])]
@@ -23,7 +23,7 @@ const Arena=(()=>{
  let pipView=null,pipVersion=0
  const hasPiP=()=>!!pipView&&!pipView.closed
  const fresh=t=>Date.parse(t)<=Date.now()&&Date.now()-Date.parse(t)<180000
- const isWatching=()=>active==='arena'&&['home','live','alerts'].includes(page)
+ const isWatching=()=>active==='arena'&&['home','live','alerts','briefing','changes'].includes(page)
  function save(patch){
   Object.assign(config,patch);revision++;store('prefs',config)
   chain=chain.catch(()=>{}).then(()=>api('arena/prefs',patch)).catch(()=>notify('Saved on this device. Cloud preferences could not sync.'))
@@ -45,9 +45,11 @@ const Arena=(()=>{
   const k=/^arena\/([a-z]+)$/.exec(s)?.[1]
   if(!Object.hasOwn(pages,k)||!roster)return false
   if(guarded(k)){subLocation('arena/'+Viewing.target());return route('arena/'+Viewing.target())}
-  if(k==='club')unfloat()
+  if(k==='club'||k==='challenge')unfloat()
+  if(k==='challenge'&&el('notice'))el('notice').textContent=''
   if(Sports.current())Sports.leave()
   if(page!==k)editor=false
+  if(k==='briefing'||k==='changes')Pulse.refresh?.().then(()=>paint()).catch(()=>{})
   page=k;active='arena';modal.close();main.removeAttribute?.('data-league')
   document.body.classList.remove('sp-mode');document.body.classList.add('ar-mode')
   ProfitDesk.mount(false);DKCards.mount(false)
@@ -66,7 +68,7 @@ const Arena=(()=>{
   el('nav').innerHTML=`<button onclick="flBestBets()" class="ar-tab-bestbets">${icon('bolt',18)}<span>Best Bets</span></button>`+['home','live','ringside','analyst','club'].map(k=>{
    const [s,i]=pages[k]
    return `<button onclick="Arena.open('${k}')" class="${k===page?'active':''} ar-tab-${k}" ${k===page?'aria-current="page"':''}>${icon(i,18)}<span>${s}</span></button>`
-  }).join('')+`<button onclick="Arena.more()" class="${['models','risk','evidence','alerts'].includes(page)?'active':''}">${icon('dots',18)}<span>More</span></button>`
+  }).join('')+`<button onclick="Arena.more()" class="${['models','risk','evidence','alerts','briefing','changes','challenge','report'].includes(page)?'active':''}">${icon('dots',18)}<span>More</span></button>`
   el('tools').innerHTML=`<button class="sbtn" aria-label="Search everything" onclick="Arena.search()">${icon('search',20)}</button><button class="sbtn" aria-label="Alerts" onclick="Arena.open('alerts')">${icon('clock',20)}</button>${accountControl()}`
  }
  function render(){
@@ -79,12 +81,12 @@ const Arena=(()=>{
   const extra=page==='home'?btnA(editor?'Finish editing':'Customize','edit()',editor?'primary':'subtle','tune'):page==='live'?Ringside.controls()+btnA('TV mode','tv()','subtle','dots'):page==='alerts'?btnA('Settings','settings()','subtle','tune'):''
   const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask FightLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
   const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>btnA(s+(k==='alerts'&&!hidden()&&alerts.filter(a=>a.at>seenAt).length?' · '+alerts.filter(a=>a.at>seenAt).length:''),"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
-  const renderers={home,live:multi,ringside:()=>Ringside.view(),models:()=>Observatory.view()+Intelligence.view(),evidence:()=>Evidence.view(),risk:()=>Evidence.risk(),analyst:()=>Analyst.view(),alerts:inbox,club:()=>Club.view()}
+  const renderers={home,briefing:Briefing.view,changes:Briefing.view,challenge:()=>Challenge.view(),report:()=>ReportCard.view(),live:multi,ringside:()=>Ringside.view(),models:()=>Observatory.view()+Intelligence.view(),evidence:()=>Evidence.view(),risk:()=>Evidence.risk(),analyst:()=>Analyst.view(),alerts:inbox,club:()=>Club.view()}
   let content
   try{content=renderers[page]()}catch(e){console.error(e);content=note('This section could not load. Check coverage or retry.')+btnA('Retry','render()')}
-  main.innerHTML='<div class="ar-page">'+head+(typeof Viewing!=='undefined'?Viewing.banner():'')+(hidden()?'':ribbon)+'<div id="ar-body">'+content+'</div></div>'
+  main.innerHTML='<div class="ar-page">'+head+(typeof Viewing!=='undefined'?Viewing.banner():'')+(hidden()?'':Briefing.section(page)?Briefing.links(page):(page==='home'||page==='club'?Briefing.links(page):'')+ribbon)+'<div id="ar-body">'+content+'</div></div>'
   if(isWatching()){if(!scheduled||Date.now()-lastPoll>30000)poll(true);paint()}
-  if(page==='alerts'&&!hidden())store('visited',Date.now())
+  Briefing.badge(alerts)
  }
  function sourceList(){
   const ids=[...new Set([...config.pins.map(x=>x.split(':')[0]),...Pulse.tracked().map(x=>x.league),...Sports.favorites().map(x=>x.split(':')[0]),...config.sports])]
@@ -109,7 +111,7 @@ const Arena=(()=>{
   const seen=new Set(),favorites=new Set(Sports.favorites())
   const rows=[]
   for(const g of [...matches,...events]){
-   if(!g?.id||!Number.isFinite(Date.parse(g.start))||g.cancelled||!g.a?.name&&!g.name)continue
+   if(!g?.id||!Number.isFinite(Date.parse(g.start))||g.cancelled||g.canceled||!g.a?.name&&!g.name)continue
    const tournament=tennis&&!g.a?.name,field=Array.isArray(g.field)?g.field:[]
    const id=l+':'+(tournament?'tour/':'')+g.id
    if(seen.has(id))continue
@@ -119,27 +121,28 @@ const Arena=(()=>{
     !tournament&&g.state!=='pre'?leaders.map(x=>x.name).join(' / '):''
    rows.push({id,event:String(g.id),league:l,start:g.start,a:g.a?.name||g.name,b:g.b?.name||'',state:g.state,
     status:tournament?'Tournament schedule':g.status||g.detail,score,stamp:g.checked||stamp,stale:!!(stale||g.saved),
-    favorite:[g.a,g.b,...field].some(x=>x?.id&&favorites.has(l+':'+x.id)),dateOnly:!!g.dateOnly,tournament})
+    quote:!stale&&Briefing.quote(g),favorite:[g.a,g.b,...field].some(x=>x?.id&&favorites.has(l+':'+x.id)),dateOnly:!!g.dateOnly,tournament})
   }
   return rows
  }
  function list(){
   const matches=sourceList().flatMap(id=>normalize(id,Ringside.buffer('multi-'+id)))
-  const merged=new Map(),tracked=new Set(Pulse.tracked().map(w=>w.league+':'+w.id))
+  const merged=new Map(),tracked=Pulse.tracked()
   for(const c of [...board?.cards||[],...board?.remaining||[]])for(const g of c.fights||[]){
    const time=clock(c,g)
    if(!g.a||!g.b||!(Date.parse(time.start)>Date.now())||g.cancelled||g.canceled||c.cancelled||g.state&&g.state!=='pre'||/cancel|scrap|withdraw|in progress|final/i.test(g.status||''))continue
    if(board.remaining?.includes(c)&&!BoutTiming.inspect(board,c,g,Date.now()).active)continue
    const id='ufc:'+g.id
    merged.set(id,{id,event:String(g.id),league:'ufc',a:g.a,b:g.b,...time,state:'pre',status:g.seg||g.division,
+    quote:BoutTiming.inspect(board,c,g,Date.now()).eligible(g.asof)?Briefing.quote({...g,start:time.start,odds:{book:g.book,a:g.odds?.[0],b:g.odds?.[1],asof:g.asof}}):null,
     stamp:board.updated,stale:!!(board.stale||board.origin==='saved'),favorite:liveFavorite([g.a,g.b])})
   }
   for(const row of matches){
    const old=merged.get(row.id),same=old&&old.a===row.a&&old.b===row.b&&String(old.card)===String(row.card)
    const preserve=same&&old.boutStart&&!row.boutStart&&row.state==='pre'
-   merged.set(row.id,{...row,favorite:!!(row.favorite||same&&old.favorite),...(preserve?{start:old.start,boutStart:old.boutStart}:{})})
+   merged.set(row.id,{...row,quote:same&&row.state==='pre'?old.quote:row.quote,favorite:!!(row.favorite||same&&old.favorite),...(preserve?{start:old.start,boutStart:old.boutStart}:{})})
   }
-  for(const g of merged.values())if(tracked.has(g.id))g.favorite=true
+  for(const g of merged.values())if(Briefing.followed(g,tracked)||config.pins.includes(g.id))g.favorite=true
   return [...merged.values()].sort((a,b)=>+(b.state==='in')-+(a.state==='in')||+!!b.favorite-+!!a.favorite||Date.parse(a.start)-Date.parse(b.start))
  }
  const upcomingAt=(g,now=Date.now())=>g.state==='pre'&&(g.dateOnly?date(Date.parse(g.start))>=date(now):Date.parse(g.start)>now)
@@ -221,14 +224,17 @@ const Arena=(()=>{
    const probabilities=new Map()
    scan(probabilities)
    paint(probabilities)
-  }finally{clearTimeout(progressTimer);busyFeed=false}
+  }finally{clearTimeout(progressTimer);busyFeed=false;if(page==='briefing'||page==='changes')paint()}
  }
  function add(type,message,where={},key=''){
   if(config.mute.includes(type)||hidden()||page==='club'&&active==='arena'&&['odds','target','model','final'].includes(type))return
   const at=Date.now(),uid=key||type+message+Math.floor(at/60000)
   if(alerts.some(a=>a.uid===uid))return
+  if(['upcoming','favorite','final','score','schedule'].includes(type)&&Pulse.allowEvent?.(where)===false)return
   alerts.unshift({type,message,where,uid,at});alerts=alerts.slice(0,120);store('feed',alerts)
-  if(!document.hidden&&Date.now()-lastLog>15000){notify(message);lastLog=at}
+  Briefing.badge(alerts)
+  if(active==='arena'&&page==='challenge')return
+  if(!document.hidden&&type!=='score'&&Date.now()-lastLog>15000){notify(message);lastLog=at}
  }
  function diff(id,value,type,message,where,first=false){
   const old=previous[id]
@@ -236,39 +242,39 @@ const Arena=(()=>{
   previous[id]=value
  }
  function target(w){
-  add('target',w.home+' vs '+w.away+' · DraftKings '+am(w.price)+' observed at '+when(w.at,'time')+' ET. Recheck the price.',{league:w.league,id:w.id,a:w.home,b:w.away,side:w.key,target:w.target},'target'+w.uid+w.at)
+  add('target',Pulse.reason?.(w)||w.home+' vs '+w.away+' · DraftKings '+am(w.price)+' observed at '+when(w.at,'time')+' ET. Recheck the price.',{league:w.league,id:w.id,a:w.home,b:w.away,start:w.start,side:w.key,target:w.target},'target'+w.uid+w.at)
  }
  function scan(probabilities){
   if(hidden()||!board)return
   const now=Date.now()
   for(const f of all()){
-   const loc={league:'ufc',id:f.id,a:f.a,b:f.b},label=f.a+' vs '+f.b
+   const loc={league:'ufc',id:f.id,a:f.a,b:f.b,start:f.date},label=f.a+' vs '+f.b
    const key='ufc-'+f.id,old=previous[key]
    const p=roundDB?forecast(f)?.p:null
    probabilities?.set(f,p)
-   const value={a:f.a,b:f.b,p,o:f.odds,t:f.asof}
+   const value={a:f.a,b:f.b,p}
    if(old&&old.a===f.a&&old.b===f.b){
     if(Number.isFinite(old.p)&&Number.isFinite(p)&&Math.abs(old.p-p)>=.03)add('model',label+' · '+pct(old.p)+' to '+pct(p)+' for '+f.a,loc)
-    if(fresh(f.asof)&&old.o&&value.o&&Math.abs(noVig(value.o,0)-noVig(old.o,0))>=.025)add('odds',label+' · '+am(old.o[0])+' to '+am(value.o[0])+' at '+when(f.asof,'time')+' ET',loc)
    }else if(old)add('opponent',old.a+' vs '+old.b+' changed to '+label,loc)
-   if(!value.o&&old?.a===f.a&&old.b===f.b){value.o=old.o;value.t=old.t}
    previous[key]=value
   }
-  for(const g of list()){
-   const loc={league:g.league,id:g.event,a:g.a,b:g.b},t=Date.parse(g.start),name=[g.a,g.b].filter(Boolean).join(' vs ')
-   if(g.tournament)continue
+  const ordered=list()
+  Briefing.observe(ordered,add)
+  for(const g of ordered){
+   const loc={league:g.league,id:g.event,a:g.a,b:g.b,start:g.cardTime||g.start},t=Date.parse(g.start),name=[g.a,g.b].filter(Boolean).join(' vs ')
+   if(g.tournament||g.stale)continue
    if(g.state==='post'&&!g.stale&&fresh(g.stamp))diff('final'+g.id,'post','final',name+' · '+(g.score||'Final'),loc)
    else if(g.state==='in'||g.state==='pre')previous['final'+g.id]=g.state
    if(!g.dateOnly&&!g.tournament&&g.state==='pre'&&t>now&&t-now<=1800000){
     const card=g.league==='ufc'&&!g.boutStart
     add('upcoming',card?'UFC card starts at '+when(g.start,'time')+' ET · Individual bout times unconfirmed':name+' · '+timeLabel(g),
-     card?{league:'ufc',card:g.card}:loc,'up'+(card?'card'+g.card:g.id)+g.start)
+     card?{league:'ufc',card:g.card,start:g.cardTime}:loc,'up'+(card?'card'+g.card:g.id)+g.start)
    }
    if(g.favorite&&g.state==='pre'&&t>now&&t-now<=86400000)add('favorite',name+' · '+timeLabel(g),loc,'fav'+g.id+g.start)
   }
   for(const t of books())diff('ticket-'+t.k+t.id,t.status,'ticket',t.legs.map(l=>l.name||l.label).join(' + ')+' · '+t.status,{tab:'risk',book:t.k,ticket:t.id})
   for(const a of (newsDB?.articles||[]).slice(0,80)){
-   if(!(Date.parse(a.date)>Math.max(seenAt||now,now-86400000)))continue
+   if(!(Date.parse(a.date)>Math.max(seenAt||now,now-86400000)&&Date.parse(a.date)<=now))continue
    const type=/miss(ed|es) weight|weight miss/i.test(a.title)?'weight':/injur|torn|fractur/i.test(a.title)?'injury':/cancel|scrap(ped|s)|withdraw/i.test(a.title)?'cancel':/replaces|replacement opponent/i.test(a.title)?'opponent':''
    if(type)add(type,a.source+' reports · '+a.title,{url:a.url},'news'+a.id)
   }
@@ -283,6 +289,10 @@ const Arena=(()=>{
    return Evidence.ticket(w.book,w.ticket)
   }
   if(w.card)return Ringside.open(w.card)
+  if(w.league&&w.id&&w.start){
+   const game=items.find(g=>g.league===w.league&&g.event===String(w.id))
+   if(game&&!Briefing.matches(game,w))return notify('The matchup changed. Check the updated schedule.')
+  }
   if(w.tab)return open(w.tab)
   if(w.url&&/^https:\/\//.test(w.url))return window.open(w.url,'_blank','noopener,noreferrer')
   if(w.league==='ufc'&&w.id){
@@ -297,7 +307,7 @@ const Arena=(()=>{
  }
  function alertList(list){
   if(hidden())return sub('Updates are hidden by your viewing settings.')
-  return list.map(a=>`<button class="ar-notice" onclick="Arena.alertLink(${alerts.indexOf(a)})"><small>${esc(topics[a.type])} · ${when(new Date(a.at).toISOString(),'stamp')} ET</small><strong>${esc(a.message)}</strong></button>`).join('')||sub('No new changes recorded on this device.')
+  return list.map(a=>`<button class="ar-notice" data-uid="${esc(a.uid)}" onclick="Arena.alertById(this.dataset.uid)"><small>${esc(topics[a.type])} · ${when(new Date(a.at).toISOString(),'stamp')} ET</small><strong>${esc(a.message)}</strong></button>`).join('')||sub('No new changes recorded on this device.')
  }
  function inbox(){return '<div id="ar-alerts">'+panel('Recent updates',alertList(alerts)+sub('In-app alerts use your selected feeds while BetLab is open. Background checks cover saved price targets on the server schedule. Headlines link to the reporting source.'))+'</div>'}
 
@@ -331,9 +341,9 @@ const Arena=(()=>{
  }
  function detail(k){
   if(hidden()&&k!=='live'&&k!=='schedule')return Viewing.blocked()
-  if(k==='news')return go('news')
+  if(k==='news')return open('briefing')
   if(k==='favorites')return Pulse.show()
-  open(({live:'live',schedule:'live',model:'models',changes:'alerts',portfolio:'risk',record:'evidence'})[k])
+  open(({live:'live',schedule:'live',model:'models',changes:'changes',portfolio:'risk',record:'evidence'})[k])
  }
  function follow(i){
   const z=roster[i];if(!z?.id)return
@@ -460,6 +470,13 @@ const Arena=(()=>{
   if(typeof MatchFocus!=='undefined')MatchFocus.refresh()
   const box=el('ar-grid'),wallEl=el('ar-multi'),inb=el('ar-alerts')
   if(box&&!drag)updateBox(box,boardWidgets(probabilities))
+  const digest=el('bl-digest')
+  if(digest&&!hidden()&&active==='arena'&&(page==='briefing'||page==='changes')){
+   const model={items,alerts,config,topics,labels:leagues(),busy:busyFeed,
+    failures:sourceList().filter(id=>cache.get(id)?.error),stories:newsDB?.articles||[]}
+   updateBox(digest,page==='briefing'?Briefing.daily(model):Briefing.changes(model))
+  }
+  Briefing.badge(alerts)
   if(wallEl)updateBox(wallEl,wall())
   if(inb&&!modal.open)updateBox(inb,panel('Recent updates',alertList(alerts)+sub('Observed on this device. Periodic checks can miss changes. Each alert links to the affected item.')))
   if(hasPiP()||el('ar-pop'))paintFloat()
@@ -572,11 +589,16 @@ const Arena=(()=>{
    if(hasPiP()||isWatching()||el('ar-pop')||Date.now()-lastPoll>100000){poll();if(hidden())paint()}
   },10000)
  }
+ function resume(){
+  if(!roster||hidden())return
+  if(Briefing.visit(seenAt,true)){seenAt=Briefing.previous();opening={...previous};store('visited',Date.now())}
+  if(isWatching()){paint();poll()}
+ }
  function loaded(){
   const pending=read('pending',null)
   if(pending&&!hidden()){store('pending',null);fight(...pending)}
-  if(!hidden()){scan();store('visited',Date.now())}
+  if(!hidden()){Briefing.visit(seenAt);scan();store('visited',Date.now())}
   if(!busyFeed&&!blind())poll(true)
  }
- return {open,render,route,leave,tab,more,leagues,items:()=>items,books,focus,jumpId,timeLabel,readSchedule,alertLink,settings,toggle,close:()=>modal.close(),target,fight,paint,poll,follow,followControl,pin,links,jump,edit,drag:k=>drag=k,move,drop,detail,pref:(k,v)=>save({[k]:v}),reset:()=>{save({layout:defaults.layout,large:defaults.large,hidden:[]});render()},tv,float,picture,unfloat,clearPins:()=>{save({pins:[]});paint()},search,find,result:i=>{modal.close();queryActions[i]?.action()},initProfile,loaded}
+ return {open,render,route,leave,tab,more,leagues,items:()=>items,books,focus,jumpId,timeLabel,readSchedule,alertLink,settings,toggle,close:()=>modal.close(),target,fight,paint,poll,follow,followControl,pin,links,jump,edit,drag:k=>drag=k,move,drop,detail,pref:(k,v)=>save({[k]:v}),reset:()=>{save({layout:defaults.layout,large:defaults.large,hidden:[]});render()},tv,float,picture,unfloat,clearPins:()=>{save({pins:[]});paint()},search,find,result:i=>{modal.close();queryActions[i]?.action()},initProfile,loaded,alertById:uid=>alertLink(alerts.findIndex(a=>a.uid===uid)),configure:()=>{open('home');if(!hidden()&&!editor)edit()},resume}
 })()

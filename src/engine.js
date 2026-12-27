@@ -1645,7 +1645,9 @@ const Engine=(()=>{
  function view(){
   const stamp=feed&&feed.odds_checked_at?'<span class="eng-stamp">'+icon('clock',15)+' Odds checked '+esc(when(feed.odds_checked_at,'stamp'))+' ET</span>':''
   const head=`<div class="eng-head"><div><h1>Best Bets</h1><div class="eng-context"><span>DraftKings · Paper trading only</span>${stamp}</div></div>${feed?betsTabsHTML():''}</div>`
-  if(!feed)return head+note(loading?'Loading the engine feed…':'Engine feed unavailable. Refresh to try again.')
+  // Fork (BetLab): keep the first paper slip in view on small screens.
+  const shortcuts=typeof Briefing==='undefined'?'':Briefing.links()
+  if(!feed)return head+shortcuts+note(loading?'Loading the engine feed…':'Engine feed unavailable. Refresh to try again.')
   const h=feed.bankroll.headline,picks=feed.picks
   const expNet=picks.reduce((a,p)=>a+p.stake*(p.model_prob*p.odds_decimal-1),0)
   let out=head+'<div id="engFeedNotice" aria-live="polite">'+feedNotice()+'</div>'
@@ -1654,10 +1656,10 @@ const Engine=(()=>{
   // browsing panel, (c) Pool predictor, (d) the ledger detail
   // (full tickets, bankroll, simulation, settled, gate, training,
   // movement, lanes).
-  if(bbTab==='results'){out+=resultsBlock();return out}
-  if(bbTab==='metrics'){out+=metricsBlock();return out}
+  if(bbTab==='results'){out+=shortcuts+resultsBlock();return out}
+  if(bbTab==='metrics'){out+=shortcuts+metricsBlock();return out}
   out+=placedNoticeHTML()
-  out+=picks.length?slipBlock()+exploreBlock():panel('Top bets',note('No open engine picks right now.'))
+  out+=picks.length?slipBlock()+shortcuts+exploreBlock():shortcuts+panel('Top bets',note('No open engine picks right now.'))
   out+=poolPanel()
   out+=ticketsPanel()
   out+='<h3 class="eng-ledger">Engine ledger · '+esc(h.label||laneLabelFor(h))+'</h3><div class="tiles">'+tile('Bankroll',dollars(h.total))+tile('Staked',dollars(h.staked))+tile('Free cash',dollars(h.free))+tile('Expected net · All '+num(picks.length)+' picks',sd(expNet),expNet>0?'green':expNet<0?'red':'')+'</div>'

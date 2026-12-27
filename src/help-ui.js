@@ -280,7 +280,8 @@ const FightGuide=(()=>{
  ].join(',')
  function decorate(node){
   if(!node.isConnected||near(node,'button,a,option,[contenteditable=true],.fh-tip,#fh-dictionary,svg,[aria-hidden=true]'))return
-  if(near(node,'.irl-filters,.irla-controls,.irla-nav'))return
+  // These sections explain their own grades, confidence and alert settings.
+  if(near(node,'.irl-filters,.irla-controls,.irla-nav,#rc-root,#ar-challenge,#bl-digest,.px-item'))return
   if(node.matches('label')&&node.querySelector('label'))return
   if(one(node,':scope > .eng-info,:scope > .fh-info,:scope > .fh-label > .fh-info')||node.matches('select')&&trigger(node.nextElementSibling))return
   const def=metricHelp(node)
