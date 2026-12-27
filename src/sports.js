@@ -68,6 +68,94 @@ const Sports=(()=>{
    ['109546','Bob Jones Bruins','BOBJ',ncaaMark(3243)]],
   rugby:[['25899','Bristol Rugby','BRI','https://www.bristolbearsrugby.com/wp-content/uploads/2023/03/Menu-Logo.svg']]
  }
+ // Fork (BetLab): official athletics site marks for programs missing a
+ // feed logo. Match both the league-scoped ID and school name.
+ const schoolMarks={
+  cfb:[
+   ["2080","British Columbia British Col","BBM","gothunderbirds.ca"],
+   ["2098","Campbellsville Tigers","CBVU","campbellsvilletigers.com"],
+   ["2161","Cumberland (TN) Bulldogs","CUMBTN","gocumberlandathletics.com"],
+   ["316","Dickinson State University Blue Hawks","DIC","dsubluehawks.com"],
+   ["2202","EASTERN OREGON","EOU","eousports.com"],
+   ["2219","Faulkner University Eagles","FAULKNER","faulknereagles.com"],
+   ["527","Friends University Friends","FRIE","friendsathletics.com"],
+   ["2248","Gettysburg Bullets","GTYB","gettysburgsports.com"],
+   ["535","Haskell Indian Nations Univ Jayhawks","HASKELL","haskellathletics.com"],
+   ["547","Kansas Wesleyan Ks Wesleyan","KANSA","kwucoyotes.com"],
+   ["2324","Langston Lions","LNGT","langstonsports.com"],
+   ["2347","Louisiana Christian Wildcats","LCHR","www.lcwildcats.net"],
+   ["274","Maine Maritime Mariners","UMMA","marinersports.org"],
+   ["2366","Marian (IN) Knights","MUIN","muknights.com"],
+   ["561","Mayville State Comets","MYSU","msucomets.com"],
+   ["2395","Midwestern State Mustangs","MWSU","msumustangs.com"],
+   ["425","Northern State Wolves","NSU","nsuwolves.com"],
+   ["95","Pikeville Bears","PIKEV","upikebears.com"],
+   ["267","Southeastern Fires","SEU","fire.seu.edu"],
+   ["616","Southwestern (KS) Moundbuilders","SWKS","buildersports.com"],
+   ["628","Valley City State Vikings","VCSU","vcsuvikings.com"],
+   ["630","Wayland Baptist Pioneers","WYBU","wbuathletics.com"]
+  ],
+  collegebase:[
+   ["825","Barry Buccaneers","BARR","gobarrybucs.com"],
+   ["827","Cal Poly Pomona Broncos","CPPM","broncoathletics.com"],
+   ["1274","Florida Southern Moccasins","FSC","fscmocs.com"],
+   ["831","Francis Marion Patriots","FRMN","fmupatriots.com"],
+   ["847","Hawaiʻi Hilo Vulcans","HILO","hiloathletics.com"],
+   ["835","Louisiana Christian Wildcats","LOUC","www.lcwildcats.net"],
+   ["836","Lubbock Christian Chaparrals","LUBC","lcuchaps.com"],
+   ["839","North Georgia Saints","NTGA","ungathletics.com"],
+   ["1277","Northwest Mississippi CC NMCC","NOR","nwccrangers.com"],
+   ["840","Northwestern (IA) NORTHWESTERN COLLEGE (IA)","NWIA","nwcraiders.com"],
+   ["935","Nova Southeastern Sharks","NOV","nsusharks.com"],
+   ["1197","Southeastern Fires","SOU","fire.seu.edu"],
+   ["1281","Southern Nevada Coyotes","SOU","csncoyotes.com"],
+   ["929","St. Thomas (FL) Bobcats","STFL","stubobcats.com"],
+   ["845","Tabor TABOR","TABR","taborbluejays.com"],
+   ["853","William Woods WILLIAM WOODS","WILL","wwuowls.com"],
+   ["129775","University Of British Columbia University","University Of British Columbia University","gothunderbirds.ca"]
+  ],
+  cbb:[
+   ["128342","Notre Dame (MD) Gators","NDMD","notredamegators.com"],
+   ["3078","Jessup Warriors","JSP","jessupathletics.com"],
+   ["3182","Cal State San Marcos Cougars","CSSM","csusmcougars.com"],
+   ["2684","Warren Wilson Owls","WNWL","warrenwilsonowls.com"],
+   ["2347","Louisiana Christian Wildcats","LCHR","www.lcwildcats.net"],
+   ["2518","Regis University Rangers","REGU","regisrangers.com"],
+   ["2215","Erskine Flying Fleet","ERSK","erskinesports.com"],
+   ["580","Newman Jets","NWM","newmanjets.com"],
+   ["2327","Lees McRae Bobcats","LMCR","lmcbobcats.com"],
+   ["111902","Misericordia Cougars","MISE","athletics.misericordia.edu"],
+   ["128218","Friends Falcons","FRU","friendsathletics.com"],
+   ["2098","Campbellsville Tigers","CBVU","campbellsvilletigers.com"],
+   ["111949","DeSales Bulldogs","DSLU","athletics.desales.edu"],
+   ["561","Mayville State Comets","MYSU","msucomets.com"],
+   ["2590","Spring Hill Badgers","SPRH","shcbadgers.com"],
+   ["2496","Piedmont Lions","PDMT","piedmontlions.com"],
+   ["535","Haskell Jayhawks","HSKL","haskellathletics.com"],
+   ["2202","Eastern Oregon Mountaineers","EOU","eousports.com"]
+  ],
+  wcbb:[
+   ["313","Keene State Owls","KSC","keeneowls.com"],
+   ["2347","Louisiana Christian Wildcats","LCHR","www.lcwildcats.net"],
+   ["16191","Newman Jets","NWM","newmanjets.com"],
+   ["2327","Lees McRae Bobcats","LMCR","lmcbobcats.com"],
+   ["3078","Jessup Warriors","JSP","jessupathletics.com"],
+   ["109716","Notre Dame (MD) Gators","NDMD","notredamegators.com"],
+   ["2215","Erskine Flying Fleet","ERSK","erskinesports.com"],
+   ["2518","Regis University REGIS UNIVERSITY","REGU","regisrangers.com"],
+   ["2590","Spring Hill Badgers","SPRH","shcbadgers.com"],
+   ["2684","Warren Wilson Owls","WNWL","warrenwilsonowls.com"],
+   ["109466","Haskell Jayhawks","HSKL","haskellathletics.com"],
+   ["3182","Cal State San Marcos Cougars","CSSM","csusmcougars.com"],
+   ["561","Mayville State Comets","MYSU","msucomets.com"]
+  ]
+ }
+ for(const [league,teams] of Object.entries(schoolMarks)){
+  additionalMarks[league]??=[]
+  for(const [id,name,abbr,host] of teams){
+   additionalMarks[league].push([id,name,abbr,'https://'+host+'/images/logos/site/site.png'])
+  }
+ }
  function teamMark(league,team){
   const marks=Object.hasOwn(additionalMarks,league)?additionalMarks[league]:
    typeof extras!=='undefined'&&Object.hasOwn(extras.teamMarks||{},league)&&extras.teamMarks[league]

@@ -41,6 +41,8 @@ if(typeof window!=='undefined'&&window.location){
   document.body.hidden=false
   if(returnY!=null&&returnY!==window.scrollY)window.scrollTo({top:returnY,behavior:'instant'})
   returnY=null
+  // Fork (BetLab): recheck the paper feed after confirming this session.
+  if(active==='engine'&&typeof Engine!=='undefined')Engine.load()
   AccountJournal.load(0);AccountJournal.load(1)
   if(Sports.current())Sports.resume()
   else checkUfcFeeds(true)

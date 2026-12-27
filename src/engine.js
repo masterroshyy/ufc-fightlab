@@ -15,6 +15,7 @@
 // and stamps come from the feed, never from constants here.
 const Engine=(()=>{
  let feed=null,loading=false,loadTried=false,usingSnapshot=false
+ let lastChecked=0,pendingFeed=null
  let bbTab='place'
  const pool={amount:200,split:4,sort:'edge',sport:'all',when:'auto',trials:10000,results:null,lastRun:null,selected:null}
  let carPos=0,autoTimer=null,carTimer=null
@@ -26,9 +27,33 @@ const Engine=(()=>{
  const legRow=p=>'<div class="dk-leg">'+engAvatar(p,43)+'<div><b>'+esc(p.selection)+'</b><small>Moneyline · vs '+esc(p.opponent||'')+'</small></div><strong>'+(p.odds_american?am(p.odds_american):'—')+'</strong></div>'
 
  // -- feed loading ---------------------------------------------------
+ // Fork (BetLab): check for a new daily feed on return. Keep the
+ // reviewed slip and its explanations together until the user switches.
+ function feedNotice(){
+  if(pendingFeed)return btn('Review updated picks · '+when(pendingFeed.generated_at,'stamp')+' ET','Engine.reviewFeed()','full')
+  if(usingSnapshot)return note('Showing the saved engine feed. Refresh to check for newer picks and prices.')
+  return ''
+ }
+ function reviewFeed(){
+  if(!pendingFeed||active!=='engine')return
+  if(slipsBusy){notify('Paper slips are syncing. Try again in a moment.');return}
+  feed=pendingFeed
+  pendingFeed=null
+  usingSnapshot=false
+  resetPool()
+  carPos=0
+  shortIds=[]
+  if(pool.sport!=='all'&&!sportsPresent().some(x=>x.key===pool.sport))pool.sport='all'
+  pool.selected=pool.sport==='all'&&pool.when==='auto'?null:filtPicks().map(p=>p.pick_id)
+  placedNotice=null
+  slipConfirmId=null
+  if(bbTab==='metrics')loadMetrics()
+  render()
+ }
  async function load(){
-  if(feed||loading)return
+  if(loading||(feed&&!usingSnapshot&&Date.now()-lastChecked<180000))return
   loading=true;loadTried=true
+  const initial=!feed
   // Fork (BetLab): do not let a partial response take down the landing
   // page. Both copies have the external engine's unchanged feed shape.
   const ready=f=>f?.bankroll?.headline&&f.training&&
@@ -37,13 +62,27 @@ const Engine=(()=>{
    const r=await fetch('/feed.json',{cache:'no-store'})
    if(r.ok){
     const data=await r.json()
-    if(ready(data))feed=data
+    if(ready(data)){
+     lastChecked=Date.now()
+     if(initial)feed=data
+     else{
+      const current=Date.parse((pendingFeed||feed).generated_at)
+      const received=Date.parse(data.generated_at)
+      if(Number.isFinite(received)&&(!Number.isFinite(current)||received>current))pendingFeed=data
+      if(data.generated_at===feed.generated_at)usingSnapshot=false
+     }
+    }
    }
   }catch{}
   const saved=typeof window!=='undefined'?window.ENGINE_FEED_SNAPSHOT:globalThis.ENGINE_FEED_SNAPSHOT
   if(!feed&&ready(saved)){feed=saved;usingSnapshot=true}
   loading=false
-  if(active==='engine')render()
+  if(active!=='engine')return
+  if(initial)render()
+  else{
+   const notice=el('engFeedNotice')
+   if(notice&&notice.innerHTML!==feedNotice())notice.innerHTML=feedNotice()
+  }
  }
  // Fork (BetLab): data requests are tied to entry, never their own renders.
  // Update only the returning panel so an active field or swipe survives.
@@ -287,6 +326,31 @@ const Engine=(()=>{
   return ''
  }
  // Fork (BetLab): use the same dialog from a slip, a pick card or a search result.
+ function breakEven(p){
+  const odds=Number.isFinite(p.odds_decimal)&&p.odds_decimal>1?p.odds_decimal:dec(p.odds_american)
+  return odds?pct(1/odds):'—'
+ }
+ // The feed can contain a newer observation than the price used to grade
+ // a paper pick. Only show a change if we can establish the time order.
+ function priceHistory(p){
+  if(!p)return ''
+  const movement=p.movement
+  const pricedAt=Date.parse(p.priced_at)
+  const lockedAt=Date.parse(p.locked_at)
+  const at=Number.isFinite(pricedAt)?pricedAt:lockedAt
+  const seen=Date.parse(movement?.last_seen)
+  if(!Number.isFinite(at)){
+   if(Number.isFinite(seen)&&movement.last_american===p.odds_american)
+    return '<p class="eng-quote">Observed '+when(seen,'stamp')+' ET</p>'
+   return ''
+  }
+  const lines=['Price recorded '+when(at,'stamp')+' ET']
+  if(seen>at&&(!Number.isFinite(lockedAt)||seen>lockedAt)&&
+     am(movement.last_american)!=='—'&&movement.last_american!==p.odds_american){
+   lines.push('Later observation <b>'+am(movement.last_american)+'</b> · '+when(seen,'stamp')+' ET')
+  }
+  return '<p class="eng-quote">'+lines.join('<br>')+'</p>'
+ }
  function whyInfo(kind,id,selection){
   return `<button type="button" class="eng-info" aria-label="${kind==='pass'?'Why the model passed':'Why this bet'} · ${esc(selection)}" aria-haspopup="dialog"
    data-kind="${esc(kind)}" data-id="${esc(id)}" onclick="Engine.whyBet(this.dataset.kind,this.dataset.id)">i</button>`
@@ -324,17 +388,18 @@ const Engine=(()=>{
   const reason=isPick?p.why:p.reason||p.why
   if(reason)h+='<p>'+esc(reason)+'</p>'
   h+='<div>'
-   +kv('The model says',pct(p.model_prob,0)+' chance')
-   +kv('The price implies',pct(p.market_prob,0)+' chance')
+   +kv('Model win probability',pct(p.model_prob))
+   +kv('Market without margin',pct(p.market_prob))
    +kv('Edge',pp(p.edge))
+   +kv('Break-even at '+am(p.odds_american),breakEven(p))
    +'</div>'
-   +'<p>Edge is the difference between the model and market probabilities, in percentage points.</p>'
+   +'<p>Edge compares the model with the market after removing the bookmaker’s margin. Break-even is the win rate needed to cover the stake at these odds.</p>'
    +'<div>'
-   +kv('Price (DraftKings)',am(p.odds_american))
+   +kv(isPick?'DraftKings paper price':'DraftKings price recorded',am(p.odds_american))
   const bp=isPick?slipBest(p):null
-  if(bp)h+=kv('Best price',am(bp.am)+' at '+esc(bookName(bp.book)))
+  if(bp)h+=kv('Best recorded price',am(bp.am)+' at '+esc(bookName(bp.book)))
   if(!isPick&&p.target_american)h+=kv('Target price',am(p.target_american))
-  h+='</div>'
+  h+='</div>'+priceHistory(p)
   const pan=p.panel
   if(pan&&pan.models){
    h+='<div class="eyebrow">The model panel</div><div>'
@@ -352,20 +417,19 @@ const Engine=(()=>{
   showReason(p,h,isPick?'Why this bet':'Why the model passed')
  }
  // The slip breakdown uses the amount currently allocated to this selection.
- const whole$=v=>'$'+num(Math.round(v))
  function slipWhyHTML(p,stake){
-  const back=stake*p.odds_decimal,win=back-stake,need=1/p.odds_decimal
+  const back=stake*p.odds_decimal,win=back-stake
   let h='<div class="eng-receipt">'+
-   kv(esc(p.book||'DraftKings')+' odds',am(p.odds_american)+' ('+N(p.odds_decimal,2)+')')+
+   kv(esc(p.book||'DraftKings')+' paper odds',am(p.odds_american)+' ('+N(p.odds_decimal,2)+')')+
    kv('Paper stake',dollars(stake))+
    kv('Return if it wins',dollars(back))+
    kv('Profit if it wins','<span class="eng-win">'+dollars(win)+'</span>')+'</div>'
+  h+=priceHistory(p)
   if(p.why)h+='<p>'+esc(p.why)+'</p>'
-  h+='<p>The model gives this pick a <b>'+pct(p.model_prob)+'</b> chance to win. The break-even probability at this price is <b>'+pct(need)+'</b>. The model edge over the market estimate of '+pct(p.market_prob)+' is <b class="eng-win">'+pp(p.edge)+'</b>.</p>'
-  const wins=Math.round(p.model_prob*100),back100=100*stake*p.model_prob*p.odds_decimal,ahead=back100-100*stake
-  h+='<p>Run this same bet 100 times and the model expects about <b>'+wins+' wins</b> — roughly <b>'+whole$(back100)+' back</b> on the '+whole$(100*stake)+' you would put in, about <b>'+whole$(Math.abs(ahead))+' '+(ahead>=0?'ahead':'behind')+'</b>.</p>'
+  h+='<p>The model estimates a <b>'+pct(p.model_prob)+'</b> chance to win. At '+am(p.odds_american)+', the break-even win rate is <b>'+breakEven(p)+'</b>.</p>'
+  h+='<p>After removing the bookmaker’s margin, the market estimate is '+pct(p.market_prob)+'. The model differs by <b>'+pp(p.edge)+'</b>.</p>'
   const bp=slipBest(p)
-  if(bp)h+='<p>Best price <b>'+am(bp.am)+'</b> at '+esc(bookName(bp.book))+' · DraftKings '+am(p.odds_american)+' — the same bet pays better there.</p>'
+  if(bp)h+='<p>Best recorded price <b>'+am(bp.am)+'</b> at '+esc(bookName(bp.book))+'.</p>'
   const pan=p.panel
   if(pan&&pan.verdict){
    const label={lock:'Models agree',cap:'Models disagree — smaller stake',reject:'Models disagree — engine passed',pass:'Below the panel bar'}[pan.verdict]||('Panel · '+cap(pan.verdict))
@@ -516,12 +580,17 @@ const Engine=(()=>{
  function dkLineFromPick(l){
   const p=l.p
   return {pick_id:p.pick_id,selection:p.selection,opponent:p.opponent||'',sport_key:p.sport_key||'',sport:sportOf(p),starts_at:p.starts_at,stake:l.stake,
+   quote:p.dk_price_american==null||p.dk_price_american===p.odds_american?p:null,
    dk_american:p.dk_price_american!=null?p.dk_price_american:p.odds_american,
    odds_decimal:p.dk_price_decimal!=null?p.dk_price_decimal:p.odds_decimal}
  }
  function dkLineFromSlip(l){
+  // Older saved slips have no price timestamps. Match the exact paper
+  // selection before linking it to any observations in the current feed.
+  const quote=feed.picks.find(p=>p.pick_id===l.pick_id&&p.selection===l.selection&&
+   (p.opponent||'')===l.opponent&&p.starts_at===l.starts_at&&p.odds_american===l.odds_american)
   return {pick_id:l.pick_id,selection:l.selection,opponent:l.opponent||'',sport_key:'',sport:l.sport||'',starts_at:l.starts_at,stake:l.stake,
-   dk_american:l.odds_american,odds_decimal:l.odds_decimal}
+   quote,dk_american:l.odds_american,odds_decimal:l.odds_decimal}
  }
  function dkLines(){
   if(!dkCtx)return []
@@ -610,8 +679,8 @@ const Engine=(()=>{
   }
   const lg=dkLeague(l.sport_key,l.sport)
   return '<div id="dk-row-'+l.pick_id+'" class="eng-dk-row">'+head
-   +'<p class="eng-dk-guide">Tap <b>'+am(l.dk_american)+'</b> next to '+esc(l.selection)+'.</p>'
-   +'<p class="eng-dk-stake">Stake: <b>'+dollars0(l.stake)+'</b> — type this in the bet slip</p>'
+   +'<p class="eng-dk-guide">Paper odds <b>'+am(l.dk_american)+'</b> · Stake <b>'+dollars0(l.stake)+'</b></p>'
+   +priceHistory(l.quote)
    +'<a class="eng-dk-link" href="'+lg.url+'" target="_blank" rel="noopener">Open '+esc(lg.label)+' on DraftKings</a>'
    +'<div class="eng-dk-act"><label class="eng-dk-tick"><input type="checkbox" '+(m.placed?'checked':'')+' onchange="Engine.dkTick('+l.pick_id+',this.checked)"> Placed</label>'
    +'<span class="eng-dk-got" id="dk-got-'+l.pick_id+'"'+(m.placed?'':' hidden')+'><label>Price you got <input type="text" inputmode="text" placeholder="+344 / -110" value="'+(m.got_price!=null?am(m.got_price):'')+'" onchange="Engine.dkGot('+l.pick_id+',this.value)"></label></span></div></div>'
@@ -626,8 +695,7 @@ const Engine=(()=>{
   const lines=dkLines(),marks=dkMarks()
   return '<div class="eng-dk">'
    +'<div id="dkHead">'+dkHeadHTML(lines,marks)+'</div><div id="dkAlert" role="alert"></div>'
-   +'<p class="eng-dk-note">This list doesn’t place anything. You place each bet yourself in DraftKings.</p>'
-   +'<p class="eng-dk-note">Every bet here is a moneyline: you’re just picking who wins the game. The + number is what a $100 bet would profit; you don’t need to do any math, DK shows your exact payout before you confirm.</p>'
+   +'<p class="eng-dk-note">Totals use saved paper odds. Verify the current moneyline and payout in DraftKings. This checklist only records your updates.</p>'
    +DK_GUIDE
    +lines.map(l=>dkRowHTML(l,marks)).join('')
    +'<p class="eng-dk-caution">DraftKings will offer you extra bets and boosts while you place these. Ignore all of it. Place only what’s on this sheet.</p>'
@@ -773,7 +841,7 @@ const Engine=(()=>{
  function bestLine(p){
   const bp=slipBest(p)
   if(!bp)return ''
-  return '<div class="eng-bestline">DK '+am(p.odds_american)+' · Best <b>'+am(bp.am)+'</b> ('+esc(bookName(bp.book))+')</div>'
+  return '<div class="eng-bestline">Paper '+am(p.odds_american)+' · Best recorded <b>'+am(bp.am)+'</b> ('+esc(bookName(bp.book))+')</div>'
  }
  // -- the question bar's filters (fork change: the hero asks —
  // how much, which sport, how soon; Auto/All is the default for
@@ -826,8 +894,8 @@ const Engine=(()=>{
   if(!base.length)return {label:'',list:[],slate:[],empty:emptyMsg()}
   const now=Date.now(),tz='America/New_York'
   const dstr=t=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t))
-  const up=base.filter(p=>p.starts_at&&new Date(p.starts_at).getTime()>now)
-  const all=up.length?up:base
+  const all=base.filter(scheduled)
+  if(!all.length)return {label:'',list:[],slate:[],empty:'No upcoming picks match these filters.'}
   let set,label
   if(pool.when!=='auto'){
    set=all;label={tonight:'Tonight','2days':'Next 2 days',week:'This week'}[pool.when]
@@ -1093,7 +1161,7 @@ const Engine=(()=>{
    +'<p class="tp-match">vs '+esc(p.opponent||'')+' · '+esc(p.lane_label||p.sport||cap(p.lane||''))+'</p>'
    +(isPick?moneyLine(p):'')
    +(isPick
-     ?'<dl><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Price implies</dt><dd>~'+pct(p.market_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+pp(p.edge)+'</dd></div></dl>'
+     ?'<dl><div><dt>Model</dt><dd>'+pct(p.model_prob)+'</dd></div><div><dt>Market</dt><dd>'+pct(p.market_prob)+'</dd></div><div><dt>Edge</dt><dd class="green">'+pp(p.edge)+'</dd></div></dl>'
       +'<div class="tp-bar" aria-hidden="true"><i style="width:'+(p.model_prob*100)+'%"></i><em style="left:'+(p.market_prob*100)+'%"></em></div>'
       +confRow(p)
      :'<dl><div><dt>Target price</dt><dd>'+(p.target_american?am(p.target_american):'—')+'</dd></div><div><dt>Model says</dt><dd>~'+pct(p.model_prob,0)+'</dd></div><div><dt>Edge</dt><dd class="green">'+pp(p.edge)+'</dd></div></dl>')
@@ -1580,7 +1648,7 @@ const Engine=(()=>{
   if(!feed)return head+note(loading?'Loading the engine feed…':'Engine feed unavailable. Refresh to try again.')
   const h=feed.bankroll.headline,picks=feed.picks
   const expNet=picks.reduce((a,p)=>a+p.stake*(p.model_prob*p.odds_decimal-1),0)
-  let out=head+(usingSnapshot?note('Showing the saved engine feed. Refresh to check for newer picks and prices.'):'')
+  let out=head+'<div id="engFeedNotice" aria-live="polite">'+feedNotice()+'</div>'
   // Fork change — order: (a) the slip (the recommendation, sized
   // to fit a phone's first screen whole), (b) the controls and
   // browsing panel, (c) Pool predictor, (d) the ledger detail
@@ -1602,7 +1670,7 @@ const Engine=(()=>{
   return out
  }
  return {view,mount,load,poolDetails,runPool,pickTop,poolToggle,amtSet,amtChip,splitSet,heroSlide,heroSlideEnd,slideMath,whyBet,morePicks,betsTab:setBetsTab,placeSlip,deleteSlip,viewPaperBets,dismissPlaced,removeAsk,removeCancel,dkOpenGen:()=>dkOpen('gen'),dkOpenSlip:id=>dkOpen('slip',id),dkTick,dkGot,poolSort,poolSport,poolWhen,poolTrials,explain,carMove,carGo,searchQ,simCard,addToSim,simShortlist,
-         get tab(){return bbTab},get feed(){return feed},get pool(){return pool},get lastRun(){return pool.lastRun}}
+         reviewFeed,get tab(){return bbTab},get feed(){return feed},get pool(){return pool},get lastRun(){return pool.lastRun}}
 })()
 
 // Fork: one-tap route to Best Bets, called by the Best Bets buttons in

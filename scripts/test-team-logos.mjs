@@ -35,6 +35,25 @@ for(const [league,id,tail] of [['cfb','599','3163.png'],['cbb','6371','2323.png'
  assert.equal(sports.teamMark(league,{...team,name:'Wrong school'}),null)
  count++
 }
+const schools=new Set()
+let schoolRows=0
+for(const league of ['cfb','collegebase','cbb','wcbb']){
+ const teams=new Map(boards[league].teams.map(([id,name,abbr])=>[id,{id,name,abbr}]))
+ for(const team of directory[league].teams)teams.set(team.id,team)
+ for(const team of teams.values()){
+  const mark=sports.teamMark(league,team)
+  if(!mark?.logo.endsWith('/images/logos/site/site.png'))continue
+  assert.equal(mark.abbr,team.abbr)
+  assert.equal(sports.teamMark(league,{...team,name:'Other school'}),null)
+  assert.equal(sports.teamMark(league,{...team,id:'99999999'}),null)
+  assert(sports.logoTag(mark.logo).includes(mark.logo))
+  schools.add(mark.logo)
+  schoolRows++
+  count++
+ }
+}
+assert.equal(schools.size,49)
+assert.equal(schoolRows,70)
 assert.equal(sports.teamMark('nba',{name:'Los Angeles Clippers'}).abbr,'LAC')
 assert.equal(sports.teamMark('nba',{name:'Portland Trail Blazers'}).label,'Trail Blazers')
 assert.equal(sports.teamMark('mlb',{name:'Boston Red Sox'}).label,'Red Sox')
