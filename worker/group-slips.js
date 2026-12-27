@@ -4,7 +4,11 @@
 // reads the list back. A second route, GET /api/metrics, serves
 // the Metrics view: per-account slip AGGREGATES for the whole
 // group (counts, settled record, P&L, ROI — totals only, never
-// another account's line-by-line slips). Identity comes from the
+// another account's line-by-line slips). A third route, PATCH
+// /api/slips/:id/dk, stores the slip owner's DraftKings handoff
+// progress (per line: placed?, price actually got) on the slip
+// record — follow-through bookkeeping, never a grading input.
+// Identity comes from the
 // gate-verified session (the account argument the gate passes
 // in), never from the payload, so one account can never see or
 // touch another's slips. Storage prefers a real Cloudflare KV
@@ -149,6 +153,45 @@ const GroupSlips=(()=>{
      lines:s.lines.map(l=>({pick_id:l.pick_id,selection:l.selection,opponent:l.opponent,sport:l.sport||'',stake:l.stake,odds_american:l.odds_american,odds_decimal:l.odds_decimal,starts_at:l.starts_at}))}
     const next={version:(doc.version||0)+1,slips:[slip,...doc.slips].slice(0,MAX_SLIPS)}
     if(await writeDoc(st,account,next,etag))return json({ok:true,slip,store:st.kind})
+   }
+   return json({error:'Another tab saved changes. Try again.'},409)
+  }
+  if(req.method==='PATCH'){
+   // PATCH /api/slips/:id/dk — the DraftKings handoff sheet
+   // annotates the caller's OWN slip with real-world follow-
+   // through: per line, whether the bet was placed on
+   // DraftKings and the price actually got. Bookkeeping only —
+   // it never touches stakes, prices or grading on the slip
+   // itself, and it works on settled slips too (the bets were
+   // placed before they settled). Unknown slip → 404; a pick
+   // that is not on the slip, or a malformed update → 400.
+   const parts=url.pathname.split('/').filter(Boolean)
+   if(parts.length!==4||parts[3]!=='dk')return json({error:'Not found.'},404)
+   const id=parts[2]
+   let body
+   try{body=await req.json()}catch{return json({error:'Invalid update.'},400)}
+   if(!body||!Array.isArray(body.lines)||!body.lines.length||body.lines.length>MAX_LINES)return json({error:'Invalid update.'},400)
+   const seen=new Set()
+   for(const u of body.lines){
+    if(!u||!Number.isSafeInteger(u.pick_id)||u.pick_id<=0||seen.has(u.pick_id))return json({error:'Invalid update.'},400)
+    seen.add(u.pick_id)
+    if(typeof u.placed!=='boolean')return json({error:'Invalid update.'},400)
+    if(!(u.got_price===null||u.got_price===undefined||(Number.isInteger(u.got_price)&&Math.abs(u.got_price)>=100&&Math.abs(u.got_price)<=100000)))return json({error:'Invalid update.'},400)
+   }
+   for(let attempt=0;attempt<4;attempt++){
+    const {doc,etag}=await readDoc(st,account)
+    const slip=doc.slips.find(x=>x.id===id)
+    if(!slip)return json({error:'No such slip.'},404)
+    const onSlip=new Set(slip.lines.map(l=>l.pick_id))
+    if(body.lines.some(u=>!onSlip.has(u.pick_id)))return json({error:'That bet is not on this slip.'},400)
+    const dk={...(slip.dk||{})}
+    for(const u of body.lines){
+     const got=u.got_price===undefined?null:u.got_price
+     if(!u.placed&&got===null)delete dk[u.pick_id]
+     else dk[u.pick_id]={placed:u.placed,got_price:got}
+    }
+    const next={version:(doc.version||0)+1,slips:doc.slips.map(x=>x.id===id?{...x,dk}:x)}
+    if(await writeDoc(st,account,next,etag))return json({ok:true,slip:next.slips.find(x=>x.id===id),store:st.kind})
    }
    return json({error:'Another tab saved changes. Try again.'},409)
   }

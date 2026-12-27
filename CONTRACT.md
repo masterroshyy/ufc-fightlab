@@ -43,6 +43,7 @@ Read it before changing anything on this branch.
 | Best Bets view (the engine UI) | `src/engine.js`, `src/engine.css` |
 | Feed snapshot consumed by the view | `src/engine-feed.js`, `src/feed.json` (both generated) |
 | Group paper slips API | `worker/group-slips.js`, routed from `worker/index.js` |
+| DraftKings handoff sheet | `src/engine.js`, `src/engine.css` (the "Take to DraftKings" checklist) + `PATCH /api/slips/:id/dk` in `worker/group-slips.js` |
 | Metrics view + group metrics API | `src/engine.js` (third Best Bets tab), `GET /api/metrics` in `worker/group-slips.js` — the feed's `metrics` block plus per-account slip aggregates (totals only) |
 | Account gate (fork hunks only) | `worker/gate.js`, `worker/lock.html` |
 | Nav / landing wiring (fork hunks) | `src/command.js`, `src/sports.js`, `src/boot.js` |
@@ -77,7 +78,7 @@ Read it before changing anything on this branch.
 
 - Endpoints (in `worker/group-slips.js`, dispatched from
   `worker/index.js`): `GET /api/slips`, `POST /api/slips`,
-  `DELETE /api/slips/:id`.
+  `DELETE /api/slips/:id`, `PATCH /api/slips/:id/dk`.
 - All three are **session-gated by the account gate**; the account comes
   from the gate session, never from the request payload. An account sees
   and modifies **only its own** slips.
@@ -90,6 +91,28 @@ Read it before changing anything on this branch.
   server enforces this against the feed's settled list: any settled line
   → `409`. Do not weaken this; the paper record must not be rewritable
   after results start arriving.
+
+### DraftKings handoff
+
+- The "Take to DraftKings" button (on the generated slip and on every
+  placed slip card) opens a checklist for a human to follow into the
+  DraftKings app themselves. It **never places a bet** and never touches
+  a DraftKings account or credential: each line names the price to tap,
+  the stake to type, and links to the sport's DraftKings league page
+  (the verified `sportsbook.draftkings.com/leagues/…` URLs in
+  `src/engine.js` — league pages only; no per-event deep links exist or
+  may be fabricated). A line whose game has already started is marked
+  "Already started — skip this one on DraftKings" with its controls
+  disabled, and the sheet's totals count placeable lines only.
+- `PATCH /api/slips/:id/dk` stores the owner's follow-through on the
+  slip record (`dk` map: per pick, `{placed, got_price}`) — whether
+  they placed that bet on DraftKings and the price they actually got.
+  Own-account only, session-gated like the rest of the slips API;
+  unknown slip → `404`, a pick not on the slip or a malformed update →
+  `400`. It is bookkeeping for the Paper results indicator ("DraftKings:
+  X of Y placed" plus the average got-price comparison); it never
+  changes a slip's stakes, prices or grading. Ticks on the not-yet-placed
+  generated slip are kept in page memory only.
 
 ### Account gate
 
@@ -152,8 +175,8 @@ a token, a cookie, or a deploy config containing one.
   enter git. Commit UI work to this branch and say when it is ready.
 - **Run the test suites** (`scripts/test-*.mjs`) before calling work
   done, and report which pass. Current baseline on this branch:
-  **62/65**, with three known non-passes that predate any new work —
-  `test-gate` (brand assert), `test-profile-home` (home-sport assert),
+  **69/70** — `test-gate` and `test-profile-home` pass again since
+  Sarosh's polish commit; the one known non-pass is
   `test-live-coverage` (CLI args). `test-sports-ui` is occasionally
   flaky under parallel load. New failures beyond this baseline are
   regressions; the baseline itself is not yours to fix silently —

@@ -466,6 +466,180 @@ const Engine=(()=>{
   slipsBusy=false
   if(active==='engine')render()
  }
+ // -- DraftKings handoff (fork change: a checklist a human
+ // follows into the DK app themselves. It never places
+ // anything, never touches a DraftKings account or credential
+ // — each line says which price to tap, which stake to type,
+ // and links to the sport's DraftKings league page (pages
+ // verified live on sportsbook.draftkings.com; no per-event
+ // deep links are fabricated — a wrong link is worse than
+ // none). A line whose game has already started is marked
+ // skip: a pregame bet cannot be placed on a started game,
+ // and DK's live price would be a different bet. Ticks and
+ // got-prices on a PLACED slip persist on the slip record
+ // via PATCH /api/slips/:id/dk; on the not-yet-placed
+ // generated slip they live in memory only.) --
+ const DK_LEAGUES={
+  americanfootball_nfl:{url:'https://sportsbook.draftkings.com/leagues/football/nfl',label:'NFL'},
+  basketball_nba:{url:'https://sportsbook.draftkings.com/leagues/basketball/nba',label:'NBA'},
+  icehockey_nhl:{url:'https://sportsbook.draftkings.com/leagues/hockey/nhl',label:'NHL'},
+  mma_mixed_martial_arts:{url:'https://sportsbook.draftkings.com/leagues/mma/ufc',label:'UFC'},
+  baseball_mlb:{url:'https://sportsbook.draftkings.com/leagues/baseball/mlb',label:'MLB'},
+  tennis_atp:{url:'https://sportsbook.draftkings.com/leagues/tennis/atp',label:'ATP'},
+  tennis_wta:{url:'https://sportsbook.draftkings.com/leagues/tennis/wta',label:'WTA'}}
+ const DK_HOME={url:'https://sportsbook.draftkings.com/',label:'DraftKings'}
+ function dkLeague(key,label){
+  if(key&&DK_LEAGUES[key])return DK_LEAGUES[key]
+  const s=String(label||'')
+  if(/mma|ufc/i.test(s))return DK_LEAGUES.mma_mixed_martial_arts
+  const t=s.split('·')[0].trim().toUpperCase()
+  for(const k in DK_LEAGUES)if(DK_LEAGUES[k].label===t)return DK_LEAGUES[k]
+  return DK_HOME
+ }
+ let dkCtx=null,dkDraft={}
+ const dkStarted=l=>{const t=Date.parse(l.starts_at);return !isNaN(t)&&t<=Date.now()}
+ function dkLineFromPick(l){
+  const p=l.p
+  return {pick_id:p.pick_id,selection:p.selection,opponent:p.opponent||'',sport_key:p.sport_key||'',sport:sportOf(p),starts_at:p.starts_at,stake:l.stake,
+   dk_american:p.dk_price_american!=null?p.dk_price_american:p.odds_american,
+   odds_decimal:p.dk_price_decimal!=null?p.dk_price_decimal:p.odds_decimal}
+ }
+ function dkLineFromSlip(l){
+  return {pick_id:l.pick_id,selection:l.selection,opponent:l.opponent||'',sport_key:'',sport:l.sport||'',starts_at:l.starts_at,stake:l.stake,
+   dk_american:l.odds_american,odds_decimal:l.odds_decimal}
+ }
+ function dkLines(){
+  if(!dkCtx)return []
+  if(dkCtx.kind==='gen')return generation().lines.map(dkLineFromPick)
+  const s=(groupSlips||[]).find(x=>x.id===dkCtx.id)
+  return s?s.lines.map(dkLineFromSlip):[]
+ }
+ function dkMarks(){
+  if(!dkCtx)return {}
+  if(dkCtx.kind==='gen')return dkDraft
+  const s=(groupSlips||[]).find(x=>x.id===dkCtx.id)
+  return s?(s.dk||{}):{}
+ }
+ function dkSetMark(pickId,mark){
+  if(!dkCtx)return
+  if(dkCtx.kind==='gen'){dkDraft[pickId]=mark;return}
+  const s=(groupSlips||[]).find(x=>x.id===dkCtx.id);if(!s)return
+  s.dk=s.dk||{}
+  if(!mark.placed&&mark.got_price==null)delete s.dk[pickId]
+  else s.dk[pickId]=mark
+ }
+ async function dkPatch(id,lines){
+  const headers={'X-FightLab-Account':accountId,...(ownerKey?{'X-FightLab-Owner':ownerKey}:{})}
+  const res=await fetch('/api/slips/'+encodeURIComponent(id)+'/dk',{method:'PATCH',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({lines})})
+  const v=await res.json().catch(()=>({}))
+  if(!res.ok)throw Object.assign(Error(v.error||'Could not save that'),{status:res.status})
+  return v
+ }
+ async function dkSave(pickId,mark){
+  if(!dkCtx||dkCtx.kind!=='slip')return
+  try{
+   const r=await dkPatch(dkCtx.id,[{pick_id:pickId,placed:!!mark.placed,got_price:mark.got_price==null?null:mark.got_price}])
+   if(r&&r.slip)groupSlips=(groupSlips||[]).map(s=>s.id===r.slip.id?r.slip:s)
+  }catch(e){notify('Could not save that tick — try again.')}
+ }
+ function dkHeadHTML(lines,marks){
+  const live=lines.filter(l=>!dkStarted(l)),gone=lines.filter(l=>dkStarted(l))
+  const stake=live.reduce((a,l)=>a+l.stake,0)
+  const back=live.reduce((a,l)=>a+l.stake*(dec(l.dk_american)||l.odds_decimal),0)
+  let h='<div class="eng-slipamount eng-dk-totals"><div><small>Total stake</small><b>'+dollars(stake)+'</b></div><div><small>Return if all win</small><b>'+dollars(back)+'</b></div><div><small>Profit if all win</small><b class="eng-win">'+dollars(back-stake)+'</b></div></div>'
+  if(gone.length){
+   const gs=gone.reduce((a,l)=>a+l.stake,0)
+   h+='<p class="eng-dk-skipnote"><b>'+dollars(gs)+'</b> on '+gone.length+' started bet'+(gone.length===1?'':'s')+' — not counted above. Skip '+(gone.length===1?'it':'them')+' on DraftKings.</p>'
+  }
+  const ticked=live.filter(l=>marks[l.pick_id]&&marks[l.pick_id].placed).length
+  h+='<p class="eng-dk-progress" id="dkProgress">DraftKings: '+ticked+' of '+live.length+' placed</p>'
+  return h
+ }
+ function dkRowHTML(l,marks){
+  const m=marks[l.pick_id]||{}
+  const head='<div class="eng-dk-main"><b>'+esc(l.selection)+'</b>'+(l.opponent?'<small> vs '+esc(l.opponent)+'</small>':'')
+   +'<span class="eng-dk-due">'+esc(dueLabel(l))+'</span></div>'
+  if(dkStarted(l)){
+   return '<div class="eng-dk-row eng-dk-started">'+head
+    +'<p class="eng-dk-skipmsg">Already started — skip this one on DraftKings</p>'
+    +'<div class="eng-dk-act"><label class="eng-dk-tick"><input type="checkbox" disabled> Placed</label></div></div>'
+  }
+  const lg=dkLeague(l.sport_key,l.sport)
+  return '<div class="eng-dk-row">'+head
+   +'<p class="eng-dk-guide">Tap <b>'+am(l.dk_american)+'</b> next to '+esc(l.selection)+'.</p>'
+   +'<p class="eng-dk-stake">Stake: <b>'+dollars0(l.stake)+'</b> — type this in the bet slip</p>'
+   +'<a class="eng-dk-link" href="'+lg.url+'" target="_blank" rel="noopener">Open '+esc(lg.label)+' on DraftKings</a>'
+   +'<div class="eng-dk-act"><label class="eng-dk-tick"><input type="checkbox" '+(m.placed?'checked':'')+' onchange="Engine.dkTick('+l.pick_id+',this.checked)"> Placed</label>'
+   +'<span class="eng-dk-got" id="dk-got-'+l.pick_id+'"'+(m.placed?'':' hidden')+'><label>Price you got <input type="text" inputmode="text" placeholder="+344 / -110" value="'+(m.got_price!=null?am(m.got_price):'')+'" onchange="Engine.dkGot('+l.pick_id+',this.value)"></label></span></div></div>'
+ }
+ const DK_GUIDE='<details class="eng-dk-guidebox"><summary>First time on DraftKings? Here’s how a bet goes in</summary><ol>'
+  +'<li>Open the sport’s page from the link on any line below.</li>'
+  +'<li>Find the game and tap the odds number next to our pick’s name — that drops it into your bet slip (the counter at the bottom of the DK app).</li>'
+  +'<li>Open the bet slip, and type the stake from this sheet into the stake box for that bet.</li>'
+  +'<li>Check the “to win” number looks sane, then tap Place bet.</li>'
+  +'<li>Come back here and tick Placed, and type the price you actually got if it changed.</li></ol></details>'
+ function dkSheetHTML(){
+  const lines=dkLines(),marks=dkMarks()
+  return '<div class="eng-dk">'
+   +'<div id="dkHead">'+dkHeadHTML(lines,marks)+'</div>'
+   +'<p class="eng-dk-note">This list doesn’t place anything. You place each bet yourself in DraftKings.</p>'
+   +'<p class="eng-dk-note">Every bet here is a moneyline: you’re just picking who wins the game. The + number is what a $100 bet would profit; you don’t need to do any math, DK shows your exact payout before you confirm.</p>'
+   +DK_GUIDE
+   +lines.map(l=>dkRowHTML(l,marks)).join('')
+   +'<p class="eng-dk-caution">DraftKings will offer you extra bets and boosts while you place these. Ignore all of it. Place only what’s on this sheet.</p>'
+   +'</div>'
+ }
+ function dkOpen(kind,id){
+  dkCtx=kind==='gen'?{kind:'gen'}:{kind:'slip',id}
+  popup('Take to DraftKings',dkSheetHTML(),true)
+ }
+ function dkRefreshHead(){
+  const h=el('dkHead');if(h)h.innerHTML=dkHeadHTML(dkLines(),dkMarks())
+ }
+ function dkTick(pickId,on){
+  const cur={...(dkMarks()[pickId]||{placed:false,got_price:null})}
+  cur.placed=!!on
+  dkSetMark(pickId,cur)
+  const got=el('dk-got-'+pickId);if(got)got.hidden=!on
+  dkRefreshHead()
+  dkSave(pickId,cur)
+  if(typeof active!=='undefined'&&active==='engine'&&bbTab==='results')render()
+ }
+ function dkGot(pickId,v){
+  const raw=String(v||'').trim()
+  const cur={...(dkMarks()[pickId]||{placed:false,got_price:null})}
+  if(!raw){cur.got_price=null}
+  else{
+   const n=Number(raw.replace('+',''))
+   if(!Number.isInteger(n)||Math.abs(n)<100){
+    notify('Enter the price like +344 or -110.')
+    const inp=el('dk-got-'+pickId)?.querySelector('input')
+    if(inp)inp.value=cur.got_price!=null?am(cur.got_price):''
+    return
+   }
+   cur.got_price=n
+  }
+  dkSetMark(pickId,cur)
+  dkSave(pickId,cur)
+  if(typeof active!=='undefined'&&active==='engine'&&bbTab==='results')render()
+ }
+ // The Paper results card's quiet handoff line: how much of
+ // this slip the owner actually put on DraftKings, and — once
+ // every line carries a got price — how those prices compared
+ // with the slip's, in plain words.
+ function dkCardNote(s){
+  const dk=s.dk||{}
+  const ticked=s.lines.filter(l=>dk[l.pick_id]&&dk[l.pick_id].placed).length
+  if(!ticked)return ''
+  let h='<div class="eng-dkcard">DraftKings: '+ticked+' of '+s.lines.length+' placed'
+  const priced=s.lines.filter(l=>dk[l.pick_id]&&dk[l.pick_id].got_price!=null)
+  if(s.lines.length&&priced.length===s.lines.length){
+   const avg=priced.reduce((a,l)=>{const g=dec(dk[l.pick_id].got_price),o=dec(l.odds_american);return a+(g&&o?(g-o)/o*100:0)},0)/priced.length
+   h+=' · Got prices '+(Math.abs(avg)<0.5?'matched the slip’s':avg<0?'averaged '+Math.abs(avg).toFixed(0)+'% worse than the slip’s':'averaged '+avg.toFixed(0)+'% better than the slip’s')
+  }
+  return h+'</div>'
+ }
+
  // Grading by join: the feed's settled list carries the outcome
  // per pick_id; a slip line's return is computed at the SLIP's
  // own stake and the price on the line — never the engine's.
@@ -719,6 +893,7 @@ const Engine=(()=>{
   if(gen.leftover>0)body+='<div class="eng-slipmore">'+dollars(gen.leftover)+' left over. No additional stake fits the current picks.</div>'
   body+='<div id="engSlipTotals" aria-live="polite">'+slipTotalsHTML(gen)+'</div>'
   body+='<div id="engPlaceActions">'+placeRowHTML(gen)+'</div>'
+  body+='<div class="eng-placerow eng-dkbtnrow"><button type="button" class="btn full" onclick="Engine.dkOpenGen()">Take to DraftKings</button></div>'
   body+='<p class="eng-slipnote">Paper only. Results update daily at noon.</p>'
   return body
  }
@@ -1001,13 +1176,17 @@ const Engine=(()=>{
   // Removal (fork change: an accident undo, offered only while
   // every line is still pending — the endpoint enforces the
   // same rule — and confirmed inline, never one-tap final.)
-  let foot=''
+  // The DraftKings handoff button is always on the card: the
+  // sheet is a checklist for the human, independent of how
+  // the paper grading is going.
+  let foot='<div class="eng-slipcard-foot"><button type="button" class="btn tiny" onclick="Engine.dkOpenSlip(\''+s.id+'\')">Take to DraftKings</button></div>'
   if(g.settled===0){
-   foot=slipConfirmId===s.id
+   foot+=slipConfirmId===s.id
     ?'<div class="eng-slipcard-foot eng-confirmrow"><span>Remove this slip?</span><button type="button" class="btn tiny" onclick="Engine.deleteSlip(\''+s.id+'\')">Remove</button><button type="button" class="btn tiny subtle" onclick="Engine.removeCancel()">Keep</button></div>'
     :'<div class="eng-slipcard-foot"><button type="button" class="btn tiny subtle" onclick="Engine.removeAsk(\''+s.id+'\')">Remove slip</button></div>'
   }
   return '<article class="eng-slipcard" id="eng-slip-'+s.id+'"><div class="eng-slipcard-head"><span><b>'+esc(placed)+'</b> · '+dollars(s.total_in)+' in</span><span class="eng-slipcard-status">'+esc(status)+'</span></div>'
+   +dkCardNote(s)
    +'<details><summary>See the bets</summary>'+rows+'</details>'+foot+'</article>'
  }
  function groupBlock(){
@@ -1351,7 +1530,7 @@ const Engine=(()=>{
   out+=lanesPanel()
   return out
  }
- return {view,mount,load,poolDetails,runPool,pickTop,poolToggle,amtSet,amtChip,splitSet,heroSlide,heroSlideEnd,slideMath,whyBet,morePicks,betsTab:setBetsTab,placeSlip,deleteSlip,viewPaperBets,dismissPlaced,removeAsk,removeCancel,poolSort,poolSport,poolWhen,poolTrials,explain,carMove,carGo,searchQ,simCard,addToSim,simShortlist,
+ return {view,mount,load,poolDetails,runPool,pickTop,poolToggle,amtSet,amtChip,splitSet,heroSlide,heroSlideEnd,slideMath,whyBet,morePicks,betsTab:setBetsTab,placeSlip,deleteSlip,viewPaperBets,dismissPlaced,removeAsk,removeCancel,dkOpenGen:()=>dkOpen('gen'),dkOpenSlip:id=>dkOpen('slip',id),dkTick,dkGot,poolSort,poolSport,poolWhen,poolTrials,explain,carMove,carGo,searchQ,simCard,addToSim,simShortlist,
          get tab(){return bbTab},get feed(){return feed},get pool(){return pool},get lastRun(){return pool.lastRun}}
 })()
 

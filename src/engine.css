@@ -250,6 +250,43 @@ main[data-page=engine]{--pop:var(--g);font-variant-numeric:tabular-nums}
 .eng-confirmrow{display:flex;align-items:center;gap:8px;font-size:.9rem}
 .eng-confirmrow span{margin-right:auto;color:var(--fg)}
 
+/* DraftKings handoff sheet (fork): a checklist in the modal —
+   totals up top, one row per bet with the price to tap, the
+   stake to type, the league link, the Placed tick and the
+   got-price field. Started bets are visibly dead rows. */
+.eng-dkbtnrow{margin-top:8px}
+#modal:has(.eng-dk){max-height:88dvh;overscroll-behavior:contain}
+.eng-dk{--pop:var(--g);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.eng-dk-totals{border-top:0;padding-top:2px}
+.eng-dk-skipnote{color:var(--soft);font-size:.9rem;line-height:1.45;margin:8px 0 0}
+.eng-dk-skipnote b{color:var(--fg)}
+.eng-dk-progress{font-weight:650;font-size:.95rem;margin:10px 0 0}
+.eng-dk-note{color:var(--soft);font-size:.92rem;line-height:1.5;margin:10px 0 0}
+.eng-dk-guidebox{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:4px 12px}
+.eng-dk-guidebox summary{cursor:pointer;font-weight:650;font-size:.95rem;padding:9px 0}
+.eng-dk-guidebox ol{margin:2px 0 12px;padding-left:20px;display:grid;gap:7px}
+.eng-dk-guidebox li{font-size:.92rem;line-height:1.5;color:var(--soft)}
+.eng-dk-guidebox li::marker{color:var(--pop);font-weight:700}
+.eng-dk-row{border-top:1px solid var(--line);padding:13px 0 12px;margin-top:13px}
+.eng-dk-main{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;font-size:1rem}
+.eng-dk-main small{color:var(--soft)}
+.eng-dk-due{margin-left:auto;color:var(--m);font-size:.8rem;white-space:nowrap}
+.eng-dk-guide,.eng-dk-stake{font-size:.94rem;line-height:1.45;margin:7px 0 0;color:var(--soft)}
+.eng-dk-guide b,.eng-dk-stake b{color:var(--fg)}
+.eng-dk-link{display:inline-block;margin-top:8px;color:var(--pop);font-weight:650;font-size:.94rem}
+.eng-dk-act{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px}
+.eng-dk-tick{display:inline-flex;align-items:center;gap:8px;font-weight:650;font-size:.95rem;cursor:pointer;min-height:40px;flex:none;white-space:nowrap}
+.eng-dk-tick input{width:21px;height:21px;accent-color:var(--pop);flex:none}
+.eng-dk-tick input:disabled{opacity:.45}
+.eng-dk-got label{display:inline-flex;align-items:center;gap:8px;color:var(--soft);font-size:.9rem}
+.eng-dk-got input{width:118px;background:var(--ds-glass);border:1px solid var(--line);border-radius:9px;padding:8px 9px;color:var(--fg);font-weight:650;font-size:.95rem}
+.eng-dk-got input:focus{outline:2px solid var(--pop);outline-offset:1px}
+.eng-dk-got[hidden]{display:none}
+.eng-dk-started{opacity:.62}
+.eng-dk-skipmsg{color:var(--red,#e5484d);font-weight:650;font-size:.94rem;margin:8px 0 0}
+.eng-dk-caution{border-top:1px solid var(--line);margin-top:15px;padding-top:12px;color:var(--soft);font-size:.92rem;line-height:1.5}
+.eng-dkcard{margin-top:7px;color:var(--soft);font-size:.88rem}
+
 .eng-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 @media(min-width:721px){.eng-tiles{gap:18px}}
 .eng-splitrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:12px}
