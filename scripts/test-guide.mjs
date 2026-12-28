@@ -10,12 +10,13 @@ for(const [id,book] of books){
   assert.ok(book.resolve('Sport basics')?.[1],id)
   assert.equal(book.resolve('Matchup factors')[0],'What shapes the forecast')
  }
- for(const term of ['How to read FightLab','American odds','Fair odds','Spread','Moneyline','Weather change','Weather market','Weather DK','pp','Push','Bankroll','ROI','Bet slip','Total','Model vs DK','Wind · mph','Temp.','Precip.','Hour · ET']){
+ for(const term of ['How to read BetLab','How to read FightLab','American odds','Fair odds','Spread','Moneyline','Weather change','Weather market','Weather DK','pp','Push','Bankroll','ROI','Bet slip','Total','Model vs DK','Wind · mph','Temp.','Precip.','Hour · ET']){
   assert.ok(book.resolve(term)?.[1],id+' / '+term)
  }
  for(const {definition:[title,body]} of book.entries){
   assert.ok(title&&body?.length>15,id+' / '+title)
   assert.doesNotMatch(body,/undefined|\[object Object\]|NaN/)
+  assert.doesNotMatch(title+' '+body,/\bFightLab\b/i)
  }
 }
 assert.equal(books.get('nba').resolve('PPG')[0],'Points scored')

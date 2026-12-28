@@ -5,12 +5,10 @@ Read it before changing anything on this branch.
 
 ## What this branch is
 
-- This branch (`betlab`) is Sarosh's **v41 app** (upstream commit `84d744d`)
-  **plus Chip's feature layer**: the betting-engine integration described
-  below. It is the single source of truth for the integrated site.
-- `main` is Sarosh's original line and is **untouched** by the feature
-  layer. Nothing here should be merged into `main` casually; the two lines
-  meet only through this branch.
+- `betlab` is the shared integration branch for BetLab and FightLab.
+  Both `betlab` and `main` should point to the same tested release commit.
+  Follow the shared release instructions in README.md. Preserve concurrent
+  edits and never force either branch to match the other.
 - Everything the feature layer added or changed is marked in the code with
   comments containing the word **"Fork"** (e.g. `// Fork (BetLab): ...`,
   `// -- ... (fork change: ...)`). Search for `Fork` / `fork` before
@@ -170,17 +168,12 @@ a token, a cookie, or a deploy config containing one.
 - **Do not rebuild the features themselves** (Best Bets generation, slip
   maths, the slips API, the gate) and do not fork this branch into a
   second version of the site.
-- **Do not deploy.** Deployment is Chip's side only, because the deploy
-  carries the PIN bindings and storage configuration that must never
-  enter git. Commit UI work to this branch and say when it is ready.
-- **Run the test suites** (`scripts/test-*.mjs`) before calling work
-  done, and report which pass. Current baseline on this branch:
-  **69/70** — `test-gate` and `test-profile-home` pass again since
-  Sarosh's polish commit; the one known non-pass is
-  `test-live-coverage` (CLI args). `test-sports-ui` is occasionally
-  flaky under parallel load. New failures beyond this baseline are
-  regressions; the baseline itself is not yours to fix silently —
-  flag it.
+- **Publishing.** Chip manages yourbetlab.com. Publish the matching FightLab
+  build separately using its existing Site ID, audience and bindings.
+  Keep the credentials and private storage of each host separate.
+- **Run the test suites** (`scripts/test-*.mjs`) before release and report
+  failures. The network check takes an explicit argument, for example
+  `node scripts/test-live-coverage.mjs all`.
 
 ## Assets
 

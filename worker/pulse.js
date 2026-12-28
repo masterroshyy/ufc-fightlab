@@ -3,10 +3,27 @@
 const PulseStore=(()=>{
  const leagues=new Map([{id:'ufc',label:'UFC'},...sportLeagues].map(c=>[c.id,c]))
  const boardStamp=(id,data)=>id==='ufc'?data?.updated:data?.checked
- const winner=g=>g.state!=='post'||g.cancelled||g.dateOnly&&g.a.winner==null?null:
-  g.a.winner===true?'a':g.b.winner===true?'b':
-  !Number.isFinite(g.a.score)||!Number.isFinite(g.b.score)?null:
-  g.a.score===g.b.score?'draw':g.a.score>g.b.score?'a':'b'
+ // League picks and watches use the same result evidence as the forecast
+ // archive. Advancement flags and raw run totals can reverse a decision.
+ function winner(g,c){
+  if(g.state!=='post'||g.canceled||LeagueModel.voidResult(g)||LeagueModel.regulationMissing(g,c))return null
+  const {a,b}=g
+  if(a.winner===true&&b.winner===true)return null
+  const declared=LeagueModel.declaredWinner(a,b,c)
+  if(c.kind==='cricket'||!Number.isFinite(a.score)||!Number.isFinite(b.score)){
+   return declared==null?null:declared===0?'a':'b'
+  }
+  if(g.dateOnly&&a.winner==null&&b.winner==null)return null
+  if(a.score===b.score){
+   if(['soccer','rugby'].includes(c.kind))return 'draw'
+   return declared==null&&['football','baseball','boxing'].includes(c.kind)?'draw':null
+  }
+  const result=a.score>b.score?0:1
+  if(declared!=null&&declared!==result)return null
+  return result===0?'a':'b'
+ }
+ const withdrawn=g=>g.canceled||g.cancelled||g.void||/cancel|postpon|abandon|withdraw|scrapped|no contest|no result|retir|void|walk.?over|\bw\/o\b/i.test(g.status||'')
+ const unavailable=g=>g.closed||g.dateOnly||withdrawn(g)||g.state&&g.state!=='pre'||/in progress|^final/i.test(g.status||'')
  const allowed=['a','b','draw','spreadA','spreadB','over','under']
  const fresh=t=>Date.now()>=Date.parse(t)&&Date.now()-Date.parse(t)<180000
  const valid=n=>Number.isInteger(n)&&Math.abs(n)>=100&&Math.abs(n)<=100000
@@ -34,23 +51,40 @@ const PulseStore=(()=>{
    const observed=Date.now()
    return bouts.concat([...data.cards||[],...data.remaining||[]].flatMap(c=>c.fights.filter(f=>!bouts.some(s=>s.id===String(f.id)&&s.card===c.id)).map(f=>{
     const clock=BoutTiming.inspect(data,c,f,observed)
-    const q=clock.eligible(f.asof)&&f.book==='DraftKings'&&f.odds?.length===2&&f.odds.every(valid)?
+    // A live card can still have a separately timed, upcoming bout.
+    // Only the per-bout clock may extend price eligibility past card start.
+    const during=data.remaining?.includes(c)&&Date.parse(c.date)<=observed
+    const closed=!!(unavailable(f)||withdrawn(c)||c.closed||c.dateOnly||
+     (during?c.state&&c.state!=='in'||/^final/i.test(c.status||''):unavailable(c)))
+    const q=!closed&&clock.eligible(f.asof)&&f.book==='DraftKings'&&f.odds?.length===2&&f.odds.every(valid)?
      {a:f.odds[0],b:f.odds[1],asof:f.asof}:null
-    return {league,id:String(f.id),home:f.a,away:f.b,start:c.date,card:c.id,state:'pre',boutStart:clock.boutStart,q}
+    return {league,id:String(f.id),home:f.a,away:f.b,start:c.date,card:c.id,state:'pre',boutStart:clock.boutStart,closed,q}
    })))
   }
+  // A cancellation may arrive separately from the board. Match its
+  // scheduled time so a rescheduled fixture can still open.
+  const cancelled=new Set((Array.isArray(data.cancelled)?data.cancelled:[]).map(g=>g.id+'|'+g.start))
   if(['racing','golf'].includes(leagues.get(league)?.kind))return (data.events||[]).filter(g=>g.name&&g.id).map(g=>{
    const list=(g.field||[]).filter(x=>x.name&&x.id),leaders=list.filter(t=>Number(t.rank)===1)
-   return {league,id:String(g.id),home:g.name,away:'',start:g.start,field:true,state:g.state,status:g.status,checked:g.checked||data.checked,
+   const removed=withdrawn(g)||cancelled.has(g.id+'|'+g.start)
+   // For fields with no time, the conservative date cutoff below applies.
+   const closed=!!(removed||g.closed||g.state!=='pre'||/in progress|^final/i.test(g.status||''))
+   return {league,id:String(g.id),home:g.name,away:'',start:g.start,field:true,closed,state:g.state,status:g.status,checked:g.checked||data.checked,
     cutoff:g.dateOnly?Date.parse(g.start.slice(0,10)+'T00:00Z')-14*3600000:Date.parse(g.start),
-    winner:g.state==='post'&&leaders.length===1?'entrant:'+leaders[0].id:null,score:leaders.map(x=>x.name).slice(0,3).join(' / ')||g.status||'Awaiting standings',
-    entries:g.state==='pre'?list.map(t=>({key:'entrant:'+t.id,name:t.name})):[]}
+    winner:!removed&&g.state==='post'&&leaders.length===1?'entrant:'+leaders[0].id:null,score:leaders.map(x=>x.name).slice(0,3).join(' / ')||g.status||'Awaiting standings',
+    entries:!closed?list.map(t=>({key:'entrant:'+t.id,name:t.name})):[]}
   })
-  return [...data.games||[],...data.history||[]].filter(g=>g.a&&g.b).map(g=>({
-   league,id:String(g.id),home:g.a.name,away:g.b.name,start:g.start,state:g.state,score:g.state!=='pre'&&g.a.score!=null&&g.b.score!=null?g.a.score+' – '+g.b.score:'',
-   status:g.status,checked:g.checked||data.checked,winner:winner(g),
-   q:g.odds?.book==='DraftKings'&&BoutTiming.available(g)&&BoutTiming.available(g.odds)&&data.origin!=='saved'&&!data.stale&&!g.dateOnly?g.odds:null
-  }))
+  const config=leagues.get(league)
+  return [...data.games||[],...data.history||[]].filter(g=>g.a&&g.b).map(g=>{
+   const removed=cancelled.has(g.id+'|'+g.start)
+   const closed=removed||unavailable(g)
+   return {
+    league,id:String(g.id),home:g.a.name,away:g.b.name,start:g.start,state:g.state,closed,
+    score:g.state!=='pre'&&g.a.score!=null&&g.b.score!=null?g.a.score+' – '+g.b.score:'',
+    status:g.status,checked:g.checked||data.checked,winner:removed?null:winner(g,config),
+    q:!closed&&g.odds?.book==='DraftKings'&&BoutTiming.available(g)&&BoutTiming.available(g.odds)&&data.origin!=='saved'&&!data.stale?g.odds:null
+   }
+  })
  }
  async function saved(b,id){
   if(id!=='ufc')return (await read(b,'sport-v1/'+id+'/board/latest'))?.data
@@ -62,7 +96,7 @@ const PulseStore=(()=>{
  }
  function matchQuote(g,w){
   const q=g?.q
-  if(!g||g.state!=='pre'||!(Date.parse(g.boutStart||g.start)>Date.now())||!q||!fresh(q.asof)||!valid(q[w.key]))return
+  if(!g||g.closed||g.state!=='pre'||!(Date.parse(g.boutStart||g.start)>Date.now())||!q||!fresh(q.asof)||!valid(q[w.key]))return
   if(!allowed.includes(w.key)||(['spreadA','spreadB','over','under'].includes(w.key)&&!Number.isFinite(w.line))||line(q,w.key)!==w.line)return
   return {price:q[w.key],at:q.asof}
  }
@@ -206,6 +240,7 @@ const PulseStore=(()=>{
   if(!g||g.state==='post')return json({error:'Refresh the latest slate to verify this matchup.'},409)
   const item={id:g.id,home:g.home,away:g.away,league:g.league,start:g.start,card:g.card,account,owner,key:x.key,created:now()}
   if(part==='pick'){
+   if(g.closed)return json({error:'Pick unavailable.'},400)
    if(g.field){
     const chosen=g.entries.find(p=>p.key===x.key)
     if(!chosen||g.entries.length<2||!(g.cutoff>Date.now()))return json({error:'Entry unavailable.'},400)

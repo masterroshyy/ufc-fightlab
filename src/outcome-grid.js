@@ -114,7 +114,7 @@ const OutcomeGrid=(()=>{
   }
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob(['\ufeff'+data.join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  a.download=whole?'FightLab-outcomes.csv':'FightLab-outcomes-'+(start+1)+'-'+end+'.csv'
+  a.download=whole?'BetLab-outcomes.csv':'BetLab-outcomes-'+(start+1)+'-'+end+'.csv'
   document.body.appendChild(a);a.click();a.remove()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }

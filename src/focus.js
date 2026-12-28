@@ -228,7 +228,7 @@ const MatchFocus=(()=>{
   shell=document.createElement('dialog')
   shell.id='mf-dialog';shell.dataset.highlight='0'
   shell.setAttribute('aria-label','Matchup focus')
-  shell.innerHTML='<section id="mf-screen"><div class="mf-shell"><div class="mf-nav"><div><strong>FIGHTLAB</strong><b id="mf-name"></b><span id="mf-updated"></span></div><div><button id="mf-expand" onclick="MatchFocus.expand()">Fullscreen</button><button aria-label="Close focus" onclick="MatchFocus.clear()" autofocus>Close ×</button></div></div><div id="mf-content"></div></div></section>'
+  shell.innerHTML='<section id="mf-screen"><div class="mf-shell"><div class="mf-nav"><div><strong>BETLAB</strong><b id="mf-name"></b><span id="mf-updated"></span></div><div><button id="mf-expand" onclick="MatchFocus.expand()">Fullscreen</button><button aria-label="Close focus" onclick="MatchFocus.clear()" autofocus>Close ×</button></div></div><div id="mf-content"></div></div></section>'
   document.body.appendChild(shell)
   if(!el('mf-screen').requestFullscreen||document.fullscreenEnabled===false)el('mf-expand').hidden=true
   document.documentElement.classList.add('mf-open')

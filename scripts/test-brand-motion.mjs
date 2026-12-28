@@ -4,13 +4,18 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {logo,icon} from '../src/brand.mjs'
 
+const brand=process.env.LAB_BRAND??'BetLab',fight=brand==='FightLab'
 const compact=logo(true), full=logo()
 const css=readFileSync(new URL('../src/brand.css',import.meta.url),'utf8')
-assert.match(compact,/role="img" aria-label="BetLab"/)
-assert.match(compact,/viewBox="0 0 360 100"/)
+assert(compact.includes('role="img" aria-label="'+brand+'"'))
+assert(compact.includes('viewBox="0 0 '+(fight?435:360)+' 100"'))
 assert.doesNotMatch(compact,/fl-(iris|sweep|scroll|tip)\b|stroke-dash|<animate|<script|clipPath/)
 assert.equal(compact.match(/<path transform="rotate\(/g).length,6)
-assert.match(full,/viewBox="0 0 389 100"/)
+assert(full.includes('viewBox="0 0 '+(fight?464:389)+' 100"'))
+for(const mark of [compact,full]){
+ assert.equal(mark.includes('M0 32V9Q0 0 9 0H33'),fight)
+ assert.equal(mark.includes('M51 0H81V6H54'),!fight)
+}
 assert.equal(full.match(/class="fl-iris"/g).length,5)
 assert.doesNotMatch(icon,/animation|@keyframes|fl-compact/)
 assert.equal((icon.match(/<path transform="rotate\(/g)||[]).length,2)
@@ -36,4 +41,4 @@ for(let i=1;i<frames.length;i++){
  const speed=Math.hypot(x-a,y-b)/(t-u)
  assert(Math.abs(speed-3.115)<.005,'Constant perimeter speed')
 }
-console.log('Compact BetLab logo checked for loop continuity, price tracking, uniform spark speed, motion preferences and entry pause.')
+console.log('Compact '+brand+' logo checked for loop continuity, price tracking, uniform spark speed, motion preferences and entry pause.')

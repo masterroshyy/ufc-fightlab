@@ -25,13 +25,21 @@ const ArenaStore=(()=>{
  }
  async function slate(b,id,data){
   data||=await source(b,id)
-  const seen=new Set()
-  const cancelled=g=>g.cancelled||g.dateOnly||/cancel|abandon|postpon|withdraw|scrapped/i.test(g.status||'')
-  const blocked=new Set([...(data.games||[]),...(Array.isArray(data.history)?data.history:[]),...(data.cards||[]).flatMap(c=>c.fights||[])].filter(cancelled).map(x=>String(x.id)))
-  return PulseStore.fixtures(id,data).filter(x=>{
-   if(blocked.has(x.id))return false
-   if(seen.has(x.id)||x.field||!x.home||!x.away||x.home===x.away||x.state!=='pre'||!(Date.parse(x.start)>Date.now())||x.dateOnly)return false
-   seen.add(x.id);return true
+  // Share eligibility checks so blind votes and Beat the Model agree on
+  // cancellations, duplicate listings and missing participant names.
+  const fixtures=PulseStore.fixtures(id,data)
+  const blocked=new Set(),seen=new Map()
+  for(const g of data.games||[])if(challengeVoid(g)||g.dateOnly||/postpon/i.test(g.status||''))blocked.add(String(g.id))
+  for(const g of fixtures){
+   if(g.closed||g.state!=='pre'||challengeVoid(g)||seen.has(g.id)&&!sameGame(g,seen.get(g.id)))blocked.add(g.id)
+   seen.set(g.id,g)
+  }
+  const ok=s=>typeof s==='string'&&s.trim()&&!/^(tbd|tba|unknown|to be determined|undefined|null)$/i.test(s.trim())
+  return fixtures.filter(x=>{
+   if(blocked.has(x.id)||x.field||x.home===x.away||!(Date.parse(x.start)>Date.now()))return false
+   if(![x.id,x.home,x.away].every(ok))return false
+   blocked.add(x.id)
+   return true
   }).slice(0,120).map(({league,id,home,away,start,card,q})=>({league,id,home,away,start,card,q:data.origin==='saved'?null:q}))
  }
  function grade(x,rows,archive){
@@ -108,22 +116,8 @@ const ArenaStore=(()=>{
    for(const ev of await base('irl-seed/'+league))archive.events['event:'+ev.id]=ev
   }
   const games=await slate(b,league,data)
-  const blocked=new Set(),seen=new Map()
-  for(const g of PulseStore.fixtures(league,data)){
-   if(g.state!=='pre'||challengeVoid(g)||seen.has(g.id)&&!sameGame(g,seen.get(g.id)))blocked.add(g.id)
-   seen.set(g.id,g)
-  }
-  // Pulse projects unscored market bouts as pre even if a card was cancelled.
-  if(league==='ufc'){
-   const unavailable=g=>challengeVoid(g)||g.state&&g.state!=='pre'||/postpon|in progress|^final/i.test(g.status||'')
-   for(const c of [...data.cards||[],...data.remaining||[]])for(const f of c.fights||[]){
-    if(unavailable(c)||unavailable(f))blocked.add(String(f.id))
-   }
-  }else for(const g of data.games||[])if(challengeVoid(g))blocked.add(String(g.id))
-  const ok=s=>typeof s==='string'&&s.trim()&&!/^(tbd|tba|unknown|to be determined|undefined|null)$/i.test(s.trim())
   const list=[]
   for(const {q,...game} of games){
-   if(blocked.has(game.id)||cancelledCall(data,game)||![game.id,game.home,game.away].every(ok))continue
    const bench=challengeModel(game,archive)
    if(bench)list.push({game,bench})
   }

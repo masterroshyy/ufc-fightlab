@@ -1,6 +1,6 @@
 const HelpWeather=(add,match)=>{
  add('Indoor matchup factors','Matchup factors','Check the venue, time between games and any reported absences. Use a what-if to test how a change might affect the estimated result. Weather stays out of a covered event.')
- add('Weather & factors|Game weather','Game-time weather','The forecast covers the opening hours at the venue. When the field is exposed, FightLab may adjust scoring estimates for conditions. It never changes the quoted sportsbook prices.')
+ add('Weather & factors|Game weather','Game-time weather','The forecast covers the opening hours at the venue. When the field is exposed, BetLab may adjust scoring estimates for conditions. It never changes the quoted sportsbook prices.')
  add('Temperature|Temp.|Temperature °F|Window average','Air temperature','Degrees Fahrenheit near the venue. The average uses the hours listed below. A stadium can feel different at field level.','In baseball, warmer air can help a ball travel farther. In football, cold is flagged without a separate scoring penalty.')
  add('Wind|Wind · mph|Sustained|Gusts|Wind speed','Wind speed','Sustained wind is the steadier wind, measured in miles per hour. Gusts are short bursts. The compass letters show where the wind comes from.','In football, stronger wind can make long passes and kicks harder. The model counts sustained wind once.')
  add('Peak chance|Precip.|Precipitation|Rain|Snow','Chance or amount?','A percentage is the chance of precipitation during that hour. Millimeters measure the expected amount of water. Peak chance is the highest hourly probability shown.','99% means precipitation is very likely. It could still be light. When the amount is unknown, the model skips that adjustment.')
@@ -16,7 +16,7 @@ const HelpWeather=(add,match)=>{
  add('Weather DK','DraftKings comparison','DK means DraftKings. The top rows show the sportsbook’s total and spread. On probability rows, this column shows the offered American odds.','At +150, a winning $10 earns $15 profit. At −200, it earns $5. Both also return your $10 stake.')
  add('Time since last recorded start|Days of rest|Rest','Time between starts','The number of days between each side’s last recorded start and this event. Less time can mean less recovery. Missing or intervening games can leave this unknown.','This is context. It does not automatically add points to either side.')
  add('Player availability|Injury report|Reported absences','Who might miss the game?','Out means the player is expected to miss the game. Questionable means their status is uncertain. Check the report time and the final lineup.','Absences are shown for context. You can test their effect with a what-if adjustment.')
- add('Weather source','Forecast source','Stadium uses mapped venue coordinates. A city estimate uses the surrounding area. Checked shows when FightLab retrieved the forecast. Conditions can change before play.')
+ add('Weather source','Forecast source','Stadium uses mapped venue coordinates. A city estimate uses the surrounding area. Checked shows when BetLab retrieved the forecast. Conditions can change before play.')
  add('Weather settings','Testing changes','Change one input at a time and watch the adjusted column. An open roof is required for weather to affect the numbers. Reset to model restores the automatic settings.')
 }
 const HelpExamples=(()=>{

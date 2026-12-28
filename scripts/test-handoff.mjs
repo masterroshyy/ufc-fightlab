@@ -160,3 +160,78 @@ test('Overlapping edits in one KV worker return a conflict and allow retry',asyn
  assert.equal((await patch(101)).status,200)
  assert.deepEqual(Object.keys(doc.slips[0].dk),['100','101'])
 })
+test('A game entering the next 48 hours refreshes the slip even when the original list was empty',async()=>{
+ const picks=[{...feed.picks[0],starts_at:new Date(start+48*3600000+1000).toISOString()}]
+ const {E,advance}=await open({picks})
+ E.poolWhen('2days')
+ const selection='data-kind="slip" data-id="100"'
+ assert.ok(!E.view().includes(selection))
+ advance(1000)
+ assert.ok(E.view().includes(selection),'Game became eligible at the boundary')
+})
+test('Tonight rolls forward at Eastern midnight without changing filters',async()=>{
+ const picks=[feed.picks[0]]
+ const {E,advance}=await open({picks})
+ E.poolWhen('tonight')
+ const selection='data-kind="slip" data-id="100"'
+ assert.ok(!E.view().includes(selection))
+ advance(7*3600000)
+ assert.ok(E.view().includes(selection),'New Eastern day includes its scheduled evening game')
+})
+test('This week includes the next day of games after the calendar rolls over',async()=>{
+ const picks=[{...feed.picks[0],starts_at:new Date(start+7*86400000).toISOString()}]
+ const {E,advance}=await open({picks})
+ E.poolWhen('week')
+ const selection='data-kind="slip" data-id="100"'
+ assert.ok(!E.view().includes(selection))
+ advance(7*3600000)
+ assert.ok(E.view().includes(selection))
+})
+test('Newly eligible picks require review before saving a revised paper slip',async()=>{
+ const picks=[feed.picks[0],{...feed.picks[1],starts_at:new Date(start+48*3600000+1000).toISOString()}]
+ const {E,requests,advance}=await open({picks})
+ E.poolWhen('2days')
+ assert.ok(!element('main').innerHTML.includes('data-kind="slip" data-id="101"'))
+ advance(1000)
+ const placing=E.placeSlip()
+ await flush()
+ if(requests.length)requests[0].reply({})
+ await placing
+ assert.equal(requests.length,0)
+ assert.ok(element('main').innerHTML.includes('data-kind="slip" data-id="101"'))
+})
+test('Six older opponents cannot hide an upcoming pick in Best Bets search',async()=>{
+ const upcoming=feed.picks[6]
+ const past=feed.picks.slice(0,6).map(p=>({...p,opponent:upcoming.selection,starts_at:new Date(start-1).toISOString()}))
+ const {E}=await open({picks:[...past,upcoming]})
+ E.searchQ(upcoming.selection)
+ const hits=element('engSearchOut').innerHTML
+ assert.equal(hits.match(/data-id="(\d+)"/)?.[1],String(upcoming.pick_id))
+ assert.equal((hits.match(/data-kind="pick"/g)||[]).length,6)
+})
+test('Custom amounts show leftover cents without changing any paper stake',async()=>{
+ const {E,requests}=await open()
+ const save=async amount=>{
+  E.amtSet(amount)
+  const placing=E.placeSlip()
+  await flush()
+  const req=requests.at(-1)
+  req.reply({})
+  await placing
+  return req.body
+ }
+ const whole=await save(102)
+ const custom=await save('102.85')
+ assert.equal(requests.length,2)
+ assert.deepEqual(custom,whole)
+ assert.equal(custom.total_in,100)
+ assert.ok(custom.lines.every(l=>l.stake>=5&&l.stake%5===0))
+ assert.ok(E.view().includes('$2.85 left over.'))
+})
+test('Invalid custom amounts cannot create negative or infinite budgets',async()=>{
+ const {E}=await open()
+ for(const input of ['-7.55','1e309']){
+  E.amtSet(input)
+  assert.ok(E.view().includes('$0.00 left over.'))
+ }
+})

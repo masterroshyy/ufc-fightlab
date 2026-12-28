@@ -102,7 +102,7 @@ const IRL=(()=>{
   if(typeof ProfitDesk!=='undefined')ProfitDesk.mount(false)
   if(typeof DKCards!=='undefined')DKCards.mount(false)
   const title=code?'Compare to IRL':'Results archive'
-  document.title=title+' • FightLab'
+  document.title=title+' • BetLab'
   main.innerHTML='<div class="loading" role="status"><span></span>Checking results…</div>'
   window.scrollTo(0,0)
   const job=++seq

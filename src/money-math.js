@@ -62,6 +62,11 @@ const MoneyMath=(()=>{
   let stale=0,conflict=0
   const rows=fights.filter(f=>Date.parse(f.date)>now).map(f=>{
    const entries=new Map()
+   // A third source cannot resolve two conflicting live ESPN quotes.
+   if(f.dkMoneylineConflict){
+    entries.set('DraftKings',null)
+    conflict++
+   }
    const add=(q,own=false)=>{
     if(!q||q.id!==f.id||q.aid!==f.aid||q.bid!==f.bid||typeof q.book!=='string'||!q.book.trim()||!Array.isArray(q.odds)||q.odds.length!==2||!(own?q.odds.some(valid):q.odds.every(valid)))return
     if(!fresh(q.asof,now)){stale++;return}

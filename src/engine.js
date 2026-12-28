@@ -136,7 +136,7 @@ const Engine=(()=>{
  const GEN={step:5,min:5,maxBets:8}
  function genSlip(picks,amount){
   const A=Math.max(0,Math.floor(+amount||0))
-  const empty={lines:[],placed:0,leftover:A,allBack:0,stakes:new Map()}
+  const empty={lines:[],placed:0,leftover:amount,allBack:0,stakes:new Map()}
   if(!picks||!picks.length||A<GEN.min)return empty
   const qual=picks.map(p=>({p,ev:p.model_prob*p.odds_decimal-1}))
    .filter(x=>x.ev>0)
@@ -172,7 +172,9 @@ const Engine=(()=>{
   const stakes=new Map(lines.map(l=>[l.p.pick_id,l.stake]))
   const disp=[...lines].sort((a,b)=>(b.stake*(b.p.odds_decimal-1)-a.stake*(a.p.odds_decimal-1))||(b.ev-a.ev)||(a.p.pick_id-b.p.pick_id))
    .map(l=>({p:l.p,stake:l.stake,win:l.stake*(l.p.odds_decimal-1)}))
-  return {lines:disp,placed,leftover:A-placed,allBack:lines.reduce((a,l)=>a+l.stake*l.p.odds_decimal,0),stakes}
+  // Allocate from whole dollars as before. Return every unused cent.
+  const leftover=(Math.round(amount*100)-placed*100)/100
+  return {lines:disp,placed,leftover,allBack:lines.reduce((a,l)=>a+l.stake*l.p.odds_decimal,0),stakes}
  }
  // A started game is never placeable, so the generator's pool
  // drops any pick whose start time has passed at generation
@@ -182,11 +184,15 @@ const Engine=(()=>{
  // settling normally; only this pool changes. A pick with no
  // readable start time cannot be saved by the worker.
  const scheduled=p=>Number.isSafeInteger(p?.pick_id)&&p.pick_id>0&&Date.parse(p.starts_at)>Date.now()
+ const nextTwoDays=48*3600*1000
  let genCache={key:'',gen:null},visibleSlip=null
  function generation(){
   if(!feed)return {lines:[],placed:0,leftover:pool.amount,allBack:0,stakes:new Map()}
-  const key=[feed.generated_at,feed.picks.length,pool.amount,pool.sport,pool.when].join('|')
-  if(genCache.feed!==feed||genCache.key!==key||Date.now()>=genCache.expires){
+  // Calendar filters roll over at midnight in New York, even on DST days.
+  const now=Date.now()
+  const day=pool.when==='tonight'||pool.when==='week'?dayNumber(now):null
+  const key=[feed.generated_at,feed.picks.length,pool.amount,pool.sport,pool.when,day].join('|')
+  if(genCache.feed!==feed||genCache.key!==key||now>=genCache.expires){
    // The server rejects duplicate IDs. Keep exact repeats once and
    // omit ambiguous IDs instead of choosing a conflicting quote.
    const picks=new Map()
@@ -196,7 +202,17 @@ const Engine=(()=>{
    }
    const gen=genSlip([...picks.values()].filter(scheduled),pool.amount)
    const starts=gen.lines.map(l=>Date.parse(l.p.starts_at)).filter(Number.isFinite)
-   genCache={feed,key,gen,expires:Math.min(...starts)}
+   // A future game can enter the rolling window before any current pick
+   // starts. This also gives a previously empty slip a finite expiry.
+   let expires=Math.min(...starts)
+   if(pool.when==='2days'){
+    for(const p of feed.picks){
+     if(pool.sport!=='all'&&sportKeyOf(p)!==pool.sport)continue
+     const enters=Date.parse(p.starts_at)-nextTwoDays
+     if(enters>now&&enters<expires)expires=enters
+    }
+   }
+   genCache={feed,key,gen,expires}
   }
   return genCache.gen
  }
@@ -862,7 +878,7 @@ const Engine=(()=>{
   const t=new Date(p.starts_at).getTime();if(isNaN(t))return true
   const d=dayDiff(t)
   if(pool.when==='tonight')return d===0
-  if(pool.when==='2days')return d>=0&&t-Date.now()<=48*3600*1000
+  if(pool.when==='2days')return d>=0&&t-Date.now()<=nextTwoDays
   if(pool.when==='week')return d>=0&&d<=6
   return true
  }
@@ -902,7 +918,7 @@ const Engine=(()=>{
   }else{
    set=all.filter(p=>dstr(p.starts_at)===dstr(now));label='Tonight'
    if(set.length<3){
-    const h48=all.filter(p=>new Date(p.starts_at).getTime()<=now+48*3600*1000)
+    const h48=all.filter(p=>new Date(p.starts_at).getTime()<=now+nextTwoDays)
     if(h48.length>set.length){set=h48;label='Next 48 hours'}
    }
    if(!set.length){
@@ -1086,7 +1102,7 @@ const Engine=(()=>{
    <div class="eng-qrow"><h3 id="engBudget">${icon('tune',20)}Slip amount</h3><span class="eng-slideval" id="engSlideVal">${dollars(pool.amount)}</span></div>
    <div class="eng-field eng-herofield"><div class="eng-ctlrow">
     ${[50,100,200,400].map(n=>chip(pool.amount===n,'Engine.amtChip('+n+')','$'+n)).join('')}
-    <label class="eng-amt"><i>$</i><input type="number" inputmode="decimal" min="0" step="5" value="${pool.amount}" aria-label="Total amount to put in" onchange="Engine.amtSet(this.value)"></label>
+    <label class="eng-amt"><i>$</i><input type="number" inputmode="decimal" min="0" step="0.01" value="${pool.amount}" aria-label="Total amount to put in" onchange="Engine.amtSet(this.value)"></label>
    </div></div>
    ${slideRow(25,1000,5,pool.amount,'Total amount to put in')}
    <div class="eng-filterrow">
@@ -1174,7 +1190,14 @@ const Engine=(()=>{
   const out=el('engSearchOut');if(!out)return
   const q=String(v||'').trim().toLowerCase()
   if(q.length<2){out.innerHTML='';return}
-  const hits=searchIndex().filter(e=>(e.p.selection+' '+(e.p.opponent||'')+' '+(e.p.event||'')).toLowerCase().includes(q)).slice(0,6)
+  // Keep the six-result limit from hiding upcoming matchups behind older
+  // ledger entries. A search may match either side of a game.
+  const now=Date.now()
+  const upcoming=e=>Date.parse(e.p.starts_at)>now
+  const hits=searchIndex()
+   .filter(e=>(e.p.selection+' '+(e.p.opponent||'')+' '+(e.p.event||'')).toLowerCase().includes(q))
+   .sort((a,b)=>Number(upcoming(b))-Number(upcoming(a)))
+   .slice(0,6)
   out.innerHTML=hits.length?hits.map(e=>'<button type="button" class="eventrow" data-kind="'+esc(e.kind)+'" data-id="'+esc(e.id)+'" onclick="Engine.simCard(this.dataset.kind,this.dataset.id)">'+pairArt(e.p,24)+'<span class="eng-search-label"><b>'+esc(e.label)+'</b><small>'+esc(e.sub)+'</small></span><span><span class="green">Simulate</span></span></button>').join('')
    :note('Nothing priced matches that — search covers the engine’s current picks and its target-price passes only.')
  }
@@ -1508,7 +1531,11 @@ const Engine=(()=>{
  }
 
  // -- pool mode (bankroll-level what-if; the fight sim is untouched) --
- function amtSet(v){pool.amount=+v||0;resetPool();render()}
+ function amtSet(v){
+  const cents=Math.round(Number(v)*100)
+  pool.amount=Number.isSafeInteger(cents)&&cents>0?cents/100:0
+  resetPool();render()
+ }
  function amtChip(n){amtSet(n)}
 
  function poolSort(k){if(pool.sort===k)return;pool.sort=k;carPos=0;render()}
@@ -1649,7 +1676,7 @@ const Engine=(()=>{
    '<div class="eng-pool"><div class="eng-controls">'
    +'<div class="eng-field eng-poolfield"><span class="eng-flabel">Total pool</span><div class="eng-ctlrow">'
    +[100,200,400,1000].map(n=>'<button type="button" class="btn eng-chip" aria-pressed="'+(pool.amount===n)+'" onclick="Engine.amtChip('+n+')">$'+n+'</button>').join('')
-   +'<span class="eng-amt"><i>$</i><input type="number" min="0" step="50" value="'+pool.amount+'" aria-label="Total pool amount" onchange="Engine.amtSet(this.value)"></span></div></div>'
+   +'<span class="eng-amt"><i>$</i><input type="number" inputmode="decimal" min="0" step="0.01" value="'+pool.amount+'" aria-label="Total pool amount" onchange="Engine.amtSet(this.value)"></span></div></div>'
    +'<div class="eng-field"><span class="eng-flabel">Trials</span><select onchange="Engine.poolTrials(this.value)">'+opts([[1000,'1,000'],[10000,'10,000'],[100000,'100,000'],[1000000,'1,000,000']],pool.trials)+'</select></div>'
    +'<div class="eng-field"><span class="eng-flabel">Split</span><div class="eng-ctlrow">'+splitStepper()+'</div></div></div>'
    +poolSetRows()

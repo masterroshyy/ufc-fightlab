@@ -1,4 +1,18 @@
-# BetLab v43
+# BetLab and FightLab v43.0.2
+
+## Shared releases
+
+Both sites use the same source and package version. The default build uses BetLab artwork. Set `LAB_BRAND=FightLab` for the FightLab build and its tests. Only the displayed name and artwork change. Each host retains its own sign-in settings, sessions, storage and live feeds.
+
+1. Start with the latest `betlab` commit in the GitHub checkout. Commit the changes once and run the regression suite.
+2. Run `bash scripts/push-release.sh` to check both builds locally. Run it with `--push` to check and push the tested commit to both `betlab` and `main` together. It refuses a dirty tree or an unrelated remote. A conflicting branch stops both updates. Reconcile the histories before retrying.
+3. With a GitHub connector, use the same tested tree and fast-forward both branch references to that single commit. Verify both heads. For FightLab, preserve the Site manifest, record the GitHub commit in `.openai/fightlab-source.json` in the Site checkout only, and publish the FightLab build to the existing Site. Chip manages publication on yourbetlab.com.
+
+### Sign-in in 43.0.2
+
+The hosted worker redirects HTTP pages to HTTPS and refuses insecure submissions. A delayed session check can retry once without resending the PIN. The login screen distinguishes a missing cookie, a rejected session, a different signed-in profile and a service failure. Both login routes must pass through the same HTTPS host without caching, retain cookie headers and use consistent session configuration. Keep all passcodes and session material out of source control and logs.
+
+## Dashboard
 
 BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to open the new views. The dashboard covers UFC and 33 other competitions. Coverage depends on the event and source.
 
@@ -9,6 +23,13 @@ BetLab opens on Best Bets. Use **Home** or the shortcuts under the paper slip to
 - **My hub → Following** manages exact targets and event reminders. Choose every qualifying update, one per Eastern day, or mute each watch. Frequency settings and read history stay on this device, scoped to your profile. Existing background checks are unchanged.
 
 The challenge uses the current authenticated session and the existing object bucket. No new account, billing, key, scheduled job or storage binding is required. The existing deployment owner handles publishing.
+
+### Fixes in 43.0.1
+
+- Best Bets updates time filters when a game enters the next 48 hours or the Eastern day changes. Review a changed slip before saving. Search gives upcoming matchups priority. Custom paper budgets show unused cents while keeping stakes in $5 increments.
+- The UFC board withholds conflicting DraftKings moneylines. A delayed feed can supply an opening line without overwriting fresher prices.
+- Picks and price targets now check for cancellations across feeds. League standings account for soccer leg draws, cricket decisions and unresolved results.
+- The account picker and dashboard expose the same release in the HTML `application-version` tag. Corrected inconsistent BetLab names in reports, the analyst, help and exports.
 
 ### Changes in 43
 

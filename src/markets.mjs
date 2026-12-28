@@ -52,7 +52,11 @@ function upcoming(e,now,remaining=false){
  }
  return card.fights.length?card:null;
 }
-function fightcenter(html,card,updated){
+function rejectPrices(f,conflict=false){
+ if(conflict)f.dkMoneylineConflict=true
+ Object.assign(f,{odds:null,props:null,total:null,asof:null,book:null,dkLinks:null,source:null})
+}
+function fightcenter(html,card,updated,start){
  const marker="window['__espnfitt__']=";
  const i=html.indexOf(marker), end=html.indexOf('</script>',i);
  if(i<0||end<0)throw Error('No FightCenter payload');
@@ -71,7 +75,13 @@ function fightcenter(html,card,updated){
     if(s.stats?.[field]!==undefined) f[k][field]=field==='age'?(Number(s.stats.age)||null):clean(s.stats[field]);
    }
    f.seg=clean(section.hdr);
-   if(!dk(a.bets?.provider)||!dk(b.bets?.provider))continue;
+   if(!dk(a.bets?.provider)||!dk(b.bets?.provider)||f.dkMoneylineConflict)continue;
+   const current=start-Date.parse(updated)<180000
+   const ambiguous=s=>{
+    const moneylines=s.bets.odds?.filter(o=>o.type==='moneyline')
+    return moneylines?.length>1||moneylines?.[0]?.values?.length>1
+   }
+   if(current&&(ambiguous(a)||ambiguous(b))){rejectPrices(f,true);continue}
    function selection(s,type='moneyline'){
     const rows=s.bets.odds?.filter(o=>o.type===type),o=rows?.[0],v=o?.values?.[0]
     return rows?.length===1&&o?.values?.length===1&&live(s.bets)&&live(o)&&live(v)?v:null
@@ -80,14 +90,21 @@ function fightcenter(html,card,updated){
    const props=['knockout','submission','points'].map(type=>[price(money(a,type)),price(money(b,type))])
    if(props.some(row=>row.some(x=>x!=null)))Object.assign(f,{props,propsAsOf:updated,propsSource:card.url});
    const odds=pair(money(a),money(b));
+   // FightCenter may repeat a bout across sections. Never let the last
+   // row silently replace a different current price for the same fighter.
+   if(current&&odds&&f.odds&&odds.some((v,i)=>v!==f.odds[i])){rejectPrices(f,true);continue}
    if(odds)Object.assign(f,{odds,book:'DraftKings',asof:updated,source:card.url,dkLinks:[a,b].map(x=>directLink(selection(x)?.link?.href))});
  }
  return found;
 }
-function core(json,f,url,updated){
- const reject=()=>Object.assign(f,{odds:null,props:null,total:null,asof:null,book:null,dkLinks:null,source:null})
+function core(json,f,url,updated,start){
+ // A delayed secondary feed can still supply an opening line. It cannot
+ // replace or revoke a newer, current FightCenter observation.
+ const currentCenter=f.odds&&start-Date.parse(f.asof)<180000
+ const delayed=start-Date.parse(updated)>=180000
+ const reject=conflict=>{if(!delayed)rejectPrices(f,conflict)}
  const items=(json.items||[]).filter(o=>dk(o.provider))
- if(items.length>1){reject();return}
+ if(items.length>1){reject(true);return}
  for(const o of items){
   if(!live(o)||o.current&&!live(o.current)){reject();return}
   if(o.$ref&&!o.$ref.replace(/^http:/,'https:').startsWith(url+'/')){reject();return}
@@ -101,7 +118,12 @@ function core(json,f,url,updated){
   const odds=pair(...[a,b].map(q=>q.current?q.current.moneyLine?.american:q.moneyLine));
   const open=pair(a.open?.moneyLine?.american,b.open?.moneyLine?.american);
   if(open)f.open=open;
+  if((delayed&&currentCenter)||f.dkMoneylineConflict)return
   if(!odds){reject();return}
+  if(currentCenter&&odds.some((value,i)=>value!==f.odds[i])){
+   reject(true)
+   return
+  }
   // Current, two-sided prices only. Open and close values are never live quotes.
   const row=o.current,round=Number(row?.total?.american),prices=pair(row?.over?.american,row?.under?.american)
   if(prices&&[row.total,row.over,row.under].every(live)&&round>0&&round<f.rounds&&round%1===.5){
@@ -167,7 +189,7 @@ export async function fetchMarkets({now=Date.now(),days=105,maxRequests=34,timeo
  const focus=new Set(recheck.map(String))
  const reserve=remaining.reduce((s,c)=>s+c.fights.length,0)+focus.size
  await pool(cards.slice(0,Math.max(0,limit-calls-reserve)),async c=>{
-  try{const r=await get(c.url,true);for(const id of fightcenter(r.data,c,r.asof))found.add(id)}catch{failed++}
+  try{const r=await get(c.url,true);for(const id of fightcenter(r.data,c,r.asof,start))found.add(id)}catch{failed++}
  });
  for(const c of cards.filter(x=>Date.parse(x.date)-start<3*DAY).slice(0,2)){
   if(calls+2+reserve>limit)break
@@ -180,7 +202,7 @@ export async function fetchMarkets({now=Date.now(),days=105,maxRequests=34,timeo
  const jobs=priority.filter(x=>x.rank<3).slice(0,Math.max(0,limit-calls));
  await pool(jobs,async({c,f})=>{
   const url='https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/'+c.id+'/competitions/'+f.id+'/odds';
-  try{const r=await get(url);core(r.data,f,url,r.asof)}catch{failed++}
+  try{const r=await get(url);core(r.data,f,url,r.asof,start)}catch{failed++}
  });
  let expired=0
  for(const c of [...cards,...remaining])for(const f of c.fights){

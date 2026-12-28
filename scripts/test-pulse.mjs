@@ -172,3 +172,73 @@ rows=[{...item,hit:false,price:-105,at:recent(1000)}];await p.sync()
 rows=[{...item,at:recent(0)}];await p.sync()
 assert.equal(alerts,2)
 console.log('In-app target deduplication survives reloads and hidden viewing.')
+
+// An advancing side may have drawn its second leg. In cricket,
+// reductions to the target can make raw run totals misleading.
+const removed={...game,id:'removed',state:'pre'}
+await env.BUCKET.put(key,JSON.stringify({data:{games:[removed],cancelled:[{id:removed.id,start:date}]}}))
+assert.equal((await a('pick',{...event,id:removed.id})).status,400)
+assert.equal((await a('watch',{...event,id:removed.id})).status,409)
+const results=[
+ ['ucl','aggregate',1,1,'Full time','a','draw'],
+ ['ucl','extra',2,1,'After extra time','a',undefined],
+ ['bbl','revised',155,67,'Final','b','b'],
+ ['bbl','unknown',155,67,'Final',null,undefined],
+ ['bbl','abandoned',155,67,'No result',null,undefined],
+ ['nfl','both',13,10,'Final','both',undefined],
+ ['nfl','conflict',13,10,'Final','b',undefined]
+]
+for(const league of new Set(results.map(r=>r[0]))){
+ const games=results.filter(r=>r[0]===league).map(([,id])=>({id,start:date,state:'pre',a:{name:'A',id:'1'},b:{name:'B',id:'2'}}))
+ const store=()=>env.BUCKET.put('sport-v1/'+league+'/board/latest.json',JSON.stringify({data:{games,checked:now}}))
+ await store()
+ for(const g of games){
+  assert.equal((await a('pick',{...event,league,id:g.id})).status,200)
+  const [,,home,away,status,flag]=results.find(r=>r[1]===g.id)
+  Object.assign(g,{state:'post',status})
+  Object.assign(g.a,{score:home,winner:flag==='a'||flag==='both'})
+  Object.assign(g.b,{score:away,winner:flag==='b'||flag==='both'})
+ }
+ await store()
+}
+Date.now=()=>Date.parse(date)+60000
+try{
+ const graded=(await (await a('league')).json()).rows
+ assert.deepEqual(results.map(([,id])=>graded.find(g=>g.id===id)?.grade),results.map(r=>r[6]))
+}finally{Date.now=realNow}
+
+// A live card may still have valid, independently timed pre-fight prices.
+// A canceled card or bout must never open an exact-line target.
+const preFight={id:'884',a:'A',b:'B',state:'pre',boutStart:date,asof:now,book:'DraftKings',odds:[120,-135]}
+const card={id:'880',date:new Date(initial-60000).toISOString(),state:'in',status:'In progress',fights:[preFight]}
+const track={league:'ufc',id:preFight.id,home:'A',away:'B',key:'a',start:card.date,target:115}
+const putCard=c=>env.BUCKET.put('markets.json',JSON.stringify({cards:[],remaining:[c],updated:now,calendarAsOf:now}))
+await putCard(card)
+assert.equal((await a('watch',track)).status,200)
+assert.equal((await watch(115)).hit,true)
+for(const closed of [{...card,status:'Canceled'},{...card,void:true},{...card,fights:[{...preFight,status:'No contest'}]}]){
+ await putCard(closed)
+ assert.equal((await a('watch',track)).status,409)
+ assert.equal((await watch(115)).hit,false)
+}
+const day=new Date(initial+4*86400000).toISOString().slice(0,10)
+const fieldEvent={...race,id:'145',state:'pre',dateOnly:true,start:day+'T00:00:00Z'}
+const fieldPick={...follow,id:fieldEvent.id,start:fieldEvent.start,key:'entrant:11'}
+const saveField=(league,entry,cancelled=[])=>env.BUCKET.put('sport-v1/'+league+'/board/latest.json',JSON.stringify({data:{events:[entry],cancelled}}))
+for(const league of ['pga','f1']){
+ for(const closed of [{...fieldEvent,status:'Canceled'},{...fieldEvent,cancelled:true}]){
+  await saveField(league,closed)
+  assert.equal((await a('pick',{...fieldPick,league})).status,400)
+ }
+ await saveField(league,fieldEvent,[{id:fieldEvent.id,start:fieldEvent.start}])
+ assert.equal((await a('pick',{...fieldPick,league})).status,400)
+ await saveField(league,fieldEvent)
+ const cutoff=Date.parse(fieldEvent.start)-14*3600000
+ try{
+  Date.now=()=>cutoff-1
+  const early=await login('triage'),late=await login('chris')
+  assert.equal((await early('pick',{...fieldPick,league})).status,200)
+  Date.now=()=>cutoff
+  assert.equal((await late('pick',{...fieldPick,league})).status,400)
+ }finally{Date.now=realNow}
+}

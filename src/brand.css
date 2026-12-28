@@ -17,10 +17,10 @@
 }
 
 /* Fork (BetLab): only the header uses independently composited artwork.
-   A 76-unit emblem centered vertically in a 360 × 100 wordmark. */
+   The square emblem stays 76 units high in either wordmark. */
 .fl-compact{position:relative;pointer-events:none}
 .fl-compact svg{display:block;width:100%;height:auto}
-.fl-compact .fl-emblem{position:absolute;left:0;top:12%;width:21.111111%;height:76%;transform-origin:center}
+.fl-compact .fl-emblem{position:absolute;left:0;top:12%;height:76%;aspect-ratio:1;transform-origin:center}
 .fl-compact .fl-emblem>span{position:absolute;inset:0}
 .fl-compact .fl-emblem svg{height:100%}
 .fl-compact .fl-emblem>.fl-clip{inset:37% 35% 37% 34%;overflow:hidden}

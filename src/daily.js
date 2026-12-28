@@ -21,9 +21,9 @@ const DailyLine=(()=>{
    dated.set(ms,{t,q,p:noVig(q,0),day:epoch(ms),via,url:url||null})
   }
   for(const r of priceSnapshots[key]||[])add(r,r[3].includes('linesmart.app')?'LineSmart':'WiseGuyTeam')
-  for(const r of board.history?.[key]||[])add(r,'FightLab')
-  for(const r of board.daily?.[key]||[])add(r,'FightLab')
-  if(live&&f.book==='DraftKings'&&valid(f.odds))add([f.asof,...f.odds],'FightLab')
+  for(const r of board.history?.[key]||[])add(r,'BetLab')
+  for(const r of board.daily?.[key]||[])add(r,'BetLab')
+  if(live&&f.book==='DraftKings'&&valid(f.odds))add([f.asof,...f.odds],'BetLab')
   const ticks=Array.from(dated.values()).sort((x,y)=>Date.parse(x.t)-Date.parse(y.t))
   const daily=new Map()
   for(const p of ticks)daily.set(p.day,p)
@@ -132,7 +132,7 @@ const DailyLine=(()=>{
    `<div class="dc-meta">${origin}<span>${caption} ${axisNote} Changes are in no-vig percentage points.</span></div>${big}`
  }
  function source(row){
-  return row.url?link(row.url,esc(row.via)):esc(row.via||'FightLab')+' · ESPN'
+  return row.url?link(row.url,esc(row.via)):esc(row.via||'BetLab')+' · ESPN'
  }
  function historyTable(x,rows){
   const reversed=rows.slice().reverse()

@@ -63,11 +63,20 @@ function octagon(size){
  </g>`
 }
 
-// Fork (BetLab): reuse the v41 emblem and the outlined T, L, A and B.
-const lettering=`<g fill="#f6f5f4" fill-rule="evenodd">
+// One animation and the same outlined T, L, A and B serve both deployments.
+export const brand=process.env.LAB_BRAND??'BetLab'
+if(!['FightLab','BetLab'].includes(brand))throw Error('LAB_BRAND must be BetLab or FightLab')
+const fight=brand==='FightLab',wordWidth=fight?344:269
+const prefix=fight?`<g fill="#f6f5f4" fill-rule="evenodd">
+ <path d="M0 32V9Q0 0 9 0H33V6H10Q6.6 6 6.6 9.4V13.4H31V19H6.6V32Z"/>
+ <path d="M47 0H53.7V32H47Z"/>
+ <path d="M104.5 6H79.7Q74.6 6 74.6 11.1V21Q74.6 26 79.7 26H93.8Q98.5 26 98.5 21.5V19H85.5V13.4H105V21.6Q105 32 94 32H79Q68 32 68 21V11Q68 0 79 0H104.5Z"/>
+ <path d="M120 0H126.6V13.4H149V0H155.6V32H149V19.2H126.6V32H120Z"/>
+`:`<g fill="#f6f5f4" fill-rule="evenodd">
  <path transform="translate(-308)" d="M308 0H332.9Q343 0 343 8.6Q343 13.5 339.3 15.5Q344 17.2 344 23.1Q344 32 333.9 32H308ZM314.6 5.7V13.3H332.6Q336.4 13.3 336.4 9.5Q336.4 5.7 332.6 5.7ZM314.6 18.4V26.3H333.1Q337.4 26.3 337.4 22.35Q337.4 18.4 333.1 18.4Z"/>
  <path d="M51 0H81V6H54Q51 6 51 9V13H79V19H51V23Q51 26 54 26H81V32H51Q44.4 32 44.4 25V7Q44.4 0 51 0Z"/>
- <g transform="translate(-75)">
+`
+const lettering=`${prefix} <g transform="translate(${fight?0:-75})">
  <path d="M168 0H203V6H188.8V32H182.2V6H168Z"/>
  <path d="M215 0H221.6V26H245V32H221Q215 32 215 26Z"/>
  <path d="M255 32L270 2.8Q271.4 0 274.5 0H277.2Q280.4 0 281.8 2.8L297 32H289.7L286.5 25.6H265.4L262.2 32ZM268 20.2H283.8L276.7 5.9H275.2Z"/>
@@ -84,8 +93,8 @@ function compactLogo(){
  // moving line and the dot sample the same point, including at wraparound.
  const trace=[...samples,...samples,samples[0]].map((v,i)=>`${i*7},${13+v}`).join(' ')
  const tip=samples.map((v,i)=>`${100*i/samples.length}%{transform:translate3d(0,${v}%,0)}`).join('')
- return `<span class="fl-brand fl-compact" role="img" aria-label="BetLab">
- <svg viewBox="0 0 360 100" aria-hidden="true"><g transform="translate(91 34)">${lettering}</g></svg>
+ return `<span class="fl-brand fl-compact" role="img" aria-label="${brand}">
+ <svg viewBox="0 0 ${91+wordWidth} 100" aria-hidden="true"><g transform="translate(91 34)">${lettering}</g></svg>
  <span class="fl-emblem" aria-hidden="true">
   ${layer('fl-frame-ring',octagon('frame'))}
   ${layer('fl-rotor',octagon('rotor'))}
@@ -111,7 +120,7 @@ function compactLogo(){
 
 export function logo(compact=false){
  if(compact)return compactLogo()
- return `<svg class="fl-brand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 389 100" role="img" aria-label="BetLab">
+ return `<svg class="fl-brand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${120+wordWidth} 100" role="img" aria-label="${brand}">
  <g transform="scale(1)">
   <g class="fl-emblem">${octagon('full')}</g>
  </g>

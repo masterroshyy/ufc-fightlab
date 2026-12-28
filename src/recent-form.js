@@ -70,7 +70,7 @@ function recentRecap(z){
   if(now!=null)trend.push('The significant strike margin was <strong>'+signed(now)+'</strong> per minute'+(prior!=null?', compared with '+signed(prior)+' in the previous '+before.length+' fights':'')+'.')
   if(n>=3&&latest.every(b=>Number.isFinite(b.elo))){
    const avg=Math.round(Model.sum(latest.map(b=>b.elo))/n)
-   trend.push('Opponents averaged '+num(avg)+' in FightLab Elo before facing '+who+' (starting rating 1,500).')
+   trend.push('Opponents averaged '+num(avg)+' in BetLab Elo before facing '+who+' (starting rating 1,500).')
   }
   if(trend.length)out+='<p>'+trend.join(' ')+'</p>'
   const shown=latest.slice(0,3)

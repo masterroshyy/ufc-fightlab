@@ -88,6 +88,12 @@ const Access=(()=>{
  async function fetchGate(req,env,ctx){
   try{
    const url=new URL(req.url),path=url.pathname,method=req.method
+   // Never offer a passcode field over HTTP or redirect a credential POST.
+   if(url.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname)){
+    if(method!=='GET'&&method!=='HEAD')return locked('Use HTTPS to sign in.',403)
+    url.protocol='https:'
+    return Response.redirect(url.href,308)
+   }
    if(method==='POST'&&(req.headers.get('sec-fetch-site')==='cross-site'||!/^application\/json(?:;|$)/i.test(req.headers.get('content-type')||'')))return locked('Invalid request',403)
    if(!env.BUCKET||!/^\d{6}$/.test(env.FIGHTLAB_TRIAGE_PIN||'')||!/^\d{6}$/.test(env.FIGHTLAB_CHRIS_PIN||'')||env.FIGHTLAB_TRIAGE_PIN===env.FIGHTLAB_CHRIS_PIN||!/^[a-f0-9]{64}$/.test(env.FIGHTLAB_SESSION||''))return locked('Access temporarily unavailable.',503)
    if(method==='GET'&&avatars.has(path))return response(bytes(files[path]),'image/webp',200,'public, max-age=3600')
@@ -95,6 +101,10 @@ const Access=(()=>{
    if(method==='GET'&&path==='/access/fightlab.svg')return response(bytes(files[path]),'image/svg+xml',200,'public, max-age=86400')
    if(method==='POST'&&path==='/api/access')return await unlock(req,env)
    const access=await session(req,env)
+   // The browser can distinguish a missing cookie from a rejected session.
+   // Never return the cookie, the attempted account or details of the signature.
+   if(!access&&path==='/api/session'&&method==='GET')
+    return json({error:'Dashboard locked',code:token(req)?'session_invalid':'session_missing'},401)
    // A tab opened before an account change must never write into the new session.
    if(req.headers.has('X-FightLab-Account')&&req.headers.get('X-FightLab-Account')!==access?.account)return locked()
    if(method==='POST'&&path==='/api/lock'){

@@ -216,7 +216,7 @@ const FightNews=(()=>{
   const sources=list(newsDB?.sources)
   const held=sources.filter(s=>!s.live)
   const status=held.length?'<span class="nwAmber">'+held.length+' feeds using saved data or unavailable</span>':'Feed status and sources'
-  return '<details class="nwSources"><summary>'+status+'</summary>'+sources.map(s=>'<div class="nwSource">'+anchor(s.url,s.source)+'<span class="'+(s.live?'':'nwAmber')+'">'+(s.live?'Checked':'Unavailable')+' · '+stamp(s.checked)+'</span><small>'+(s.updated?'Last update '+stamp(s.updated):'No update recorded')+'</small></div>').join('')+note('Coverage depends on available feeds. Dates and headlines come from the linked outlets. Categories are estimated. Full name matches open FightLab profiles.')+'</details>'
+  return '<details class="nwSources"><summary>'+status+'</summary>'+sources.map(s=>'<div class="nwSource">'+anchor(s.url,s.source)+'<span class="'+(s.live?'':'nwAmber')+'">'+(s.live?'Checked':'Unavailable')+' · '+stamp(s.checked)+'</span><small>'+(s.updated?'Last update '+stamp(s.updated):'No update recorded')+'</small></div>').join('')+note('Coverage depends on available feeds. Dates and headlines come from the linked outlets. Categories are estimated. Full name matches open BetLab profiles.')+'</details>'
  }
  function view(){
   const fresh=Number.isFinite(Date.parse(newsDB?.updated))

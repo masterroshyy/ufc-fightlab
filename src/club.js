@@ -73,7 +73,7 @@ const Club=(()=>{
  function history(){
   return panel('Forecast history',rows.length?rows.map((r,i)=>{
    const label=r.duel?'Duel · '+r.duel.map(a=>names[a]).join(' & '):'League'
-   const reveal=r.unlocked?[...Object.entries(r.votes).map(([id,v])=>[names[id],v.percent/100]),['FightLab',r.benchmark?.model],['DraftKings, no vig',r.benchmark?.market]]:[[names[accountId],r.votes[accountId]?.percent/100]]
+   const reveal=r.unlocked?[...Object.entries(r.votes).map(([id,v])=>[names[id],v.percent/100]),['BetLab',r.benchmark?.model],['DraftKings, no vig',r.benchmark?.market]]:[[names[accountId],r.votes[accountId]?.percent/100]]
    return `<details class="ar-fold"><summary>${title(r)} <small>${label} · ${r.unlocked?(r.grade?esc(r.grade==='a'?r.home:r.grade==='b'?r.away:'Draw'):'Revealed'):r.count+' locked'}</small></summary>${sub(when(r.start,'stamp')+' ET · '+r.league.toUpperCase())}${grid(['Forecast',esc(r.home),esc(r.away)],reveal.filter(([,p])=>Number.isFinite(p)).map(([s,p])=>[s,pct(p),pct(1-p)]))}${sub(r.unlocked?'Benchmarks use the first entry’s archived model and fresh paired price when available.':'Other forecasts remain hidden until reveal.')}</details>`
   }).join(''):sub('Locked forecasts will appear here.'))+
   panel('Shared simulations',button('Choose a matchup',"sim()")+(pairs.length?pairs.map((x,i)=>kv(esc(names[x.account])+' · '+x.n+' rounds',button(x.names.join(' vs '),'replay('+i+')','text'))).join(''):sub('Share a fighter pair from Theoretical fights. Everyone can rerun it and change the assumptions.')))

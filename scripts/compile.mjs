@@ -1,12 +1,26 @@
 import fs from 'node:fs'
-import {logo,icon} from '../src/brand.mjs'
+import {brand,logo,icon} from '../src/brand.mjs'
 import {irlFightModel} from '../worker/irl-fight-model.js'
 import z from 'node:zlib'
-let read=f=>fs.readFileSync(f,'utf8')
+// Translate client copy only. Keep the external engine snapshots, data files,
+// server bindings, access headers and existing profile storage keys untouched.
+function read(f){
+ const source=fs.readFileSync(f,'utf8')
+ if(brand==='BetLab'||f==='src/engine-feed.js')return source
+ if(f==='worker/lock.html'||(f.startsWith('src/')&&/\.(?:html|js)$/.test(f))){
+  return source.replace(/\bBetLab\b/g,brand).replace(/\bBETLAB\b/g,brand.toUpperCase())
+ }
+ return source
+}
 const branded=file=>read(file).replace('/* brand */',()=>read('src/brand.css'))
 const models=['avatar-glove','avatar-skull','avatar-impact','avatar-helmet','avatar-ball','avatar-ricochet','avatar-relay'].map(k=>read('src/'+k+'.js')).join('\n;\n')
 const motion=read('src/avatar-motion.js').replace('/* MODELS */',()=>models)
-const portraits=html=>html.replace('</head>',()=>'<style>'+read('src/avatar-motion.css')+'</style></head>')
+// Fork (BetLab): identify the deployed release before and after sign-in.
+const release=JSON.parse(read('package.json')).version
+if(!/^\d+\.\d+\.\d+$/.test(release))throw Error('Invalid release number')
+const portraits=html=>html.replace('<!-- release -->',release)
+ .replace('</head>','<meta name="application-version" content="'+release+'"></head>')
+ .replace('</head>',()=>'<style>'+read('src/avatar-motion.css')+'</style></head>')
  .replace('</body>',()=>'<script>'+motion+'</script></body>')
 let out=''
 for(let [fname,keys] of [['team-feeds.mjs','teamBoard,teamGame,teamSeed'],['players-feed.mjs','sportDirectory,sportTeam,sportPlayer,sportNews,sportSearch'],['solo-feed.mjs','soloBoard,soloPlayer'],['prop-feeds.mjs','propFeed'],['news.mjs','fetchNews'],['markets.mjs','fetchMarkets'],['books.mjs','fetchBooks'],['dk-props.mjs','fetchDKProps'],['results.mjs','recentResults'],['roster.mjs','fetchRoster,fetchSources'],['moves.mjs','updateMoves'],['watch.mjs','getRoster'],['watchMerge.mjs','mergeRoster'],['sherdog.mjs','sherdogHistory'],['matrix.js','updateMatrix,matrixHistory'],['update.mjs','updateHistory']]){

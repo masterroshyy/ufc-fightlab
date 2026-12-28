@@ -151,6 +151,13 @@ const byId=id=>document.getElementById(id)
 const picker=byId('picker'),form=byId('login'),pin=byId('code'),error=byId('error')
 const submit=byId('submit'),change=byId('change'),pickerTitle=document.title
 let selected
+const insecure=location.protocol==='http:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname)
+if(insecure){
+ pin.disabled=submit.disabled=true
+ const secureURL=new URL(location.href)
+ secureURL.protocol='https:'
+ location.replace(secureURL.href)
+}
 // Fine contour lines behind the account picker.
 byId('lines').innerHTML=Array.from({length:30},(_,i)=>{
  const y=i*9
@@ -161,6 +168,7 @@ function clearError(){
  pin.removeAttribute('aria-invalid')
 }
 function choose(profile){
+ if(insecure)return
  selected=profile
  form.dataset.account=profile.dataset.account
  const name=profile.querySelector('span').textContent
@@ -197,9 +205,33 @@ pin.oninput=()=>{
   else submit.click()
  }
 }
+// Retry only the read. A delayed cookie or a temporary server failure
+// must never resubmit a PIN, create another login or unlock a different profile.
+async function confirmSession(account){
+ let failure
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt)await new Promise(resolve=>setTimeout(resolve,1100))
+  try{
+   const response=await fetch('/api/session',{credentials:'same-origin',cache:'no-store',redirect:'error'})
+   const session=await response.json().catch(()=>null)
+   if(response.ok){
+    if(!session?.account)return 'Unexpected session response. Reload this page.'
+    return session.account===account?'':'The active profile changed. Reload and choose your account.'
+   }
+   if(response.status===401){
+    failure=session?.code==='session_missing'?'No sign-in cookie reached the server. Allow cookies for this site.':
+     'The server rejected the session. Reload and sign in again.'
+   }else{
+    failure='Session check unavailable ('+response.status+'). Try again shortly.'
+    if(response.status<500)return failure
+   }
+  }catch{failure='Unable to reach the session service. Check your connection.'}
+ }
+ return failure
+}
 form.onsubmit=async e=>{
  e.preventDefault()
- if(submit.disabled||!selected)return
+ if(insecure||submit.disabled||!selected)return
  const account=selected.dataset.account
  const body=JSON.stringify({account,pin:pin.value})
  pin.value=''
@@ -207,17 +239,17 @@ form.onsubmit=async e=>{
  submit.textContent='Checking…'
  clearError()
  try{
-  const res=await fetch('/api/access',{method:'POST',headers:{'Content-Type':'application/json'},body})
+  const res=await fetch('/api/access',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body})
   if(res.ok){
-   const check=await fetch('/api/session',{cache:'no-store'})
-   if(check.ok&&(await check.json()).account===account){
+   const failure=await confirmSession(account)
+   if(!failure){
     // Discard any route left by the previous profile. The signed-in app selects its home.
     history.replaceState({arrival:account,at:Date.now()},'',location.pathname+location.search)
     try{new BroadcastChannel('fightlab-lock').postMessage('login')}catch{}
     location.reload()
     return
    }
-   error.textContent='Allow cookies and open the link in your browser.'
+   error.textContent=failure
   }else{
    error.textContent=(await res.json()).error||'Could not unlock BetLab. Try again.'
    if(res.status===401)pin.setAttribute('aria-invalid','true')

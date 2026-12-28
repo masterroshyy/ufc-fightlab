@@ -140,7 +140,7 @@ const FightReplay=(()=>{
   const cell=v=>'"'+(typeof v==='string'&&/^[=+@\-\s]/.test(v)?"'":'')+String(v).replaceAll('"','""')+'"'
   const csv=[header,...set.map(line)].map(r=>r.map(cell).join(',')).join('\r\n')
   const a=document.createElement('a'),url=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv;charset=utf-8;'}))
-  a.href=url;a.download='FightLab-backtest-'+state.year+'-'+state.length+'-rounds.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+  a.href=url;a.download='BetLab-backtest-'+state.year+'-'+state.length+'-rounds.csv';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
  }
  function view(){
   const all=rows()

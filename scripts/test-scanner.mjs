@@ -173,3 +173,65 @@ try{
  assert.equal(scanEngine.scan(reviewed,null,now).opportunities[0].fight,'322')
 }finally{globalThis.fetch=original}
 console.log('Independent recheck prioritizes a candidate even during another card.')
+
+// Simulate both ESPN feeds for one booking with no direct sportsbook calls.
+// Keep the odds oriented by athlete ID even if the feeds swap home and away.
+const lineup={...event,status:{type:{state:'pre'}},competitions:[comp(match.id,event.date)]}
+const fightSide=(id,dspNm,odds)=>({
+ id,dspNm,bets:{provider:{name:'DraftKings'},odds:[{type:'moneyline',values:[{odds}]}]}
+})
+const center={hdr:{evt:{id:event.id,dt:event.date,status:'pre'}},cardSegs:[{mtchs:[{
+ id:match.id,dt:event.date,status:{state:'pre'},awy:fightSide(match.aid,'One',115),hme:fightSide(match.bid,'Two',-135)
+}]}]}
+const fightHtml=gamepackage=>"<script>window['__espnfitt__']="+JSON.stringify({page:{content:{gamepackage}}})+";</script>"
+async function readSources(prices,centerAge,coreAge,card=center,duplicateCore=false){
+ const item={
+  provider:{name:'DraftKings'},
+  homeAthleteOdds:{athlete:{id:match.aid},moneyLine:prices[0],open:{moneyLine:{american:120}}},
+  awayAthleteOdds:{athlete:{id:match.bid},moneyLine:prices[1],open:{moneyLine:{american:-140}}}
+ }
+ globalThis.fetch=async url=>{
+  if(url.includes('/scoreboard?'))return Response.json({events:[lineup]})
+  if(url.includes('/fightcenter/'))return new Response(fightHtml(card),{headers:{age:String(centerAge)}})
+  if(url.endsWith('/odds'))return Response.json({items:duplicateCore?[item,item]:[item]},{headers:{age:String(coreAge)}})
+  throw Error('Unexpected request')
+ }
+ const board=await fetchMarkets({now})
+ assert.equal(board.failed,0)
+ return board.cards[0].fights[0]
+}
+try{
+ const mismatch=await readSources([110,110],20,5)
+ assert.equal(mismatch.odds,null,'conflicting current prices must be withheld')
+ assert.deepEqual(mismatch.open,[120,-140])
+ assert.equal(scan(mismatch,[alt]).conflicts,1)
+ reject(mismatch,[alt])
+ const repeated=structuredClone(center)
+ const rows=repeated.cardSegs[0].mtchs
+ rows.push(structuredClone(rows[0]))
+ assert.deepEqual((await readSources([115,-135],12,4,repeated)).odds,[115,-135])
+ rows[1].awy.bets.odds[0].values[0].odds=110
+ const duplicate=await readSources([115,-135],12,4,repeated)
+ assert.equal(duplicate.odds,null)
+ reject(duplicate,[alt])
+ assert.deepEqual((await readSources([110,110],180,4,repeated)).odds,[110,110])
+ const ambiguous=structuredClone(center)
+ ambiguous.cardSegs[0].mtchs[0].awy.bets.odds[0].values.push({odds:130})
+ const twoPrices=await readSources([110,110],12,4,ambiguous)
+ assert.equal(twoPrices.odds,null)
+ reject(twoPrices,[alt])
+ const coreDuplicate=await readSources([115,-135],10,2,center,true)
+ assert.equal(coreDuplicate.odds,null)
+ reject(coreDuplicate,[alt])
+ const fallback=await readSources([110,110],10,180)
+ assert.deepEqual(fallback.odds,[115,-135])
+ assert.equal(fallback.asof,stamp(-10000))
+ assert.deepEqual(fallback.open,[120,-140])
+ const freshCore=await readSources([110,110],180,10)
+ assert.deepEqual(freshCore.odds,[110,110])
+ assert.equal(freshCore.asof,stamp(-10000))
+ const agreement=await readSources([115,-135],15,10)
+ assert.deepEqual(agreement.odds,[115,-135])
+ assert.equal(agreement.asof,stamp(-10000))
+}finally{globalThis.fetch=original}
+console.log('Independent ESPN price conflict, alternate feed suppression, opening price and stale source checks passed.')

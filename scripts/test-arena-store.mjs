@@ -117,6 +117,18 @@ try{
  assert(!find(await a.rows(),'103',true))
  const card={id:'740',date:later,fights:[{id:'303',a:'Fighter A',b:'Fighter B',aid:'5',bid:'9',asof:stamp,book:'DraftKings',odds:[100,-120]}]}
  await put('markets',{cards:[card],daily:{},updated:stamp})
+ // Both the public league and private challenges must respect official
+ // cancellations, including updates carried outside the game list.
+ const storedCard=async c=>put('markets',{cards:[c],daily:{},updated:stamp})
+ for(const changed of [{...card,canceled:true},{...card,fights:[{...card.fights[0],state:'in'}]}]){
+  await storedCard(changed)
+  assert.deepEqual((await c.ask('slate?league=ufc')).rows,[])
+ }
+ await storedCard(card)
+ await put('sport-v1/nfl/board/latest',{data:{games:[second,third],cancelled:[{id:second.id,start:second.start},{id:third.id,start:stamp}]}})
+ assert.deepEqual((await c.ask('slate?league=nfl')).rows.map(r=>r.id),[third.id])
+ await vote(b,y,51,null,409)
+ await storeGames(rows)
  const mma=(await c.ask('slate?league=ufc')).rows[0]
  checkPrivacy(mma);assert.equal(mma.card,'740')
  await vote(c,mma,44)

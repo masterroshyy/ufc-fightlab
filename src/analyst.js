@@ -78,7 +78,7 @@ const Analyst=(()=>{
   const rows=selectSlate(p,Arena.items()),hide=protectedView()
   const caption=(p.leagues||[]).map(l=>l.toUpperCase()).join(' / ')||'Loaded competitions'
   const filters=[caption,p.stars?'Following':'',p.time==='tonight'?'Tonight from 5 PM ET':p.time||'',({in:'In progress',pre:'Upcoming',post:'Final'})[p.state]].filter(Boolean).join(' · ')
-  const source=small('FightLab schedule · '+esc(filters)+' · '+rows.length+' events. Date-only listings have no confirmed start time.')
+  const source=small('BetLab schedule · '+esc(filters)+' · '+rows.length+' events. Date-only listings have no confirmed start time.')
   if(!rows.length)return sub('No matching games in the loaded feeds. Refresh your selected competitions or change the time filter.')+source
   return grid(['Sport','Event','Start ET','Report'],rows.slice(0,size).map(g=>{
    const names=[g.a,g.b].filter(Boolean).join(' vs ')
@@ -229,7 +229,7 @@ const Analyst=(()=>{
   return `<section class="panel ar-ask"><p>Ask about a matchup, review forecasting errors or filter a schedule. Try “Live NBA games” or “My favorites tonight”.</p>
    <form onsubmit="event.preventDefault();Analyst.ask(document.getElementById('ar-ask').value)"><input type="search" id="ar-ask" maxlength="280" aria-label="Question" placeholder="Compare two fighters or ask about a stat…" required><button class="btn primary">Ask</button></form>
    <div class="ar-controls">${examples.map((q,i)=>btn(q,'Analyst.example('+i+')','subtle')).join('')}</div>
-   ${sub('Local language classifier · structured questions only. Results come from your FightLab data. Try a follow-up such as “Only in 2025”.')}</section>
+   ${sub('Local language classifier · structured questions only. Results come from your BetLab data. Try a follow-up such as “Only in 2025”.')}</section>
    <div id="ar-answers" aria-live="polite">${turns.join('')}</div>`
  }
  async function ask(q,again=false){

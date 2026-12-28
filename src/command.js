@@ -81,7 +81,7 @@ const Arena=(()=>{
   main.setAttribute('data-page','arena')
   document.title=pages[page][0]+' • BetLab'
   const extra=page==='home'?btnA(editor?'Finish editing':'Customize','edit()',editor?'primary':'subtle','tune'):page==='live'?Ringside.controls()+btnA('TV mode','tv()','subtle','dots'):page==='alerts'?btnA('Settings','settings()','subtle','tune'):''
-  const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask FightLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
+  const head=`<div class="ar-heading"><div><div class="eyebrow">${esc(accountName)} &nbsp; / &nbsp; ${esc(when(new Date().toISOString(),'full'))}</div><h1>${({home:'Command center',club:'Prediction league',live:'Multiview',analyst:'Ask BetLab',alerts:'Notifications'})[page]||pages[page][0]}</h1></div><div class="ar-controls">${extra}${btnA('Exit TV mode','tv()','ar-exit')}</div></div>`
   const ribbon='<div class="ar-links">'+Object.entries(pages).filter(([k])=>['models','evidence','risk','alerts'].includes(k)).map(([k,[s,ic]])=>k==='alerts'?'<button class="btn '+(page===k?'primary':'text')+'" onclick="Arena.open(\'alerts\')">'+icon(ic)+esc(s)+'<span id="ar-unread" hidden></span></button>':btnA(s,"open('"+k+"')",page===k?'primary':'text',ic)).join('')+'</div>'
   const renderers={home,briefing:Briefing.view,changes:Briefing.view,challenge:()=>Challenge.view(),report:()=>ReportCard.view(),live:multi,ringside:()=>Ringside.view(),models:()=>Observatory.view()+Intelligence.view(),evidence:()=>Evidence.view(),risk:()=>Evidence.risk(),analyst:()=>Analyst.view(),alerts:inbox,club:()=>Club.view()}
   let content
@@ -501,7 +501,7 @@ const Arena=(()=>{
    const doc=pipView.document
    doc.body.replaceChildren()
    const header=doc.createElement('header')
-   header.textContent='FIGHTLAB   /   '+(rows.length?'MULTIVIEW':'WAITING FOR SCORES')
+   header.textContent='BETLAB   /   '+(rows.length?'MULTIVIEW':'WAITING FOR SCORES')
    doc.body.append(header)
    for(const row of rows){
     const item=doc.createElement('section')

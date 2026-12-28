@@ -166,7 +166,7 @@ const FightGuide=(()=>{
   const vals=all(hero,'.ds-number,.sp-probs .sp-info strong,.chance').map(text)
   const market=!!one(hero,'.ds-switch button:last-child[aria-pressed=true]'),toggle=!!one(hero,'.ds-switch')
   const draw=text(one(hero,'.ds-draw'))
-  return [market?'DraftKings without its margin':'Win probabilities',market?'The prices were converted to percentages and scaled to add up to 100%. Switch to Model for FightLab’s own estimate.':'Each percentage is the estimated chance of winning. The two ends match the names above. '+(toggle?'Model uses FightLab’s forecast. DK no vig turns DraftKings prices into chances with its built-in margin removed.':'A middle segment represents a draw when available.'),teams.length===2&&vals.length===2?[teams[0]+' '+vals[0],draw,teams[1]+' '+vals[1]].filter(Boolean).join(' · '):'A 60% chance still leaves room for a different result roughly four times in ten.']
+  return [market?'DraftKings without its margin':'Win probabilities',market?'The prices were converted to percentages and scaled to add up to 100%. Switch to Model for BetLab’s own estimate.':'Each percentage is the estimated chance of winning. The two ends match the names above. '+(toggle?'Model uses BetLab’s forecast. DK no vig turns DraftKings prices into chances with its built-in margin removed.':'A middle segment represents a draw when available.'),teams.length===2&&vals.length===2?[teams[0]+' '+vals[0],draw,teams[1]+' '+vals[1]].filter(Boolean).join(' · '):'A 60% chance still leaves room for a different result roughly four times in ten.']
  }
  function marketHelp(node,s){
   const def=lookup(s),rows=all(near(node,'table'),'tbody tr'),out=[]

@@ -189,7 +189,7 @@ const Evidence=(()=>{
    panel('Forecast ledger',logs.slice(0,count).map(entry).join('')+(logs.length>count?action('Show 12 more','more()'):'')+(!logs.length?sub('No matching observations.'):''),
     '<div class="ev-actions">'+set('Outcome',[['all','All results'],['pending','Pending'],['graded','Graded'],['hit','Hit'],['miss','Miss'],['void','Void'],['push','Push']],focus)+(logs.length?action('CSV','csv()'):'')+'</div>')+
    '<details class="ev-box"><summary>How to read the scorecard</summary>'+sub('Every row starts with a verified DraftKings winner pair. A different market can still lack a quote. Unpriced calls count for forecast accuracy only. No sportsbook account or private bet history is used.')+
-   sub('An opener is the provider’s posted price. The first observation is the price when FightLab froze the call. Line value uses entry decimal odds divided by the later decimal odds, minus one. A positive value means the entry would have paid more.')+
+   sub('An opener is the provider’s posted price. The first observation is the price when BetLab froze the call. Line value uses entry decimal odds divided by the later decimal odds, minus one. A positive value means the entry would have paid more.')+
    sub('The 95% intervals use 1,000 resamples of whole cards after ten distinct graded cards, preserving dependencies within each event. The selected window uses freeze time. Paper results assume one unit on every priced call in the selected market. They exclude pushes, voids, fees and the ability to execute a quote.')+
    sub('Brier is the mean squared probability error. Log loss penalizes confident misses more heavily. The ledger tests the forecast, independently of any personal picks or bet-sizing rule.')+'</details>'
  }
@@ -232,7 +232,7 @@ const Evidence=(()=>{
   for(const r of ledgerRows())lines.push([r.card,r.matchup,r.start,r.boutStart,r.version,r.at,r.kind,r.pick,r.p,r.open?.price,r.open?.p,r.entry?.price,r.entry?.at,r.entry?.p,later(r)?.price,later(r)?.at,later(r)?.p,later(r)?.gap,r.status,r.actual])
   const cell=v=>typeof v==='number'?String(v):'"'+(/^[\s]*[=+@-]/.test(v||'')?"'":'')+String(v??'').replace(/"/g,'""')+'"'
   const url=URL.createObjectURL(new Blob([lines.map(l=>l.map(cell).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}))
-  const a=document.createElement('a');a.href=url;a.download='FightLab-forward-'+market+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  const a=document.createElement('a');a.href=url;a.download='BetLab-forward-'+market+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
  }
  // All money below is integer cents. A ticket can be linked to several
  // matchups, but its stake and payout enter the portfolio exactly once.

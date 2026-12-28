@@ -288,7 +288,7 @@ const Pulse=(()=>{
   if(mode==='watch'){draft.key='a';return send('watch')}
   const options=[['a',x.home],['b',x.away],...(['soccer','rugby'].includes(league(x.league)?.kind)?[['draw','Draw']]:[])]
   popup('Pick league',heading('Choose a winner',stamp(x.start))+'<select id="px-pick" aria-label="Your prediction">'+opts(options,'a')+'</select>'+
-    sub('Share this pick under your profile name with other FightLab profiles. Your entry locks on submission. Your bets and balances remain private.')+
+    sub('Share this pick under your profile name with other BetLab profiles. Your entry locks on submission. Your bets and balances remain private.')+
     button('Share my pick',"send('pick')",'primary'))
  }
  async function send(mode,priced=false){

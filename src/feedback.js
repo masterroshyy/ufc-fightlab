@@ -109,7 +109,7 @@ const Feedback=(()=>{
      <select data-report="${esc(id)}" data-status="${esc(status)}" aria-label="Status for ${esc(page)} · ${esc(day)}" ${saving||loading?'disabled':''}>${opts(Object.entries(states),status)}</select>
     </div>
     <p class="fb-content" dir="auto">${esc(message)}</p>
-    <div class="fb-meta">${link?`<a href="#${esc(link.route)}" title="Open this page in FightLab">${esc(page)}</a>`:`<span>${esc(page)}</span>`}<time datetime="${esc(createdAt)}">${esc(day)}</time></div>
+    <div class="fb-meta">${link?`<a href="#${esc(link.route)}" title="Open this page in BetLab">${esc(page)}</a>`:`<span>${esc(page)}</span>`}<time datetime="${esc(createdAt)}">${esc(day)}</time></div>
    </article>`
  }
  function list(){

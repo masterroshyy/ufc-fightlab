@@ -88,7 +88,7 @@ const SlipList=(()=>{
    const qualifier=t.legs.length>1?'combined ':''
    if(t.ready)out.push('Stake '+dollars(t.amount)+' at '+qualifier+price(t.odds)+' or better. Net win '+dollars(t.profit)+' at that price.','Oldest quote '+stamp(t.asof)+'. Recheck in DK.')
    else if(t.paperOnly)out.push('Hypothetical price '+price(t.target)+'. No suggested cash stake.')
-   else out.push('No bet yet. Target '+qualifier+price(t.target)+' or better for '+dollars(t.amount)+'. Reprice in FightLab before staking.')
+   else out.push('No bet yet. Target '+qualifier+price(t.target)+' or better for '+dollars(t.amount)+'. Reprice in BetLab before staking.')
   }
   return out.join('\n')
  }

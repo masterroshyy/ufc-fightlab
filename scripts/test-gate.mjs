@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {createHmac} from 'node:crypto'
 import worker from '../dist/server/index.js'
 import {config,mockBucket} from './test-client.mjs'
+const brand=process.env.LAB_BRAND??'BetLab'
 const env={...config(),BUCKET:mockBucket()}
 const get=(path,cookie='',extra={})=>worker.fetch(new Request('https://local'+path,{headers:{cookie,...extra}}),env,{})
 const post=(path,value={},headers={})=>worker.fetch(new Request('https://local'+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(value)}),env,{})
@@ -26,6 +28,11 @@ for(const setting of [{FIGHTLAB_TRIAGE_PIN:''},{FIGHTLAB_CHRIS_PIN:''},{FIGHTLAB
 }
 const page=await (await get('/')).text()
 assert.match(page,/Choose an account/)
+const release=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const versionTag='<meta name="application-version" content="'+release+'">'
+assert(page.includes(versionTag))
+assert(page.includes('<title>Choose an account · '+brand+'</title>'))
+assert(page.includes('Unlock '+brand+'</button>'))
 assert.match(page,/SysAdmin<\/span>.*Stable build/)
 assert.match(page,/Chris<\/span>.*Beta build/)
 assert.match(page,/Zach<\/span>.*Beta build/)
@@ -43,8 +50,8 @@ for(const code of ['',triage.pin,chris.pin]){
 function checkPickerBrand(html){
  assert(html.includes('<link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">'))
  const mark=html.match(/<svg class="fl-brand".*?<\/svg>/s)?.[0]
- assert(mark?.includes('aria-label="BetLab"'))
- assert(mark.includes('viewBox="0 0 389 100"'))
+ assert(mark?.includes('aria-label="'+brand+'"'))
+ assert(mark.includes('viewBox="0 0 '+(brand==='FightLab'?464:389)+' 100"'))
  assert.equal(mark.match(/rotate\(/g)?.length,6)
  assert.equal(mark.match(/class="fl-iris"/g)?.length,5)
  assert.equal(mark.match(/class="fl-sweep"/g)?.length,3)
@@ -95,8 +102,14 @@ for(const body of [{...triage,pin:chris.pin},{...chris,pin:triage.pin},{...zach,
 }
 const cookie=await login(triage)
 const dashboard=await (await get('/',cookie)).text()
+assert(dashboard.includes(versionTag))
+assert(dashboard.includes(brand+' v'+release+' ·'))
 assert(dashboard.includes('<link rel="icon" type="image/svg+xml" href="/access/fightlab.svg">'))
-assert.match(dashboard,/<button class="logo" onclick="Sports.open\(homeSport\)" aria-label="BetLab home"><span class="fl-brand fl-compact" role="img" aria-label="BetLab">/)
+assert(dashboard.includes(`<button class="logo" onclick="Sports.open(homeSport)" aria-label="${brand} home"><span class="fl-brand fl-compact" role="img" aria-label="${brand}">`))
+const app=await (await get('/app.js',cookie)).text()
+assert(app.includes('Best Bets • '+brand))
+assert(app.includes('How to read '+brand))
+assert.equal(await (await get('/feed.json',cookie)).text(),readFileSync(new URL('../src/feed.json',import.meta.url),'utf8'))
 assert.match(dashboard,/#fl-arrival\.show ~ header \.fl-compact [^{]*\{animation-play-state:paused/)
 assert.match(dashboard,/app\.js/)
 assert.equal((await get('/api/status',cookie)).status,200)

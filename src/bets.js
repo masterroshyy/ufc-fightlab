@@ -70,7 +70,7 @@ function lineInfo(id){
  ${FightLines.forPrice(f)}
  ${rows.length?grid(['Observed',esc(last(sides(f)[0])),esc(last(sides(f)[1])),'Hold'],rows.map(([d,x,y])=>[d,am(x),am(y),pct(1/dec(x)+1/dec(y)-1)])):note('No prices recorded yet.')}
  ${op&&o?kv(esc(last(sides(f)[0]))+' no-vig change',pp(noVig(o,0)-noVig(op,0))):''}
- ${note('The table shows up to 300 price changes recorded by FightLab. The chart also includes days when prices held steady. Opening prices come from ESPN. Retrieval times are not quote times. Gaps between snapshots are unknown.')}
+ ${note('The table shows up to 300 price changes recorded by BetLab. The chart also includes days when prices held steady. Opening prices come from ESPN. Retrieval times are not quote times. Gaps between snapshots are unknown.')}
  ${m&&o?grid(['Net per $100','Model −5 pp','Baseline','Model +5 pp'],sides(f).map((z,j)=>[esc(z.name),...[-.05,0,.05].map(d=>dollars(100*(Math.max(0,Math.min(1,(j?1-m.p:m.p)+d))*dec(o[j])-1)))])):''}
  <div class="actions">${sides(f).map((z,j)=>btn('Add '+last(z),`addLeg('${f.id}',${j})`,'subtle','plus')).join('')}</div>${link(f.source,'ESPN line record')}`,true)
 }
